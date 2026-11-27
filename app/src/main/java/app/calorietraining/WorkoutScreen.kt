@@ -1,6 +1,5 @@
 package app.calorietraining
 
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,17 +7,30 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.Duration
@@ -47,7 +59,8 @@ private fun WorkoutContentBody(state: WorkoutState, event: (WorkoutEvent) -> Uni
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
             DelayedProgress(state.busy)
             when {
-                session != null && draft != null -> SetEditor(state, session, draft, event)
+                session != null && draft != null ->
+                    SetEditor(state, session, draft, event, Modifier.consumeWindowInsets(padding))
                 opened != null -> key(opened.id) { WorkoutDetails(state, opened, event) }
                 else -> WorkoutFeed(state, event, onRecord = { recording = true })
             }
@@ -347,7 +360,13 @@ private fun WorkoutTemplateMenu(state: WorkoutState, event: (WorkoutEvent) -> Un
 }
 
 @Composable
-private fun SetEditor(state: WorkoutState, session: Long, draft: SetDraft, event: (WorkoutEvent) -> Unit) {
+private fun SetEditor(
+    state: WorkoutState,
+    session: Long,
+    draft: SetDraft,
+    event: (WorkoutEvent) -> Unit,
+    modifier: Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     var confirmDelete by rememberSaveable(draft.id) { mutableStateOf(false) }
     if (confirmDelete) {
@@ -362,7 +381,7 @@ private fun SetEditor(state: WorkoutState, session: Long, draft: SetDraft, event
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Оставить") } }
         )
     }
-    fun edit(d:SetDraft) = event(WorkoutEvent.Edit(session,d))
+    fun edit(value: SetDraft) = event(WorkoutEvent.Edit(session, value))
     var choosing by rememberSaveable(draft.group) { mutableStateOf(false) }
     if (choosing) {
         ExercisePicker(onSelect = { photo ->
@@ -371,19 +390,70 @@ private fun SetEditor(state: WorkoutState, session: Long, draft: SetDraft, event
         }, onClose = { choosing = false })
         return
     }
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()),
-        verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        val group = state.list.firstOrNull { it.id == session }?.sets.orEmpty()
-            .filter { it.group == draft.group }.inExecutionOrder()
-        val editing = draft.id != null
-        val newExercise = !editing && group.isEmpty()
+    val group = state.list.firstOrNull { it.id == session }?.sets.orEmpty()
+        .filter { it.group == draft.group }.inExecutionOrder()
+    val editing = draft.id != null
+    val scroll = rememberScrollState()
+    BoxWithConstraints(modifier.fillMaxSize().imePadding()) {
+        // В правке обе кнопки могут занимать по две строки.
+        val minimumPinnedHeight = if (editing && LocalDensity.current.fontScale >= 1.5f) 208.dp else 144.dp
+        val compact = maxHeight < minimumPinnedHeight
+        val outer = if (compact) Modifier.verticalScroll(scroll) else Modifier
+        Column(outer.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val fields = if (compact) Modifier else Modifier.weight(1f).verticalScroll(scroll)
+            SetEditorFields(
+                draft, group, state.previous, state.error, ::edit,
+                onBack = { event(WorkoutEvent.Close) },
+                onChoose = { choosing = true },
+                onDelete = if (editing) ({ confirmDelete = true }) else null,
+                modifier = fields,
+            )
+            Button(
+                enabled = draft.valid,
+                onClick = { event(WorkoutEvent.Save(planned = editing && draft.planned)) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (editing) "Сохранить изменения" else "Записать подход", textAlign = TextAlign.Center)
+            }
+            OutlinedButton(
+                enabled = draft.valid,
+                onClick = { event(WorkoutEvent.Save(planned = !draft.planned)) },
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, if (draft.valid) colors.primary else colors.outlineVariant),
+            ) {
+                Text(when {
+                    !editing -> "Добавить в план"
+                    draft.planned -> "Отметить выполненным"
+                    else -> "Вернуть в план"
+                }, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetEditorFields(
+    draft: SetDraft,
+    group: List<SetDraft>,
+    previous: PreviousExercise?,
+    error: String?,
+    edit: (SetDraft) -> Unit,
+    onBack: () -> Unit,
+    onChoose: () -> Unit,
+    onDelete: (() -> Unit)?,
+    modifier: Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val editing = draft.id != null
+    val newExercise = !editing && group.isEmpty()
+    Column(modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenHeader(
             title = when {
                 editing -> "Изменить подход"
                 newExercise -> "Новое упражнение"
                 else -> "Новый подход · ${draft.exercise}"
             },
-            onBack = { event(WorkoutEvent.Close) },
+            onBack = onBack,
         )
         if (editing) {
             val status = when {
@@ -398,25 +468,37 @@ private fun SetEditor(state: WorkoutState, session: Long, draft: SetDraft, event
             if (editing) Text(draft.exercise, style = MaterialTheme.typography.titleMedium)
         } else if (catalogExercise != null) {
             Text(draft.exercise, style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { choosing = true }) { Text("Сменить") }
-                TextButton(onClick = { edit(draft.copy(exercise = "")) }) { Text("Своё упражнение") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val padding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                OutlinedButton(onClick = onChoose, modifier = Modifier.weight(1f), contentPadding = padding) {
+                    SetOptionLabel("Сменить")
+                }
+                TextButton(onClick = { edit(draft.copy(exercise = "")) }, modifier = Modifier.weight(1f),
+                    contentPadding = padding) {
+                    SetOptionLabel("Своё упражнение", maxLines = 2)
+                }
             }
         } else {
-            OutlinedButton(onClick = { choosing = true }) { Text("Выбрать из каталога") }
-            DiaryTextField(draft.exercise, { edit(draft.copy(exercise = it)) },
-                label = { Text("Название упражнения") }, singleLine = true)
+            DiaryTextField(
+                draft.exercise, { edit(draft.copy(exercise = it)) }, Modifier.fillMaxWidth(),
+                label = { Text("Название упражнения") }, singleLine = true,
+                trailingIcon = {
+                    IconButton(onClick = onChoose) {
+                        Icon(painterResource(R.drawable.ic_exercise_catalog), contentDescription = "Выбрать из каталога")
+                    }
+                },
+            )
         }
         if (newExercise) catalogExercise?.let { ExerciseFrames(it) }
-        state.previous?.let { previous ->
+        previous?.let {
             GlassCard(colors.onSurfaceVariant) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                    Text("Прошлая тренировка · ${previous.day.caption()}", style = MaterialTheme.typography.titleMedium)
-                    previous.sets.forEachIndexed { index, set ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically) {
+                    Text("Прошлая тренировка · ${it.day.caption()}", style = MaterialTheme.typography.titleMedium)
+                    it.sets.forEachIndexed { index, set ->
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             val weight = if (set.weight.isBlank()) "Свой вес" else "${set.weight} кг"
-                            Text("${index + 1}.  $weight × ${set.reps}" + if (set.warmup) " · разминка" else "")
+                            Text("${index + 1}.  $weight × ${set.reps}" + if (set.warmup) " · разминка" else "",
+                                modifier = Modifier.align(Alignment.CenterVertically))
                             TextButton(onClick = {
                                 edit(draft.copy(weight = set.weight, reps = set.reps, warmup = set.warmup))
                             }) { Text("Повторить") }
@@ -425,29 +507,109 @@ private fun SetEditor(state: WorkoutState, session: Long, draft: SetDraft, event
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DiaryFilterChip(selected = !draft.warmup, onClick = { edit(draft.copy(warmup = false)) }, label = { Text("Рабочий") })
-            DiaryFilterChip(selected = draft.warmup, onClick = { edit(draft.copy(warmup = true)) }, label = { Text("Разминочный") })
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("set-type")) {
+            listOf("Рабочий", "Разминочный").forEachIndexed { index, label ->
+                val warmup = index == 1
+                SegmentedButton(
+                    selected = draft.warmup == warmup,
+                    onClick = { edit(draft.copy(warmup = warmup)) },
+                    shape = SegmentedButtonDefaults.itemShape(index, count = 2),
+                    modifier = Modifier.weight(1f),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = colors.primary,
+                        activeContentColor = colors.onPrimary,
+                    ),
+                    icon = {},
+                ) { SetOptionLabel(label) }
+            }
         }
-        DiaryTextField(draft.weight,{edit(draft.copy(weight=it))},label={Text(if (usesDumbbell(draft.exercise)) "Вес одной гантели, кг" else "Вес, кг")},singleLine=true,
-            supportingText={Text("Оставьте пустым для своего веса")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
-        DiaryTextField(draft.reps,{edit(draft.copy(reps=it))},label={Text("Повторы")},singleLine=true,
-            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
-        state.error?.let {Text(it,color=colors.error)}
-        Button(enabled = draft.valid, onClick = {
-            event(WorkoutEvent.Save(planned = editing && draft.planned))
-        }) { Text(if (editing) "Сохранить изменения" else "Записать подход") }
-        OutlinedButton(enabled = draft.valid, onClick = {
-            event(WorkoutEvent.Save(planned = !draft.planned))
-        }, border = BorderStroke(1.dp, if (draft.valid) colors.primary else colors.outlineVariant)) {
-            Text(when {
-                !editing -> "Добавить в план"
-                draft.planned -> "Отметить выполненным"
-                else -> "Вернуть в план"
-            })
+        val dumbbell = usesDumbbell(draft.exercise)
+        val step = if (dumbbell) BigDecimal.ONE else setWeightStep
+        val weightLabel = if (dumbbell) "Вес одной гантели, кг" else "Вес, кг"
+        SetCounter(
+            draft.weight, { edit(draft.copy(weight = it)) }, weightLabel, "вес на ${step.display()}",
+            KeyboardType.Decimal, Modifier.testTag("set-weight"), placeholder = "Свой вес",
+        ) { direction ->
+            val current = draft.weight.amount() ?: BigDecimal.ZERO
+            val next = current + step * direction.toBigDecimal()
+            edit(draft.copy(weight = if (next.signum() > 0) next.display() else ""))
         }
-        if (draft.id != null) TextButton(onClick = { confirmDelete = true }) {
+        SetCounter(
+            draft.reps, { edit(draft.copy(reps = it)) }, "Повторы", "повторы на 1",
+            KeyboardType.Number, Modifier.testTag("set-reps"), placeholder = "—",
+        ) { direction ->
+            val current = draft.reps.toIntOrNull()
+            val next = if (current != null) {
+                (current.toLong() + direction).coerceIn(1L, Int.MAX_VALUE.toLong()).toString()
+            } else if (direction > 0) "1" else draft.reps
+            edit(draft.copy(reps = next))
+        }
+        error?.let { Text(it, color = colors.error) }
+        if (onDelete != null) TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
             Text("Удалить подход", color = colors.error)
+        }
+    }
+}
+
+@Composable
+private fun SetOptionLabel(label: String, maxLines: Int = 1) {
+    BasicText(
+        label,
+        style = MaterialTheme.typography.labelLarge.copy(color = LocalContentColor.current, textAlign = TextAlign.Center),
+        maxLines = maxLines,
+        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 0.5.sp),
+    )
+}
+
+private val setWeightStep = BigDecimal("2.5")
+
+@Composable
+private fun SetCounter(
+    text: String,
+    onText: (String) -> Unit,
+    label: String,
+    stepDescription: String,
+    keyboardType: KeyboardType,
+    modifier: Modifier,
+    placeholder: String,
+    onStep: (Int) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    GlassCard(colors.primary, modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StepButton("−", "Уменьшить $stepDescription", enabled = true) { onStep(-1) }
+                BasicTextField(
+                    text, onText,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("diary-field")
+                        .semantics { contentDescription = label },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.headlineMedium.copy(
+                        color = colors.onSurface, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                    ),
+                    keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                    cursorBrush = SolidColor(colors.primary),
+                    decorationBox = { inner ->
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            if (text.isEmpty()) {
+                                Text(placeholder, color = colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                            }
+                            inner()
+                        }
+                    },
+                )
+                StepButton("+", "Увеличить $stepDescription", enabled = true) { onStep(1) }
+            }
         }
     }
 }

@@ -113,7 +113,7 @@ private fun ScaleBody(text: String, onText: (String) -> Unit, enabled: Boolean, 
 }
 
 @Composable
-private fun StepButton(label: String, description: String, enabled: Boolean, onStep: () -> Unit) {
+internal fun StepButton(label: String, description: String, enabled: Boolean, onStep: () -> Unit) {
     val accent = LocalDiaryAccents.current.workout
     val step by rememberUpdatedState(onStep)
     val scope = rememberCoroutineScope()

@@ -141,7 +141,9 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                         onWorkout = { openDiary("Тренировки", it.date, it.id) })
                 }
                 else if (training) {
-                    LaunchedEffect(workout) { workout.event(WorkoutEvent.Refresh) }
+                    LaunchedEffect(workout) {
+                        if (workout.uiState.value.draft == null) workout.event(WorkoutEvent.Refresh)
+                    }
                     WorkoutContent(workoutState, { event ->
                         workout.event(event)
                         if (fromHistory && event == WorkoutEvent.BackToList) selectTab("История")

@@ -170,7 +170,7 @@ class WorkoutFlowTest {
         reveal("Добавить упражнение").performClick()
         ui.onNodeWithText("Новое упражнение").assertIsDisplayed()
         ui.onNodeWithText("Удалить подход").assertDoesNotExist()
-        ui.onNodeWithText("Выбрать из каталога").performClick()
+        ui.onNodeWithContentDescription("Выбрать из каталога").performClick()
         ui.onNodeWithText("Каталог упражнений").assertIsDisplayed()
         ui.headerBack()
         ui.onNodeWithText("Новое упражнение").assertIsDisplayed()
@@ -196,15 +196,15 @@ class WorkoutFlowTest {
         show()
         ui.onNodeWithText("Силовая").performClick()
         reveal("60 кг × 8").performClick()
-        ui.onNodeWithText("Повторы").performTextReplacement("7")
-        ui.onNodeWithText("Сохранить изменения").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Повторы").performTextReplacement("7")
+        ui.onNodeWithText("Сохранить изменения").assertIsDisplayed().performClick()
         await("Добавить упражнение")
         reveal("60 кг × 7").assertIsDisplayed()
         FoodStore(app).use { store ->
             assertEquals(listOf("0", "2026-11-23T19:10:00"), store.row("SELECT planned,done_at FROM lifting WHERE session=$id"))
         }
         reveal("60 кг × 7").performClick()
-        ui.onNodeWithText("Вернуть в план").performScrollTo().performClick()
+        ui.onNodeWithText("Вернуть в план").assertIsDisplayed().performClick()
         await("Засчитать")
         FoodStore(app).use { store ->
             assertEquals(listOf("1", null), store.row("SELECT planned,done_at FROM lifting WHERE session=$id"))

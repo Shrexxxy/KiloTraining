@@ -87,7 +87,7 @@ class WorkoutScreenTest {
         }
         ui.runOnIdle { model.event(WorkoutEvent.Open(model.uiState.value.list.single().id)) }
         reveal(hasContentDescription("Подход 2: 62,5 кг × 6, в плане")).performClick()
-        ui.onNodeWithText("Отметить выполненным").performScrollTo().performClick()
+        ui.onNodeWithText("Отметить выполненным").assertIsDisplayed().performClick()
         ui.awaitUntil(10_000) { ui.onAllNodesWithText("1/2").fetchSemanticsNodes().isNotEmpty() }
         FoodStore(app).use { store ->
             val sets = store.workouts(day).single().sets

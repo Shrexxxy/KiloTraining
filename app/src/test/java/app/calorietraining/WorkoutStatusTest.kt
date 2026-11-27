@@ -81,9 +81,9 @@ class WorkoutStatusTest {
     private fun addSet(name: String, weight: String, reps: String) {
         await("Добавить упражнение").performClick()
         ui.onNodeWithText("Название упражнения").performTextInput(name)
-        ui.onNodeWithText("Вес, кг").performTextInput(weight)
-        ui.onNodeWithText("Повторы").performTextInput(reps)
-        ui.onNodeWithText("Записать подход").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Вес, кг").performTextInput(weight)
+        ui.onNodeWithContentDescription("Повторы").performTextInput(reps)
+        ui.onNodeWithText("Записать подход").assertIsDisplayed().performClick()
     }
 
     private fun openFromFeed(title: String) {
@@ -164,8 +164,8 @@ class WorkoutStatusTest {
         openFromFeed("Силовая")
         await("Редактировать").performClick()
         reveal("60 кг × 8").performClick()
-        ui.onNodeWithText("Повторы").performTextReplacement("7")
-        ui.onNodeWithText("Сохранить изменения").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Повторы").performTextReplacement("7")
+        ui.onNodeWithText("Сохранить изменения").assertIsDisplayed().performClick()
         await("Готово")
         reveal("60 кг × 7").assertIsDisplayed()
         ui.onNodeWithTag("rest-ring").assertDoesNotExist()
