@@ -1,10 +1,13 @@
 package app.calorietraining
 
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,15 +41,25 @@ class GlassThemeTest {
     }
 
     private fun checkMealAccents(mode: ThemeMode) {
-        lateinit var expected: List<Color>
-        lateinit var actual: List<Color>
-        ui.setContent { DiaryTheme(mode) {
-            val accents = LocalDiaryAccents.current
-            expected = listOf(accents.carbs, accents.protein, accents.fat, accents.kcal,
-                MaterialTheme.colorScheme.onSurfaceVariant)
-            actual = listOf(glassAccent(Meal.BREAKFAST), glassAccent(Meal.LUNCH),
-                glassAccent(Meal.DINNER), glassAccent(Meal.SNACK), glassAccent(Meal.UNSPECIFIED))
-        } }
-        ui.runOnIdle { assertEquals(expected, actual) }
+        val rows = Meal.entries.mapIndexed { index, meal ->
+            FoodEntry(index.toLong() + 1, "Блюдо", "100", "", 100.toBigDecimal(), meal, "08:00", Macros())
+        }
+        val screen = ui.setScreenshotContent(mode) {
+            DiaryBackground(food = true) { FoodContent(FoodUiState(rows = rows, loaded = true), {}) }
+        }
+        for (meal in Meal.entries) {
+            val card = hasTestTag("glass-card") and hasAnyDescendant(hasText(meal.label))
+            ui.onNode(hasScrollAction()).performScrollToNode(card)
+            val bounds = ui.onNode(card).fetchSemanticsNode().boundsInRoot
+            val bitmap = screen.captureScreen("mint-meal-${meal.name}-$mode.png")
+            val x = bounds.left.roundToInt()
+            val y = bounds.center.y.roundToInt()
+            val base = Color(bitmap.getPixel(1, y))
+            val expected = (if (mode == ThemeMode.DARK) Color(0xFF181C1C) else Color.White)
+                .copy(alpha = .82f).compositeOver(base)
+            val actual = Color(bitmap.getPixel(x + 5, y))
+            assertTrue("Заливка ${meal.label}: ${actual.toArgb()}", abs(expected.red - actual.red) < .02f &&
+                abs(expected.green - actual.green) < .02f && abs(expected.blue - actual.blue) < .02f)
+        }
     }
 }

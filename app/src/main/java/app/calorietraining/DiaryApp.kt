@@ -131,8 +131,8 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     }
     val navScheme = if (training) trainingColorScheme(
         MaterialTheme.colorScheme, diaryAccents(LocalDiaryDark.current, training = true), LocalDiaryDark.current,
-    ) else MaterialTheme.colorScheme
-    DiaryBackground(training) {
+    ) else if (tab == "Питание") foodScheme(MaterialTheme.colorScheme, LocalDiaryDark.current) else MaterialTheme.colorScheme
+    DiaryBackground(training, food = tab == "Питание", home = tab == "Главная") {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) {
                 if (tab == "История") historyHolder.SaveableStateProvider("history") {

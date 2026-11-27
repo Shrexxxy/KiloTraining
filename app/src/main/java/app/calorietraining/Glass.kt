@@ -14,6 +14,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -33,8 +34,10 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.hypot
 
+private val LocalNeutralCards = staticCompositionLocalOf { false }
+
 @Composable
-internal fun DiaryBackground(training: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+internal fun DiaryBackground(training: Boolean = false, food: Boolean = false, home: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val dark = LocalDiaryDark.current
     val colors = MaterialTheme.colorScheme
     val accents = LocalDiaryAccents.current
@@ -53,8 +56,15 @@ internal fun DiaryBackground(training: Boolean = false, content: @Composable Box
                 spots.forEach { drawRect(it) }
             }
         }
+        if (food || home) {
+            val base = if (dark) Color(0xFF101313) else Color(0xFFF2F5F4)
+            val top = accents.kcal.copy(alpha = if (dark) .18f else .12f).compositeOver(base)
+            val bottom = if (home) accents.workout.copy(alpha = if (dark) .12f else .08f).compositeOver(base) else base
+            val gradient = Brush.verticalGradient(0f to top, (if (home) .50f else .55f) to base, 1f to bottom)
+            return@drawWithCache onDrawBehind { drawRect(gradient) }
+        }
         val base = Brush.verticalGradient(listOf(backgroundTop, colors.surface))
-        val (carbs, kcal, fat, protein) = diaryGlows(dark, accents)
+        val (carbs, kcal, fat, protein) = diaryGlows(dark, baseAccents(dark))
         val glows = listOf(
             Brush.radialGradient(listOf(carbs, Color.Transparent), Offset(0f, size.height * .30f), size.width * .55f),
             Brush.radialGradient(listOf(kcal, Color.Transparent), Offset(size.width, 0f), size.width * .60f),
@@ -66,7 +76,9 @@ internal fun DiaryBackground(training: Boolean = false, content: @Composable Box
             glows.forEach { drawRect(it) }
         }
     }) {
-        CompositionLocalProvider(LocalContentColor provides colors.onSurface) { content() }
+        CompositionLocalProvider(LocalContentColor provides colors.onSurface, LocalNeutralCards provides (home || food)) {
+            if (home || food) FoodPalette { content() } else content()
+        }
     }
 }
 
@@ -103,15 +115,18 @@ internal fun GlassCard(
     val white = if (dark) colors.onSurface else colors.surfaceContainer
     val edge = accent.copy(alpha = .40f).compositeOver(white.copy(alpha = if (dark) .10f else .90f))
     val frame = Modifier.testTag("glass-card")
-    val fill = glassFill(accent, dark, colors.surfaceContainer)
+    val neutral = LocalNeutralCards.current
+    val fill = if (neutral) (if (dark) Color(0xFF181C1C) else Color.White).copy(alpha = .82f) else glassFill(accent, dark, colors.surfaceContainer)
     val reflection = Brush.verticalGradient(
         0f to white.copy(alpha = if (dark) .06f else .60f),
         .40f to Color.Transparent,
     )
     val inside = @Composable {
-        Box(Modifier.background(fill).background(reflection)
+        val finish = if (neutral) Modifier.border(1.dp, colors.outlineVariant, shape)
+        else Modifier.background(reflection)
             .border(1.dp, edge, shape)
-            .border(1.dp, Brush.verticalGradient(0f to white.copy(alpha = .12f), .22f to Color.Transparent), shape)) {
+            .border(1.dp, Brush.verticalGradient(0f to white.copy(alpha = .12f), .22f to Color.Transparent), shape)
+        Box(Modifier.background(fill).then(finish)) {
             content()
         }
     }
@@ -131,18 +146,6 @@ internal fun GlassCard(
             Surface(onClick, frame, enabled = enabled, shape = shape, color = Color.Transparent,
                 contentColor = colors.onSurface, content = inside)
         }
-    }
-}
-
-@Composable
-internal fun glassAccent(meal: Meal): Color {
-    val accents = LocalDiaryAccents.current
-    return when (meal) {
-        Meal.BREAKFAST -> accents.carbs
-        Meal.LUNCH -> accents.protein
-        Meal.DINNER -> accents.fat
-        Meal.SNACK -> accents.kcal
-        Meal.UNSPECIFIED -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 }
 

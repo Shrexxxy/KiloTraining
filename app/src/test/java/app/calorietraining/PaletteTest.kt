@@ -38,15 +38,15 @@ import org.robolectric.annotation.GraphicsMode
 class PaletteTest {
     @get:Rule val ui = createComposeRule()
 
-    @Test fun darkCobaltAccents() {
+    @Test fun darkFoodAccents() {
         val accents = diaryAccents(dark = true)
-        assertEquals(listOf(0xFFB4F03C, 0xFF3DDC97, 0xFFFF8A4C, 0xFFFFC83D, 0xFF5B95FF).map(::Color),
+        assertEquals(listOf(0xFFA6DCC8, 0xFFA6DCC8, 0xFF6FB3A0, 0xFFD3EDE4, 0xFF5B95FF).map(::Color),
             listOf(accents.kcal, accents.protein, accents.fat, accents.carbs, accents.workout))
     }
 
-    @Test fun lightCobaltAccents() {
+    @Test fun lightFoodAccents() {
         val accents = diaryAccents(dark = false)
-        assertEquals(listOf(0xFF487800, 0xFF08785A, 0xFFB8480F, 0xFF8A5F00, 0xFF1B55C4).map(::Color),
+        assertEquals(listOf(0xFF2B6E5C, 0xFF2B6E5C, 0xFF4E9A86, 0xFF1C4A3E, 0xFF1B55C4).map(::Color),
             listOf(accents.kcal, accents.protein, accents.fat, accents.carbs, accents.workout))
     }
 
@@ -57,9 +57,10 @@ class PaletteTest {
 
     @Test fun trainingKeepsNutritionColors() {
         listOf(true, false).forEach { dark ->
-            val base = diaryAccents(dark)
+            val expected = if (dark) listOf(0xFFB4F03C, 0xFF3DDC97, 0xFFFF8A4C, 0xFFFFC83D)
+                else listOf(0xFF487800, 0xFF08785A, 0xFFB8480F, 0xFF8A5F00)
             val training = diaryAccents(dark, training = true)
-            assertEquals(base.copy(workout = training.workout, onWorkout = training.onWorkout), training)
+            assertEquals(expected.map(::Color), listOf(training.kcal, training.protein, training.fat, training.carbs))
         }
     }
 
@@ -93,8 +94,9 @@ class PaletteTest {
 
     private fun checkFilledButtons(mode: ThemeMode) {
         lateinit var scheme: ColorScheme
-        ui.setContent { DiaryTheme(mode) { scheme = MaterialTheme.colorScheme } }
+        ui.setContent { DiaryTheme(mode) { FoodPalette { scheme = MaterialTheme.colorScheme } } }
         ui.runOnIdle {
+            assertEquals(if (mode == ThemeMode.DARK) Color(0xFF141414) else Color.White, scheme.onPrimary)
             assertContrast(scheme.onPrimary, scheme.primary, 4.5, "primary $mode")
             assertContrast(scheme.onSecondary, scheme.secondary, 4.5, "secondary $mode")
             assertContrast(scheme.onTertiary, scheme.tertiary, 4.5, "tertiary $mode")
@@ -133,10 +135,8 @@ class PaletteTest {
             TextCase("carbs/kcal крупный", accents.carbs, accents.kcal, true),
             TextCase("protein/kcal крупный", accents.protein, accents.kcal, true),
             TextCase("fat/kcal крупный", accents.fat, accents.kcal, true),
-            TextCase("kcal/kcal мелкий", accents.kcal, accents.kcal, false),
-            TextCase("protein/kcal мелкий", accents.protein, accents.kcal, false),
-            TextCase("fat/kcal мелкий", accents.fat, accents.kcal, false),
-            TextCase("carbs/kcal мелкий", accents.carbs, accents.kcal, false),
+            TextCase("числа", scheme.onSurface, accents.kcal, false),
+            TextCase("подписи", scheme.onSurfaceVariant, accents.kcal, false),
             TextCase("workout/protein крупный", accents.workout, accents.protein, true),
             TextCase("fat/protein крупный", accents.fat, accents.protein, true),
             TextCase("workout/workout крупный", accents.workout, accents.workout, true),
@@ -153,7 +153,8 @@ class PaletteTest {
         val failures = mutableListOf<String>()
         val table = StringBuilder()
         textCases(accents, scheme, training).forEach { case ->
-            val fill = glassFill(case.card, dark, container)
+            val fill = if (training) glassFill(case.card, dark, container) else
+                (if (dark) Color(0xFF181C1C) else Color.White).copy(alpha = .82f)
             val minimum = if (case.large) 3.0 else 4.5
             val worst = backdrops.minOf { backdrop ->
                 val surface = fill.compositeOver(backdrop)
@@ -186,7 +187,9 @@ class PaletteTest {
 
     /** Отрисованный фон без карточек в зоне, где лежит текст: с отступом 16 dp от краёв. */
     private fun backdrop(mode: ThemeMode, training: Boolean, schemeOut: @Composable () -> Unit): List<Color> {
-        val screen = ui.setScreenshotContent(mode, training) { schemeOut() }
+        val screen = ui.setScreenshotContent(mode, training) {
+            if (training) schemeOut() else DiaryBackground(food = true) { schemeOut() }
+        }
         val bitmap = screen.captureScreen("palette-backdrop-$mode-$training.png")
         val margin = (16 * bitmap.width / 360f).roundToInt()
         val colors = mutableListOf<Color>()
@@ -236,7 +239,7 @@ class PaletteTest {
             assertNotEquals(base.primary, scheme.primary)
             assertEquals(base.error, scheme.error)
             assertEquals(base.surface, scheme.surface)
-            assertEquals(diaryAccents(mode == ThemeMode.DARK).kcal, accents.kcal)
+            assertEquals(diaryAccents(mode == ThemeMode.DARK, training = true).kcal, accents.kcal)
         }
     }
 
@@ -332,7 +335,50 @@ class PaletteTest {
         val onFood = screen.captureScreen("palette-nav-food-$mode.png")
         val food = ui.onNode(hasText("Питание") and hasClickAction()).fetchSemanticsNode().boundsInRoot
         val foodIndicator = onFood.getPixel((food.center.x - 24 * unit).roundToInt(), (food.top + 28 * unit).roundToInt())
-        assertClose(base.primaryContainer, foodIndicator, "заливка индикатора питания $mode")
+        assertClose(if (mode == ThemeMode.DARK) Color(0xFF314B42) else Color(0xFFD7EAE2), foodIndicator, "заливка индикатора питания $mode")
+
+        for (tab in listOf("История", "Профиль", "Главная", "Питание")) {
+            ui.onNode(hasText(tab) and isSelectable()).performClick()
+            val bounds = ui.onNode(hasText(tab) and isSelectable()).fetchSemanticsNode().boundsInRoot
+            val shot = screen.captureScreen("palette-nav-$tab-$mode.png")
+            val indicatorPixel = shot.getPixel((bounds.center.x - 24 * unit).roundToInt(), (bounds.top + 28 * unit).roundToInt())
+            if (tab == "Питание") assertClose(Color(foodIndicator), indicatorPixel, "возврат к питанию")
+            else assertClose(base.primaryContainer, indicatorPixel, "индикатор $tab")
+        }
+    }
+
+    @Test fun foodAndHomeSurfacesDark() = checkFoodSurfaces(ThemeMode.DARK)
+    @Test fun foodAndHomeSurfacesLight() = checkFoodSurfaces(ThemeMode.LIGHT)
+
+    private fun checkFoodSurfaces(mode: ThemeMode) {
+        val dark = mode == ThemeMode.DARK
+        val base = if (dark) Color(0xFF101313) else Color(0xFFF2F5F4)
+        val accents = diaryAccents(dark)
+        val home = androidx.compose.runtime.mutableStateOf(false)
+        val screen = ui.setScreenshotContent(mode) {
+            DiaryBackground(food = !home.value, home = home.value) {
+                GlassCard(accents.workout, Modifier.align(Alignment.Center).size(180.dp, 100.dp)) {}
+            }
+        }
+        for (isHome in listOf(false, true)) {
+            ui.runOnIdle { home.value = isHome }
+            val bitmap = screen.captureScreen("mint-surfaces-$mode-$isHome.png")
+            val top = accents.kcal.copy(alpha = if (dark) .18f else .12f).compositeOver(base)
+            val bottom = if (isHome) accents.workout.copy(alpha = if (dark) .12f else .08f).compositeOver(base) else base
+            for (x in listOf(1, bitmap.width - 2)) {
+                assertClose(top, bitmap.getPixel(x, 1), "верх")
+                assertClose(base, bitmap.getPixel(x, (bitmap.height * (if (isHome) .5f else .55f)).roundToInt()), "середина")
+                assertClose(bottom, bitmap.getPixel(x, bitmap.height - 2), "низ")
+            }
+            val bounds = ui.onNodeWithTag("glass-card").fetchSemanticsNode().boundsInRoot
+            val surface = Color(bitmap.getPixel(bounds.center.x.roundToInt(), bounds.center.y.roundToInt()))
+            assertClose((if (dark) Color(0xFF181C1C) else Color.White).copy(alpha = .82f).compositeOver(base),
+                surface.toArgb(), "заливка")
+            val edge = bitmap.getPixel(bounds.left.roundToInt(), bounds.center.y.roundToInt())
+            assertTrue("Цветная рамка", chroma(edge) < 12)
+            assertContrast(accents.kcal, top, 4.5, "текстовая кнопка на верхней границе")
+            listOf(accents.protein, accents.fat, accents.carbs).forEach { assertContrast(it, surface, 3.0, "графика") }
+        }
     }
 
     private fun assertClose(expected: Color, actual: Int, label: String) {

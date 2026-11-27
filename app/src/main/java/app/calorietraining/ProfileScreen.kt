@@ -107,7 +107,7 @@ private fun ProfileContent(state: ProfileState, event: (ProfileEvent) -> Unit,
                     }
                 } }
                 item { ProfileBlock("БЖУ", LocalDiaryAccents.current.protein) { MacrosChart(series) } }
-                item { ProfileBlock("Мои замеры", LocalDiaryAccents.current.protein) {
+                item { ProfileBlock("Мои замеры", baseAccents(LocalDiaryDark.current).protein) {
                     val weight = profile.measurements.firstOrNull { it.weight.isNotEmpty() }
                     val fat = profile.measurements.firstOrNull { it.fat.isNotEmpty() }
                     if (weight == null && fat == null) Text("Добавь первый замер.")
@@ -218,8 +218,8 @@ private fun WeeklyMusclesBlock(load: MuscleLoad) {
 
 @Composable
 private fun MyDataBlock(profile: UserProfile?, measurement: Measurement?, savedBmi: Bmi?, recalculate: () -> Unit) {
-    ProfileBlock("Мои данные", LocalDiaryAccents.current.kcal) {
-        val color = LocalDiaryAccents.current.kcal
+    val color = baseAccents(LocalDiaryDark.current).kcal
+    ProfileBlock("Мои данные", color) {
         val goal = when (profile?.kind) {
             GoalKind.LOSE -> "Похудеть"
             GoalKind.MAINTAIN -> "Поддерживать"

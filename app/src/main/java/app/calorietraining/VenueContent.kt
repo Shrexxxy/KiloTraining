@@ -70,7 +70,7 @@ internal fun VenueEditorFields(draft: FoodDraft, venues: List<Venue>, busy: Bool
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VenueThumbnail(photo, Modifier.size(width = 96.dp, height = 72.dp), "Фото блюда")
             IconButton(onClick = { event(FoodEvent.Edit(draft.copy(photoPath = null, photoHash = null))) }, enabled = !busy) {
-                Icon(painterResource(R.drawable.ic_close), "Убрать фото")
+                Icon(painterResource(R.drawable.ic_close), "Убрать фото", tint = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -113,7 +113,7 @@ internal fun VenueScreen(venue: Venue, meal: Meal, state: FoodUiState,
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) event(FoodEvent.VenuePhoto(uri, venueId = venue.id))
     }
-    val accent = glassAccent(meal)
+    val accent = MaterialTheme.colorScheme.onSurfaceVariant
     Scaffold(modifier, containerColor = Color.Transparent) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 20.dp)) {
             ScreenHeader(venue.name, onBack = ::back, backEnabled = !state.busy)

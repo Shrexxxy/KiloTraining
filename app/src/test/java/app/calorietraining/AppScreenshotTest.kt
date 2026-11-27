@@ -1,5 +1,8 @@
 package app.calorietraining
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Rule
@@ -23,6 +26,8 @@ class AppScreenshotTest {
 
     @Test fun homeDark() = captureHome("home-dark.png")
     @Test fun homeLight() = captureHome("home-light.png", ThemeMode.LIGHT)
+    @Test fun homeDarkLargeFont() = captureHome("home-font2-dark.png", fontScale = 2f)
+    @Test fun homeLightLargeFont() = captureHome("home-font2-light.png", ThemeMode.LIGHT, fontScale = 2f)
     @Test fun homeLiveWorkout() = captureHome("home-live-workout-dark.png", live = true)
     @Test fun settings() = capture("Настройки", "settings-dark.png")
     @Test fun settingsHeaderLight() = capture("Настройки", "header-settings-light.png", ThemeMode.LIGHT)
@@ -44,7 +49,7 @@ class AppScreenshotTest {
         screen.captureScreen(filename)
     }
 
-    private fun captureHome(filename: String, mode: ThemeMode = ThemeMode.DARK, live: Boolean = false) {
+    private fun captureHome(filename: String, mode: ThemeMode = ThemeMode.DARK, live: Boolean = false, fontScale: Float = 1f) {
         val today = LocalDate.now()
         FoodStore(RuntimeEnvironment.getApplication()).use { store ->
             store.setGoals(today, DailyGoals(2120, MacroGoals(120, 70, 250)))
@@ -54,12 +59,12 @@ class AppScreenshotTest {
             if (live) store.newWorkout(LocalDateTime.now().minusMinutes(12), live = true)
             else store.newWorkout(today.minusDays(2))
         }
-        capture("Главная", filename, mode, live)
+        capture("Главная", filename, mode, live, fontScale)
     }
 
-    private fun capture(tab: String, filename: String, mode: ThemeMode = ThemeMode.DARK, live: Boolean = false) {
+    private fun capture(tab: String, filename: String, mode: ThemeMode = ThemeMode.DARK, live: Boolean = false, fontScale: Float = 1f) {
         val screen = ui.setScreenshotContent(mode) {
-            DiaryApp(mode, {})
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { DiaryApp(mode, {}) }
         }
         if (tab != "Главная") {
             val destination = if (tab == "Настройки") "Профиль" else tab

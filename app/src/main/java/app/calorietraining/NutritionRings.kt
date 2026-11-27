@@ -1,5 +1,7 @@
 package app.calorietraining
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -13,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -78,32 +81,13 @@ internal fun NutritionRings(
     ).filter { it.total != null || it.goal != null }
     val rings = metrics.filter { it.ring != null }
     Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (LocalDensity.current.fontScale >= 1.5f) {
             if (rings.isNotEmpty()) RingChart(rings)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                metrics.forEach { metric ->
-                    Column {
-                        Text(metric.name.uppercase(Locale.ROOT), style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        FlowRow {
-                            Text(metric.total?.ringNumber() ?: "—", Modifier.alignByBaseline(), color = metric.color,
-                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            metric.goal?.let {
-                                val unit = if (metric.unit == "г") " г" else ""
-                                Text(" / ${it.toBigDecimal().ringNumber()}$unit", Modifier.alignByBaseline(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
-                            }
-                            if (metric.unit == "г") metric.ring?.over?.let {
-                                Text("+${it.toBigDecimal().ringNumber()} г", Modifier.alignByBaseline().padding(start = 6.dp),
-                                    color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
-                        if (metric.unit == "ккал" && metric.goal != null) {
-                            val status = calorieGoalStatus(calories, metric.goal, today)
-                            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
+            RingLegend(metrics, calories, today, Modifier.fillMaxWidth().padding(top = 8.dp))
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (rings.isNotEmpty()) RingChart(rings)
+                RingLegend(metrics, calories, today, Modifier.weight(1f))
             }
         }
         if (metrics.any { it.total == null }) Text("Прочерк означает, что для итога не хватает данных",
@@ -112,6 +96,43 @@ internal fun NutritionRings(
             Text(if (goals == DailyGoals()) "Задать дневную цель" else "Изменить цель")
         }
     }
+}
+
+@Composable
+private fun RingLegend(metrics: List<Metric>, calories: BigDecimal, today: Boolean, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        metrics.forEach { metric ->
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (metric.ring != null) NutrientDot(metric.color)
+                    Text(metric.name.uppercase(Locale.ROOT), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                FlowRow {
+                    Text(metric.total?.ringNumber() ?: "—", Modifier.alignByBaseline(), color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    metric.goal?.let {
+                        val unit = if (metric.unit == "г") " г" else ""
+                        Text(" / ${it.toBigDecimal().ringNumber()}$unit", Modifier.alignByBaseline(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                    }
+                    if (metric.unit == "г") metric.ring?.over?.let {
+                        Text("+${it.toBigDecimal().ringNumber()} г", Modifier.alignByBaseline().padding(start = 6.dp),
+                            color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                if (metric.unit == "ккал" && metric.goal != null) {
+                    val status = calorieGoalStatus(calories, metric.goal, today)
+                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun NutrientDot(color: Color) {
+    Spacer(Modifier.size(8.dp).background(color, CircleShape))
 }
 
 @Composable

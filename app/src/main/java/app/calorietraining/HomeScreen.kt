@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -151,10 +152,15 @@ private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit) {
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MacroBar("Б", summary.macros.protein, summary.goals.macros.protein, accents.protein, Modifier.weight(1f))
-                    MacroBar("Ж", summary.macros.fat, summary.goals.macros.fat, accents.fat, Modifier.weight(1f))
-                    MacroBar("У", summary.macros.carbs, summary.goals.macros.carbs, accents.carbs, Modifier.weight(1f))
+                val bars: @Composable (Modifier) -> Unit = { modifier ->
+                    MacroBar("Б", summary.macros.protein, summary.goals.macros.protein, accents.protein, modifier)
+                    MacroBar("Ж", summary.macros.fat, summary.goals.macros.fat, accents.fat, modifier)
+                    MacroBar("У", summary.macros.carbs, summary.goals.macros.carbs, accents.carbs, modifier)
+                }
+                if (LocalDensity.current.fontScale >= 1.5f) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { bars(Modifier.fillMaxWidth()) }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { bars(Modifier.weight(1f)) }
                 }
             }
         }
@@ -216,7 +222,9 @@ private fun WeightCard(today: LocalDate, recent: List<Measurement>, save: suspen
                 colors = ButtonDefaults.buttonColors(containerColor = accents.workout, contentColor = accents.onWorkout)) { Text("Записать вес") }
         }
     }
-    if (editing) WeightDialog(latest?.weight?.amount()?.display() ?: "0", { editing = false }, save)
+    if (editing) MaterialTheme(colorScheme = diaryColorScheme(LocalDiaryDark.current)) {
+        WeightDialog(latest?.weight?.amount()?.display() ?: "0", { editing = false }, save)
+    }
 }
 
 @Composable
