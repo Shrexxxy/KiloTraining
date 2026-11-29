@@ -57,6 +57,13 @@ class DeltoidsUiTest {
         ui.onNode(upper).assertDoesNotExist()
     }
 
+    @Test fun cardWithOnlyLegMusclesShowsLowerFigure() {
+        openCard("Разгибание ног сидя")
+        ui.onNode(hasTestTag("muscle-figure-lower")).assertExists()
+        ui.onNode(upper).assertDoesNotExist()
+        ui.onNode(full).assertDoesNotExist()
+    }
+
     @Test fun deltCardWithoutLegsIsUpperToo() {
         openCard("Подъём гантелей в стороны")
         ui.onNode(upper).assertExists()

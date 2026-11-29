@@ -14,7 +14,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "ru-rRU-w393dp-h3600dp")
+@Config(sdk = [35], qualifiers = "ru-rRU-w393dp-h3900dp")
 class ProfileChartsScreenshotTest {
     @get:Rule(order = 0) internal val skipOnboarding = SkipOnboardingRule()
     @get:Rule(order = 1) val ui = createComposeRule()
