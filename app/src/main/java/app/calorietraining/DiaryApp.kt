@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import java.time.LocalDate
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
@@ -87,20 +88,18 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     }
     var requestedDay by rememberSaveable { mutableStateOf<String?>(null) }
     // Питание пропускает события во время загрузки, поэтому запрос ждёт, пока оно освободится.
-    var requestedAddFood by rememberSaveable { mutableStateOf<String?>(null) }
+    var requestedMeal by rememberSaveable { mutableStateOf<Meal?>(null) }
     fun selectTab(title: String) {
         requestedDay = null
+        requestedMeal = null
         tab = title
     }
-    LaunchedEffect(requestedDay, requestedAddFood, tab, foodState.busy, workoutState.busy) {
+    LaunchedEffect(requestedDay, requestedMeal, tab, foodState.busy) {
         if (tab == "Питание" && !foodState.busy) {
-            requestedAddFood?.let { day ->
-                food.onEvent(FoodEvent.AddNextMeal(LocalDate.parse(day)))
-                requestedAddFood = null
-                return@LaunchedEffect
-            }
             val day = requestedDay?.let(LocalDate::parse) ?: return@LaunchedEffect
-            food.onEvent(FoodEvent.Day(day))
+            val meal = requestedMeal
+            food.onEvent(if (meal == null) FoodEvent.Day(day) else FoodEvent.AddInMeal(meal, day))
+            requestedMeal = null
             requestedDay = null
         }
     }
@@ -115,9 +114,9 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     }
     val home = remember(app, revision) { HomeData() }
     val navScheme = navigationScheme(tab)
-    DiaryBackground(training, food = tab == "Питание", home = tab == "Главная") {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f)) {
+    DiaryBackground(training, food = tab == "Питание", home = tab == "Главная", profile = tab == "Профиль") {
+        Box(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalDiaryNavigationClearance provides if (editing) 0.dp else DiaryNavigationClearance) {
                 if (training) {
                     LaunchedEffect(workout) {
                         if (workout.uiState.value.draft == null) workout.event(WorkoutEvent.Refresh)
@@ -137,9 +136,10 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                         selectTab("Питание")
                         requestedDay = day.toString()
                     },
-                    addFood = { day ->
+                    addFood = { day, meal ->
                         selectTab("Питание")
-                        requestedAddFood = day.toString()
+                        requestedDay = day.toString()
+                        requestedMeal = meal
                     },
                     openWorkout = { active ->
                         if (active == null) choosingWorkoutStart = true
@@ -152,8 +152,7 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                 else FoodContent(foodState, food::onEvent)
             }
             if (!editing) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                DiaryNavigationBar(tab, workoutState, navScheme) { title ->
+                DiaryNavigationBar(tab, workoutState, navScheme, Modifier.align(Alignment.BottomCenter)) { title ->
                     val again = tab == title && title == "Тренировки"
                     selectTab(title)
                     if (again) workout.event(WorkoutEvent.BackToList)

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,6 +69,19 @@ class ExerciseCatalogFiltersTest {
         chip("Пресс").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
         ui.onAllNodes(hasScrollAction() and !hasScrollToIndexAction())[1].performTouchInput { swipeLeft() }
         chip("Другое").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
+    }
+
+    @Test fun showsMusclesBeforeFavoriteAndBothActionsWork() {
+        ui.setContent { DiaryTheme(ThemeMode.DARK) { ExercisePicker({}, {}) } }
+        ui.onNodeWithText(search).performTextInput("арнольд")
+        val muscles = ui.onNode(hasContentDescription("Мышцы и техника") and hasAnySibling(hasText(arnold)))
+        val favorite = ui.onNode(hasContentDescription("Добавить в избранное") and hasAnySibling(hasText(arnold)))
+        ui.awaitUntil(10_000) { ui.onAllNodes(hasContentDescription("Добавить в избранное") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(muscles.fetchSemanticsNode().boundsInRoot.right <= favorite.fetchSemanticsNode().boundsInRoot.left)
+        favorite.performClick()
+        ui.awaitUntil(10_000) { ui.onAllNodesWithContentDescription("Убрать из избранного").fetchSemanticsNodes().isNotEmpty() }
+        muscles.performClick()
+        ui.onNodeWithText("Похожие").assertExists()
     }
 
     @Test fun darkFiltersScreenshot() = captureFilters(ThemeMode.DARK, "dark")

@@ -3,6 +3,7 @@ package app.calorietraining
 import android.app.Application
 import android.database.SQLException
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,8 +12,15 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -44,16 +52,18 @@ private fun FoodStore.recentWeights(today: LocalDate): List<Measurement> = reada
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomeScreen(
     app: Application,
     workout: WorkoutState,
     openNutrition: (LocalDate) -> Unit,
-    addFood: (LocalDate) -> Unit,
+    addFood: (LocalDate, Meal) -> Unit,
     openWorkout: (Workout?) -> Unit,
     home: HomeData = remember { HomeData() },
 ) {
     val today = LocalDate.now(workout.clock)
+    var choosingMeal by rememberSaveable { mutableStateOf(false) }
     var loadError by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(app, home, today, attempt) {
@@ -78,7 +88,7 @@ internal fun HomeScreen(
     val accents = LocalDiaryAccents.current
     Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
         Column(
-            Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp + LocalDiaryNavigationClearance.current),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column {
@@ -87,8 +97,7 @@ internal fun HomeScreen(
             }
             val active = workout.activeWorkout
             if (active != null) ActiveWorkoutBanner(active, workout.clock) { openWorkout(active) }
-            home.nutrition?.let { TodayCard(it) { openNutrition(today) } }
-            Button(onClick = { addFood(today) }, modifier = Modifier.fillMaxWidth()) { Text("Добавить еду") }
+            home.nutrition?.let { TodayCard(it, onClick = { openNutrition(today) }, onAddMeal = { choosingMeal = true }) }
             home.weights?.let { recent ->
                 WeightCard(today, recent) { weight ->
                     val saveDay = LocalDate.now(workout.clock)
@@ -111,8 +120,8 @@ internal fun HomeScreen(
                         !workout.busy && workout.error == null -> Text("Тренировок пока нет")
                     }
                     workout.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    Button(onClick = { openWorkout(null) }, enabled = !workout.busy,
-                        colors = ButtonDefaults.buttonColors(containerColor = accents.workout, contentColor = accents.onWorkout)) {
+                    GlassButton(onClick = { openWorkout(null) }, accent = accents.workout, enabled = !workout.busy) {
+                        HomeButtonIcon("M8 5v14l11-7z", filled = true)
                         Text("Начать тренировку")
                     }
                 }
@@ -120,6 +129,23 @@ internal fun HomeScreen(
             if (loadError) {
                 Text("Не удалось загрузить сводку", color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { attempt++ }) { Text("Повторить") }
+            }
+        }
+    }
+    if (choosingMeal) ModalBottomSheet(
+        onDismissRequest = { choosingMeal = false },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
+            Text("Какой приём?", style = MaterialTheme.typography.titleLarge)
+            Meal.entries.forEach { meal ->
+                TextButton(
+                    onClick = {
+                        choosingMeal = false
+                        addFood(today, meal)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(meal.label) }
             }
         }
     }
@@ -163,7 +189,7 @@ internal fun elapsedCaption(minutes: Long): String =
     if (minutes < 60) "$minutes мин" else "${minutes / 60} ч ${(minutes % 60).toString().padStart(2, '0')} мин"
 
 @Composable
-private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit) {
+private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit, onAddMeal: () -> Unit) {
     val accents = LocalDiaryAccents.current
     val goal = summary.goals.kcal
     GlassCard(accents.kcal, Modifier.fillMaxWidth(), onClick = onClick) {
@@ -201,8 +227,24 @@ private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { bars(Modifier.weight(1f)) }
                 }
             }
+            GlassButton(onAddMeal, accents.kcal, Modifier.fillMaxWidth().testTag("home-add-meal")) {
+                HomeButtonIcon("M12 5v14M5 12h14")
+                Text("Добавить приём пищи")
+            }
         }
     }
+}
+
+@Composable
+private fun HomeButtonIcon(pathData: String, filled: Boolean = false) {
+    val path = remember(pathData) { PathParser().parsePathString(pathData).toPath() }
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(18.dp)) {
+        scale(size.width / 24f, size.height / 24f, pivot = Offset.Zero) {
+            drawPath(path, color, style = if (filled) Fill else Stroke(width = 2f, cap = StrokeCap.Round))
+        }
+    }
+    Spacer(Modifier.width(8.dp))
 }
 
 @Composable
@@ -256,8 +298,10 @@ private fun WeightCard(today: LocalDate, recent: List<Measurement>, save: suspen
                 }
             }
             val accents = LocalDiaryAccents.current
-            Button(onClick = { editing = true },
-                colors = ButtonDefaults.buttonColors(containerColor = accents.workout, contentColor = accents.onWorkout)) { Text("Записать вес") }
+            GlassButton(onClick = { editing = true }, accent = accents.workout) {
+                HomeButtonIcon("M4 20h16M7 20l2-12h6l2 12M10 12h4")
+                Text("Записать вес")
+            }
         }
     }
     if (editing) MaterialTheme(colorScheme = diaryColorScheme(LocalDiaryDark.current)) {

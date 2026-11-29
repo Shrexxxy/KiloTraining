@@ -13,6 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
@@ -34,9 +35,16 @@ class HomeScreenTest {
                         store.setGoals(today, DailyGoals(kcal = 2120))
                     }
                     "nutritionWithoutGoal" -> store.save(today, FoodDraft(name = "Обед", energy = "500"))
-                    "addFoodOpensNextEmptyMeal" -> {
+                    "selectingLunchSavesFoodToLunchToday" -> {
                         store.save(today, FoodDraft(name = "Каша", energy = "300", meal = Meal.BREAKFAST))
                         store.save(today.minusDays(1), FoodDraft(name = "Вчерашний обед", energy = "600", meal = Meal.LUNCH))
+                    }
+                    "floatingNavigationHasMarginsAndLetsLastItemsScrollAboveIt" -> {
+                        store.setGoals(today, DailyGoals(kcal = 2000))
+                        repeat(8) { index ->
+                            store.save(today, FoodDraft(name = "Продукт ${index + 1}", energy = "100", meal = Meal.BREAKFAST))
+                        }
+                        store.save(today, FoodDraft(name = "Последний перекус", energy = "100", meal = Meal.SNACK))
                     }
                     "showsAndRecordsWeight" -> {
                         store.saveMeasurement(Measurement(today.minusDays(2), "82"))
@@ -113,12 +121,26 @@ class HomeScreenTest {
     }
 
     @Test fun addFoodOpensNutrition() {
-        text("Добавить еду").performClick()
+        waitFor(hasTestTag("home-add-meal"))
+        text("Добавить еду").assertDoesNotExist()
+        ui.onNode(hasTestTag("home-add-meal") and hasAnyAncestor(hasTestTag("glass-card")), useUnmergedTree = true)
+            .performScrollTo().assertHasClickAction().performClick()
+        text("Какой приём?").assertIsDisplayed()
+        tab("Главная").assertIsSelected()
+        Meal.entries.forEach { text(it.label).assertExists() }
+        text("Завтрак").performClick()
         waitFor(hasText("Добавить · Завтрак"))
     }
 
-    @Test fun addFoodOpensNextEmptyMeal() {
-        text("Добавить еду").performClick()
+    @Test fun selectingLunchSavesFoodToLunchToday() {
+        tab("Питание").performClick()
+        waitFor(hasText("Каша"))
+        ui.onNodeWithContentDescription("Предыдущий день").performClick()
+        waitFor(hasText(today.minusDays(1).caption()))
+        tab("Главная").performClick()
+        waitFor(hasTestTag("home-add-meal"))
+        ui.onNodeWithTag("home-add-meal").performScrollTo().performClick()
+        text("Обед").performClick()
         waitFor(hasText("Добавить · Обед"))
         text("Новый продукт").performClick()
         text("На 100 г").performClick()
@@ -172,6 +194,28 @@ class HomeScreenTest {
         text("Продолжить").performScrollTo().performClick()
         trainingTab().assertIsSelected()
         waitFor(hasText("Завершить тренировку"))
+    }
+
+    @Test fun floatingNavigationHasMarginsAndLetsLastItemsScrollAboveIt() {
+        val panel = ui.onNodeWithTag("diary-navigation")
+        val root = ui.onRoot().fetchSemanticsNode().boundsInRoot
+        fun bounds() = panel.fetchSemanticsNode().boundsInRoot
+        val side = with(ui.density) { 14.dp.toPx() }
+        val bottom = with(ui.density) { 16.dp.toPx() }
+        assertEquals(side, bounds().left - root.left, 1f)
+        assertEquals(side, root.right - bounds().right, 1f)
+        assertTrue(root.bottom - bounds().bottom >= bottom - 1f)
+
+        for ((section, end) in listOf("Питание" to "Последний перекус", "Профиль" to "Когда я обычно ем")) {
+            tab(section).performClick().assertIsSelected()
+            if (section == "Питание") waitFor(hasText("Продукт 1"))
+            else waitFor(hasText("Калории по дням"))
+            ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(end))
+            text(end).assertIsDisplayed()
+            assertTrue(text(end).fetchSemanticsNode().boundsInRoot.bottom <= bounds().top)
+        }
+        tab("Тренировки").performClick().assertIsSelected()
+        tab("Главная").performClick().assertIsSelected()
     }
 
     @Test fun settingsMoveOutOfProfileAndOpenBackup() {

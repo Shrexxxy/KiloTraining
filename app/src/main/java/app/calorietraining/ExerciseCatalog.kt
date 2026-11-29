@@ -223,6 +223,7 @@ internal fun ExercisePicker(onSelect: (String) -> Unit, onClose: () -> Unit, mod
                         }
                     }
                     val actions: @Composable () -> Unit = {
+                        ExerciseMusclesButton { details = name }
                         IconButton(
                             onClick = { toggleFavorite(name) },
                             modifier = Modifier.size(48.dp),
@@ -234,7 +235,6 @@ internal fun ExercisePicker(onSelect: (String) -> Unit, onClose: () -> Unit, mod
                                 tint = if (favorite) LocalDiaryAccents.current.workout else LocalContentColor.current,
                             )
                         }
-                        ExerciseMusclesButton { details = name }
                     }
                     if (stackActions) Column(content = { actions() }) else Row(content = { actions() })
                 }

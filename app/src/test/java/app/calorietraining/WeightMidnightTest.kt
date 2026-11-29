@@ -42,7 +42,7 @@ class WeightMidnightTest {
         FoodStore(RuntimeEnvironment.getApplication()).use { it.saveMeasurement(Measurement(evening, fat = "18")) }
         ui.setContent {
             DiaryTheme(ThemeMode.DARK) {
-                HomeScreen(RuntimeEnvironment.getApplication(), WorkoutState(clock = clock), {}, {}, {})
+                HomeScreen(RuntimeEnvironment.getApplication(), WorkoutState(clock = clock), {}, { _, _ -> }, {})
             }
         }
         ui.awaitUntil(10_000) { ui.onAllNodesWithText("Вес ещё не записан").fetchSemanticsNodes().isNotEmpty() }

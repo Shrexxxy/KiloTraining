@@ -38,7 +38,8 @@ class PolishHeadersTest {
 
     private fun ringsTop(): Float {
         // Приёмы пищи рисуются раньше строки цели и потом сдвигаются вниз: мерить только загруженный день.
-        ui.awaitUntil(30_000) { ui.onAllNodesWithText("Задать дневную цель").fetchSemanticsNodes().isNotEmpty() }
+        val loaded = hasText("Задать дневную цель") or hasText("Изменить цель")
+        ui.awaitUntil(30_000) { ui.onAllNodes(loaded).fetchSemanticsNodes().isNotEmpty() }
         ui.awaitUntil(10_000) { ui.onAllNodesWithText("Завтрак").fetchSemanticsNodes().isNotEmpty() }
         return ui.onAllNodesWithText("Завтрак").onFirst().fetchSemanticsNode().boundsInRoot.top
     }

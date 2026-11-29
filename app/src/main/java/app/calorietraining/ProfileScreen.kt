@@ -54,7 +54,7 @@ private fun ProfileContent(state: ProfileState, event: (ProfileEvent) -> Unit,
         val body = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)
         if (draft != null) {
             var confirm by rememberSaveable(draft.day.toEpochDay()) { mutableStateOf(false) }
-            Column(body.imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(body.imePadding().verticalScroll(rememberScrollState()).padding(bottom = LocalDiaryNavigationClearance.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ScreenHeader("Замер тела", onBack = { event(ProfileEvent.Close) })
                 DiaryDaySelector(draft.day, true, { event(if (state.fatOnly) ProfileEvent.OpenFat(it) else ProfileEvent.Open(it)) })
                 if (!state.fatOnly) DiaryTextField(draft.weight, { event(ProfileEvent.Edit(draft.copy(weight = it))) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -72,7 +72,7 @@ private fun ProfileContent(state: ProfileState, event: (ProfileEvent) -> Unit,
                     confirmButton = { TextButton(onClick = { confirm = false; event(ProfileEvent.Delete) }) { Text("Удалить") } },
                     dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } })
             }
-        } else LazyColumn(body, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+        } else LazyColumn(body, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp + LocalDiaryNavigationClearance.current)) {
             item {
                 ScreenTitleRow("Профиль") {
                     IconButton(onClick = onSettings) {
