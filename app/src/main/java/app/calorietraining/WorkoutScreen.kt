@@ -65,7 +65,9 @@ private fun WorkoutContentBody(state: WorkoutState, event: (WorkoutEvent) -> Uni
                 session != null && draft != null ->
                     SetEditor(state, session, draft, event, Modifier.consumeWindowInsets(padding))
                 opened != null -> key(opened.id) { WorkoutDetails(state, opened, event) }
-                showingTemplates -> WorkoutTemplateLibrary(state, event) { showingTemplates = false }
+                showingTemplates -> Column(Modifier.padding(bottom = LocalDiaryNavigationClearance.current)) {
+                    WorkoutTemplateLibrary(state, event) { showingTemplates = false }
+                }
                 else -> WorkoutFeed(state, event, onRecord = { recording = true },
                     onStart = { choosingStart = true }, onTemplates = { showingTemplates = true })
             }
@@ -107,7 +109,7 @@ private fun ColumnScope.WorkoutFeed(
     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     BoxWithConstraints(Modifier.weight(1f)) {
         LazyColumn(Modifier.fillMaxSize(), state = scroll,
-            contentPadding = PaddingValues(top = 8.dp, bottom = 14.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 14.dp + LocalDiaryNavigationClearance.current),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item(key = "workout-controls") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -169,8 +171,10 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
     val now = workoutNow(state, workout, event)
     exerciseDetails?.let { name ->
         val photo = photoForExercise(name)
-        if (photo != null) ExerciseMusclesScreen(photo, onBack = { exerciseDetails = null })
-        else CustomMusclesScreen(name, onBack = { exerciseDetails = null })
+        Box(Modifier.padding(bottom = LocalDiaryNavigationClearance.current)) {
+            if (photo != null) ExerciseMusclesScreen(photo, onBack = { exerciseDetails = null })
+            else CustomMusclesScreen(name, onBack = { exerciseDetails = null })
+        }
         return
     }
     var confirm by rememberSaveable { mutableStateOf(false) }
@@ -315,7 +319,7 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
             }
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp + LocalDiaryNavigationClearance.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (workout.active) {
             workout.lastDoneAt?.let { done ->

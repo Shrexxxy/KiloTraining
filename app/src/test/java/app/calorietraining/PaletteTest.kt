@@ -320,8 +320,13 @@ class PaletteTest {
         val onTraining = screen.captureScreen("palette-nav-training-$mode.png")
         val item = ui.onNode(hasText("Тренировки") and hasClickAction()).fetchSemanticsNode().boundsInRoot
         val unit = ui.density.density
-        val indicator = onTraining.getPixel((item.center.x - 24 * unit).roundToInt(), (item.top + 28 * unit).roundToInt())
-        assertClose(steel.primaryContainer, indicator, "заливка индикатора $mode")
+        fun checkIndicator(panel: Bitmap, bounds: androidx.compose.ui.geometry.Rect, accent: Color, label: String) {
+            val y = (bounds.top + 28 * unit).roundToInt()
+            val backdrop = Color(panel.getPixel((bounds.center.x - 30 * unit).roundToInt(), y))
+            val indicator = panel.getPixel((bounds.center.x - 24 * unit).roundToInt(), y)
+            assertClose(accent.copy(alpha = .12f).compositeOver(backdrop), indicator, label)
+        }
+        checkIndicator(onTraining, item, steel.primary, "заливка индикатора $mode")
         val label = (item.bottom - 24 * unit).roundToInt()..(item.bottom - 6 * unit).roundToInt()
         val greenest = label.flatMap { y ->
             (item.left.roundToInt() until item.right.roundToInt()).map { x ->
@@ -334,16 +339,14 @@ class PaletteTest {
         ui.onNode(hasText("Питание") and hasClickAction()).performClick()
         val onFood = screen.captureScreen("palette-nav-food-$mode.png")
         val food = ui.onNode(hasText("Питание") and hasClickAction()).fetchSemanticsNode().boundsInRoot
-        val foodIndicator = onFood.getPixel((food.center.x - 24 * unit).roundToInt(), (food.top + 28 * unit).roundToInt())
-        assertClose(if (mode == ThemeMode.DARK) Color(0xFF314B42) else Color(0xFFD7EAE2), foodIndicator, "заливка индикатора питания $mode")
+        val mint = diaryAccents(mode == ThemeMode.DARK).kcal
+        checkIndicator(onFood, food, mint, "заливка индикатора питания $mode")
 
         for (tab in listOf("Профиль", "Главная", "Питание")) {
             ui.onNode(hasText(tab) and isSelectable()).performClick()
             val bounds = ui.onNode(hasText(tab) and isSelectable()).fetchSemanticsNode().boundsInRoot
             val shot = screen.captureScreen("palette-nav-$tab-$mode.png")
-            val indicatorPixel = shot.getPixel((bounds.center.x - 24 * unit).roundToInt(), (bounds.top + 28 * unit).roundToInt())
-            if (tab == "Питание") assertClose(Color(foodIndicator), indicatorPixel, "возврат к питанию")
-            else assertClose(base.primaryContainer, indicatorPixel, "индикатор $tab")
+            checkIndicator(shot, bounds, if (tab == "Питание") mint else base.primary, "индикатор $tab")
         }
     }
 
@@ -354,15 +357,17 @@ class PaletteTest {
         val dark = mode == ThemeMode.DARK
         val base = if (dark) Color(0xFF101313) else Color(0xFFF2F5F4)
         val accents = diaryAccents(dark)
-        val home = androidx.compose.runtime.mutableStateOf(false)
+        val section = androidx.compose.runtime.mutableStateOf("Питание")
         val screen = ui.setScreenshotContent(mode) {
-            DiaryBackground(food = !home.value, home = home.value) {
+            DiaryBackground(food = section.value == "Питание", home = section.value == "Главная", profile = section.value == "Профиль") {
                 GlassCard(accents.workout, Modifier.align(Alignment.Center).size(180.dp, 100.dp)) {}
             }
         }
-        for (isHome in listOf(false, true)) {
-            ui.runOnIdle { home.value = isHome }
-            val bitmap = screen.captureScreen("mint-surfaces-$mode-$isHome.png")
+        for (tab in listOf("Питание", "Главная", "Профиль")) {
+            ui.runOnIdle { section.value = tab }
+            val isHome = tab != "Питание"
+            val suffix = if (tab == "Профиль") "profile" else isHome.toString()
+            val bitmap = screen.captureScreen("mint-surfaces-$mode-$suffix.png")
             val top = accents.kcal.copy(alpha = if (dark) .18f else .12f).compositeOver(base)
             val bottom = if (isHome) accents.workout.copy(alpha = if (dark) .12f else .08f).compositeOver(base) else base
             for (x in listOf(1, bitmap.width - 2)) {

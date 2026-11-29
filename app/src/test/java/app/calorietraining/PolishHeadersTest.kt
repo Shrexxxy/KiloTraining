@@ -37,7 +37,8 @@ class PolishHeadersTest {
     }
 
     private fun ringsTop(): Float {
-        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Завтрак").fetchSemanticsNodes().isNotEmpty() }
+        val loaded = hasText("Задать дневную цель") or hasText("Изменить цель")
+        ui.awaitUntil(10_000) { ui.onAllNodes(loaded).fetchSemanticsNodes().isNotEmpty() }
         return ui.onAllNodesWithText("Завтрак").onFirst().fetchSemanticsNode().boundsInRoot.top
     }
 

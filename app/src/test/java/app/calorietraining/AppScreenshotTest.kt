@@ -1,6 +1,11 @@
 package app.calorietraining
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.*
@@ -24,11 +29,32 @@ class AppScreenshotTest {
 
     @Test fun food() = capture("Питание", "app-food-dark.png")
 
+    @Test fun foodLight() = capture("Питание", "app-food-light.png", ThemeMode.LIGHT)
+    @Test fun profileDark() = capture("Профиль", "app-profile-dark.png")
+    @Test fun profileLight() = capture("Профиль", "app-profile-light.png", ThemeMode.LIGHT)
+
     @Test fun homeDark() = captureHome("home-dark.png")
     @Test fun homeLight() = captureHome("home-light.png", ThemeMode.LIGHT)
     @Test fun homeDarkLargeFont() = captureHome("home-font2-dark.png", fontScale = 2f)
     @Test fun homeLightLargeFont() = captureHome("home-font2-light.png", ThemeMode.LIGHT, fontScale = 2f)
     @Test fun homeLiveWorkout() = captureHome("home-live-workout-dark.png", live = true)
+    @Test fun glassButtonsDark() = captureButtons(ThemeMode.DARK, "dark")
+    @Test fun glassButtonsLight() = captureButtons(ThemeMode.LIGHT, "light")
+
+    private fun captureButtons(mode: ThemeMode, suffix: String) {
+        val screen = ui.setScreenshotContent(mode) {
+            DiaryBackground(home = true) {
+                Column(Modifier.padding(16.dp)) {
+                    GlassButton({}, LocalDiaryAccents.current.kcal) { Text("Дымчатое") }
+                    GlassButton({}, LocalDiaryAccents.current.kcal, style = GlassButtonStyle.Liquid) { Text("Жидкое") }
+                }
+            }
+        }
+        ui.onNodeWithText("Дымчатое").assertIsDisplayed()
+        ui.onNodeWithText("Жидкое").assertIsDisplayed()
+        screen.captureScreen("glass-buttons-$suffix.png")
+    }
+
     @Test fun settings() = capture("Настройки", "settings-dark.png")
     @Test fun settingsHeaderLight() = capture("Настройки", "header-settings-light.png", ThemeMode.LIGHT)
     @Test fun scannerHeaderDark() = captureMeal("header-scanner-dark.png") {
@@ -43,7 +69,9 @@ class AppScreenshotTest {
         val screen = ui.setScreenshotContent(ThemeMode.DARK) {
             DiaryApp(ThemeMode.DARK, {})
         }
-        ui.onNodeWithText("Добавить еду").performScrollTo().performClick()
+        ui.awaitUntil(10_000) { ui.onAllNodesWithTag("home-add-meal").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithTag("home-add-meal").performScrollTo().performClick()
+        ui.onNodeWithText("Завтрак").performClick()
         ui.awaitUntil(10_000) { ui.onAllNodesWithText("Добавить · Завтрак").fetchSemanticsNodes().isNotEmpty() }
         openScreen()
         screen.captureScreen(filename)

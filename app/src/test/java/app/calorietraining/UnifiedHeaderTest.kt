@@ -39,7 +39,9 @@ class UnifiedHeaderTest {
     }
 
     private fun breakfast() {
-        text("Добавить еду").performScrollTo().performClick()
+        await("Добавить приём пищи")
+        text("Добавить приём пищи").performScrollTo().performClick()
+        text("Завтрак").performClick()
         await("Добавить · Завтрак")
     }
 

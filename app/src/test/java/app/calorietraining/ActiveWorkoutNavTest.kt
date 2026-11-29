@@ -55,7 +55,7 @@ class ActiveWorkoutNavTest {
     private fun homeContent(state: () -> WorkoutState, open: (Workout?) -> Unit = {}, withNav: Boolean = false): @androidx.compose.runtime.Composable () -> Unit = {
         DiaryBackground(home = true) {
             Column {
-                Box(Modifier.weight(1f)) { HomeScreen(app, state(), {}, {}, open) }
+                Box(Modifier.weight(1f)) { HomeScreen(app, state(), {}, { _, _ -> }, open) }
                 if (withNav) DiaryNavigationBar("Главная", state()) {}
             }
         }
@@ -83,7 +83,8 @@ class ActiveWorkoutNavTest {
         ui.onNodeWithText("Начать тренировку").assertDoesNotExist()
         ui.onNodeWithText("Тренировка").assertDoesNotExist()
         val banner = ui.onNodeWithText("Идёт тренировка").fetchSemanticsNode().boundsInRoot.top
-        val food = ui.onNodeWithText("Добавить еду").fetchSemanticsNode().boundsInRoot.top
+        ui.awaitUntil(10_000) { ui.onAllNodesWithTag("home-add-meal").fetchSemanticsNodes().isNotEmpty() }
+        val food = ui.onNodeWithText("Добавить приём пищи").fetchSemanticsNode().boundsInRoot.top
         assertTrue("Плашка должна быть выше остальных карточек", banner < food)
     }
 

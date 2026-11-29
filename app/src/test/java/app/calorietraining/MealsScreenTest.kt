@@ -165,8 +165,10 @@ class MealsScreenTest {
         val legacyTop = text("Без категории").fetchSemanticsNode().boundsInRoot.top
         assertTrue(text("Перекус").fetchSemanticsNode().boundsInRoot.top < legacyTop)
         assertTrue(ui.onAllNodes(addMealButton).fetchSemanticsNodes().none { it.boundsInRoot.top > legacyTop })
+        ui.mealList().performTouchInput { swipeUp(startY = height * .75f, endY = height * .25f) }
         ui.mealList().performScrollToNode(hasText("Гречка"))
         text("Гречка").performClick()
+        waitFor("Изменить запись")
         meals.forEach { text(it.label).assertIsNotSelected() }
         text("Завтрак").performClick()
         save("Гречка", Meal.BREAKFAST)

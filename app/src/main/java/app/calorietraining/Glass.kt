@@ -8,15 +8,21 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
@@ -30,14 +36,23 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.hypot
 
-private val LocalNeutralCards = staticCompositionLocalOf { false }
+/** Нейтральное оформление карточек на Главной, в Питании и в Профиле. */
+private val LocalUseNeutralGlassCards = staticCompositionLocalOf { false }
 
 @Composable
-internal fun DiaryBackground(training: Boolean = false, food: Boolean = false, home: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+internal fun DiaryBackground(
+    training: Boolean = false,
+    food: Boolean = false,
+    home: Boolean = false,
+    profile: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val mintAndCobalt = home || profile
     val dark = LocalDiaryDark.current
     val colors = MaterialTheme.colorScheme
     val accents = LocalDiaryAccents.current
@@ -56,11 +71,11 @@ internal fun DiaryBackground(training: Boolean = false, food: Boolean = false, h
                 spots.forEach { drawRect(it) }
             }
         }
-        if (food || home) {
+        if (food || mintAndCobalt) {
             val base = if (dark) Color(0xFF101313) else Color(0xFFF2F5F4)
             val top = accents.kcal.copy(alpha = if (dark) .18f else .12f).compositeOver(base)
-            val bottom = if (home) accents.workout.copy(alpha = if (dark) .12f else .08f).compositeOver(base) else base
-            val gradient = Brush.verticalGradient(0f to top, (if (home) .50f else .55f) to base, 1f to bottom)
+            val bottom = if (mintAndCobalt) accents.workout.copy(alpha = if (dark) .12f else .08f).compositeOver(base) else base
+            val gradient = Brush.verticalGradient(0f to top, (if (mintAndCobalt) .50f else .55f) to base, 1f to bottom)
             return@drawWithCache onDrawBehind { drawRect(gradient) }
         }
         val base = Brush.verticalGradient(listOf(backgroundTop, colors.surface))
@@ -76,7 +91,7 @@ internal fun DiaryBackground(training: Boolean = false, food: Boolean = false, h
             glows.forEach { drawRect(it) }
         }
     }) {
-        CompositionLocalProvider(LocalContentColor provides colors.onSurface, LocalNeutralCards provides (home || food)) {
+        CompositionLocalProvider(LocalContentColor provides colors.onSurface, LocalUseNeutralGlassCards provides (mintAndCobalt || food)) {
             if (home || food) FoodPalette { content() } else content()
         }
     }
@@ -113,9 +128,8 @@ internal fun GlassCard(
     val shape = MaterialTheme.shapes.large
     val colors = MaterialTheme.colorScheme
     val white = if (dark) colors.onSurface else colors.surfaceContainer
-    val edge = accent.copy(alpha = .40f).compositeOver(white.copy(alpha = if (dark) .10f else .90f))
     val frame = Modifier.testTag("glass-card")
-    val neutral = LocalNeutralCards.current
+    val neutral = LocalUseNeutralGlassCards.current
     val fill = if (neutral) (if (dark) Color(0xFF181C1C) else Color.White).copy(alpha = .82f) else glassFill(accent, dark, colors.surfaceContainer)
     val reflection = Brush.verticalGradient(
         0f to white.copy(alpha = if (dark) .06f else .60f),
@@ -123,9 +137,12 @@ internal fun GlassCard(
     )
     val inside = @Composable {
         val finish = if (neutral) Modifier.border(1.dp, colors.outlineVariant, shape)
-        else Modifier.background(reflection)
-            .border(1.dp, edge, shape)
-            .border(1.dp, Brush.verticalGradient(0f to white.copy(alpha = .12f), .22f to Color.Transparent), shape)
+        else {
+            val edge = accent.copy(alpha = .40f).compositeOver(white.copy(alpha = if (dark) .10f else .90f))
+            Modifier.background(reflection)
+                .border(1.dp, edge, shape)
+                .border(1.dp, Brush.verticalGradient(0f to white.copy(alpha = .12f), .22f to Color.Transparent), shape)
+        }
         Box(Modifier.background(fill).then(finish)) {
             content()
         }
@@ -166,4 +183,89 @@ internal fun GlassTonalButton(
         border = BorderStroke(1.dp, colors.outlineVariant),
         content = content,
     )
+}
+
+internal enum class GlassButtonStyle { Smoky, Liquid }
+
+internal fun Modifier.glassCapsuleShadow(style: GlassButtonStyle = GlassButtonStyle.Smoky): Modifier {
+    val liquid = style == GlassButtonStyle.Liquid
+    return this
+        .drawWithCache {
+            val outline = Path().apply { addOutline(CircleShape.createOutline(size, layoutDirection, this@drawWithCache)) }
+            onDrawWithContent {
+                // Стекло пропускает фон, поэтому тень нужна только снаружи капсулы.
+                clipPath(outline, ClipOp.Difference) { this@onDrawWithContent.drawContent() }
+            }
+        }
+        .dropShadow(CircleShape, Shadow(if (liquid) 10.dp else 6.dp,
+            Color.Black.copy(alpha = if (liquid) .30f else .20f), offset = DpOffset(0.dp, 3.dp)))
+}
+
+@Composable
+internal fun glassCapsuleSurface(
+    accent: Color = Color.Transparent,
+    style: GlassButtonStyle = GlassButtonStyle.Smoky,
+    opacity: Float = .40f,
+): Modifier {
+    val dark = LocalDiaryDark.current
+    val liquid = style == GlassButtonStyle.Liquid
+    val base = MaterialTheme.colorScheme.surface.copy(alpha = if (liquid) .28f else opacity)
+    val fill = accent.copy(alpha = if (accent == Color.Transparent) 0f else .09f).compositeOver(base)
+    val reflection = when {
+        liquid && dark -> .22f
+        liquid -> .90f
+        dark -> .08f
+        else -> .30f
+    }
+    return Modifier.clip(CircleShape)
+        .background(fill)
+        .background(Brush.verticalGradient(0f to Color.White.copy(alpha = reflection),
+            (if (liquid) .46f else .38f) to Color.Transparent))
+        .border(1.dp, Color.White.copy(alpha = if (dark) .11f else .50f), CircleShape)
+        .border(1.dp, Brush.verticalGradient(0f to Color.White.copy(alpha = reflection), .18f to Color.Transparent), CircleShape)
+}
+
+@Composable
+internal fun GlassButton(
+    onClick: () -> Unit,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    style: GlassButtonStyle = GlassButtonStyle.Smoky,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Box(propagateMinConstraints = true) {
+        Box(Modifier.matchParentSize().glassCapsuleShadow(style))
+        Button(
+            onClick = onClick, enabled = enabled,
+            modifier = modifier.heightIn(min = 48.dp).then(glassCapsuleSurface(accent, style)),
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color.Transparent, contentColor = accent,
+                disabledContainerColor = Color.Transparent, disabledContentColor = accent.copy(alpha = .55f),
+            ),
+            content = content,
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun GlassButtonLightPreview() = GlassButtonPreview(ThemeMode.LIGHT)
+
+@Preview
+@Composable
+private fun GlassButtonDarkPreview() = GlassButtonPreview(ThemeMode.DARK)
+
+@Composable
+private fun GlassButtonPreview(mode: ThemeMode) {
+    DiaryTheme(mode) {
+        DiaryBackground(home = true) {
+            Box(Modifier.padding(16.dp)) {
+                GlassButton({}, LocalDiaryAccents.current.kcal, style = GlassButtonStyle.Liquid) {
+                    Text("Добавить приём пищи")
+                }
+            }
+        }
+    }
 }

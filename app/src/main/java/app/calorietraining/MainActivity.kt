@@ -142,7 +142,8 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
             }
             DiaryDaySelector(state.day, true, { onEvent(FoodEvent.Day(it)) })
             Spacer(Modifier.height(16.dp))
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = LocalDiaryNavigationClearance.current)) {
                 if (state.loaded) item(key = "nutrition-rings", contentType = "rings") {
                     GlassCard(LocalDiaryAccents.current.kcal) {
                         Box(Modifier.padding(16.dp)) {

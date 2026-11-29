@@ -55,7 +55,7 @@ sealed interface FoodEvent {
     data class Day(val value: LocalDate) : FoodEvent
     data class Edit(val value: FoodDraft) : FoodEvent
     data class FindFood(val term: String) : FoodEvent
-    data class AddInMeal(val meal: Meal) : FoodEvent
+    data class AddInMeal(val meal: Meal, val day: LocalDate? = null) : FoodEvent
     data class AddNextMeal(val day: LocalDate) : FoodEvent
     data object Venues : FoodEvent
     data object LeaveVenues : FoodEvent
@@ -119,7 +119,7 @@ class FoodViewModel internal constructor(
             return
         }
         when (event) {
-            is FoodEvent.AddInMeal -> openMeal(event.meal)
+            is FoodEvent.AddInMeal -> openMeal(event.meal, event.day ?: current.day)
             is FoodEvent.AddNextMeal -> openMeal(null, event.day)
             FoodEvent.Venues -> state.value = current.copy(venueTab = true, recipes = null, error = null)
             FoodEvent.LeaveVenues -> state.value = current.copy(venueTab = false, openVenue = null, error = null)
