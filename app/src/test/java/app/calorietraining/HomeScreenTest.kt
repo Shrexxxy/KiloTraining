@@ -51,17 +51,11 @@ class HomeScreenTest {
 
     private fun text(value: String) = ui.onNodeWithText(value)
     private fun tab(value: String) = ui.onNode(hasText(value) and isSelectable())
+    private fun trainingTab() = ui.onNode(hasContentDescription("Тренировки", substring = true) and isSelectable())
     private fun waitFor(matcher: SemanticsMatcher) {
         ui.awaitUntil(10_000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
     }
 
-    @Test fun startsAtHomeWithFiveTabs() {
-        val tabs = listOf("Главная", "Питание", "Тренировки", "История", "Профиль")
-        tab("Главная").assertIsSelected()
-        ui.onAllNodes(isSelectable()).assertCountEquals(tabs.size)
-        val positions = tabs.map { tab(it).fetchSemanticsNode().boundsInRoot.left }
-        assertEquals(positions.sorted(), positions)
-    }
 
     @Test fun nutritionSummaryOpensToday() {
         tab("Питание").performClick()
@@ -132,16 +126,16 @@ class HomeScreenTest {
     @Test fun startsAndReopensLiveWorkout() {
         waitFor(hasText("Начать тренировку") and isEnabled())
         text("Начать тренировку").performScrollTo().performClick()
-        tab("Тренировки").assertIsSelected()
+        trainingTab().assertIsSelected()
         waitFor(hasText("Завершить тренировку"))
         FoodStore(ui.activity.application).use { assertEquals(1, it.workouts(activeOnly = true).size) }
         tab("Главная").performClick()
-        val live = hasText("Идёт тренировка", substring = true)
+        val live = hasText("Идёт тренировка")
         waitFor(live)
         ui.onNode(live).performScrollTo().assertIsDisplayed()
         text("Начать тренировку").assertDoesNotExist()
-        text("Открыть").performScrollTo().performClick()
-        tab("Тренировки").assertIsSelected()
+        text("Продолжить").performScrollTo().performClick()
+        trainingTab().assertIsSelected()
         waitFor(hasText("Завершить тренировку"))
     }
 
@@ -162,8 +156,4 @@ class HomeScreenTest {
         tab("Профиль").assertIsSelected()
     }
 
-    @Test fun historyHasNoBackupButton() {
-        tab("История").performClick()
-        text("Резервная копия").assertDoesNotExist()
-    }
 }

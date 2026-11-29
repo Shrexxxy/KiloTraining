@@ -12,7 +12,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import java.math.BigDecimal
 import java.math.MathContext
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+
+data class SessionHistory(val id: Long, val date: LocalDate, val sets: List<PreviousSet>, val title: String = "")
 
 private data class ProgressPoint(val session: SessionHistory, val value: BigDecimal)
 

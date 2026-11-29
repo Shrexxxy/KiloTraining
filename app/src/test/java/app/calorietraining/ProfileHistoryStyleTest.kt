@@ -9,9 +9,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.temporal.TemporalAdjusters
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -20,7 +18,6 @@ class ProfileHistoryStyleTest {
     @get:Rule val ui = createComposeRule()
     private val app get() = RuntimeEnvironment.getApplication()
     private val today = LocalDate.now()
-    private val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     private val exercise = "Жим штанги лёжа"
     private lateinit var screen: ScreenCapture
 
@@ -51,22 +48,7 @@ class ProfileHistoryStyleTest {
         ui.onNodeWithText("Питание сегодня").assertDoesNotExist()
     }
 
-    @Test fun exerciseTabShowsSelectedExerciseAndCompletedSet() {
-        history()
-        ui.onNodeWithText("Питание").assertIsDisplayed()
-        ui.onNodeWithText("Упражнения").performClick().assertIsSelected()
-        ui.onNodeWithText(exercise).assertIsDisplayed()
-        ui.onNodeWithText("60 кг × 8").assertIsDisplayed()
-        screen.captureScreen("history-exercise-dark.png")
-    }
 
-    @Test fun weeklyNutritionShowsSevenBarsAndRecordedDayAverage() {
-        history()
-        ui.onAllNodesWithTag("week-bar").assertCountEquals(7)
-        ui.onNodeWithText("3\u00a0600 ккал").assertIsDisplayed()
-        ui.onNodeWithText("Среднее за день с записями · 1\u00a0200 ккал").assertIsDisplayed()
-        screen.captureScreen("history-food-dark.png")
-    }
 
     private fun profile(mode: ThemeMode) {
         FoodStore(app).use { store ->
@@ -88,24 +70,5 @@ class ProfileHistoryStyleTest {
         ui.waitForIdle()
     }
 
-    @Test fun historyInLightTheme() {
-        history(ThemeMode.LIGHT)
-        screen.captureScreen("history-light.png")
-    }
 
-    private fun history(mode: ThemeMode = ThemeMode.DARK) {
-        FoodStore(app).use { store ->
-            listOf(900, 1200, 1500).forEachIndexed { i, calories ->
-                store.save(monday.plusDays(i.toLong()), FoodDraft(name = "Обед", weighted = false,
-                    energy = calories.toString()))
-            }
-            store.saveSet(store.newWorkout(monday), SetDraft(exercise = exercise, weight = "60", reps = "8"))
-        }
-        val model = HistoryViewModel(app)
-        screen = ui.setScreenshotContent(mode) {
-            HistoryScreen(model, {}, {})
-        }
-        ui.awaitUntil(timeoutMillis = 10_000) { !model.uiState.value.loading }
-        ui.waitForIdle()
-    }
 }

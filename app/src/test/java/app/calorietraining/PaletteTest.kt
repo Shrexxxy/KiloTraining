@@ -319,7 +319,7 @@ class PaletteTest {
         ui.onNode(hasText("Тренировки") and hasClickAction()).performClick()
         val onTraining = screen.captureScreen("palette-nav-training-$mode.png")
         val item = ui.onNode(hasText("Тренировки") and hasClickAction()).fetchSemanticsNode().boundsInRoot
-        val unit = item.width / 72f
+        val unit = ui.density.density
         val indicator = onTraining.getPixel((item.center.x - 24 * unit).roundToInt(), (item.top + 28 * unit).roundToInt())
         assertClose(steel.primaryContainer, indicator, "заливка индикатора $mode")
         val label = (item.bottom - 24 * unit).roundToInt()..(item.bottom - 6 * unit).roundToInt()
@@ -337,7 +337,7 @@ class PaletteTest {
         val foodIndicator = onFood.getPixel((food.center.x - 24 * unit).roundToInt(), (food.top + 28 * unit).roundToInt())
         assertClose(if (mode == ThemeMode.DARK) Color(0xFF314B42) else Color(0xFFD7EAE2), foodIndicator, "заливка индикатора питания $mode")
 
-        for (tab in listOf("История", "Профиль", "Главная", "Питание")) {
+        for (tab in listOf("Профиль", "Главная", "Питание")) {
             ui.onNode(hasText(tab) and isSelectable()).performClick()
             val bounds = ui.onNode(hasText(tab) and isSelectable()).fetchSemanticsNode().boundsInRoot
             val shot = screen.captureScreen("palette-nav-$tab-$mode.png")

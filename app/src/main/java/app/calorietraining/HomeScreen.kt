@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
+import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -77,6 +78,8 @@ internal fun HomeScreen(
             Text("Главная", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
             Text(today.caption(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        val active = workout.activeWorkout
+        if (active != null) ActiveWorkoutBanner(active, workout.clock) { openWorkout(active) }
         nutrition?.let { TodayCard(it) { openNutrition(today) } }
         Button(onClick = { addFood(today) }, modifier = Modifier.fillMaxWidth()) { Text("Добавить еду") }
         weights?.let { recent ->
@@ -96,33 +99,60 @@ internal fun HomeScreen(
             TextButton(onClick = { attempt++ }) { Text("Повторить") }
         }
         DelayedProgress(!loadError && nutrition == null)
-        GlassCard(accents.workout, Modifier.fillMaxWidth()) {
-            val active = workout.activeWorkout
+        if (active == null) GlassCard(accents.workout, Modifier.fillMaxWidth()) {
             val last = workout.list.firstOrNull()
-            val minutes by produceState(0L, active?.startedAt, workout.clock) {
-                val start = active?.startedAt ?: return@produceState
-                while (true) {
-                    val seconds = Duration.between(start, LocalDateTime.now(workout.clock)).seconds.coerceAtLeast(0)
-                    value = seconds / 60
-                    delay((60 - seconds % 60) * 1000)
-                }
-            }
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Тренировка", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 when {
-                    active != null -> Text("Идёт тренировка · $minutes мин")
                     last != null -> Text("Последняя тренировка: ${last.day.caption()}")
                     !workout.busy && workout.error == null -> Text("Тренировок пока нет")
                 }
                 workout.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Button(onClick = { openWorkout(active) }, enabled = !workout.busy,
+                Button(onClick = { openWorkout(null) }, enabled = !workout.busy,
                     colors = ButtonDefaults.buttonColors(containerColor = accents.workout, contentColor = accents.onWorkout)) {
-                    Text(if (active == null) "Начать тренировку" else "Открыть")
+                    Text("Начать тренировку")
                 }
             }
         }
     }
 }
+
+/** Плашка идущей тренировки: время с начала, подходы и переход к ней. */
+@Composable
+private fun ActiveWorkoutBanner(active: Workout, clock: Clock, onOpen: () -> Unit) {
+    val accents = LocalDiaryAccents.current
+    val minutes by produceState(0L, active.startedAt, clock) {
+        val start = active.startedAt ?: return@produceState
+        while (true) {
+            val seconds = Duration.between(start, LocalDateTime.now(clock)).seconds.coerceAtLeast(0)
+            value = seconds / 60
+            delay((60 - seconds % 60) * 1000)
+        }
+    }
+    GlassCard(accents.workout, Modifier.fillMaxWidth(), onClick = onOpen) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Идёт тренировка", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Column {
+                    Text(elapsedCaption(minutes), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("время", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column {
+                    Text("${active.sets.count { !it.planned }}/${active.sets.size}",
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("подходы", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Button(onClick = onOpen, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = accents.workout, contentColor = accents.onWorkout)) {
+                Text("Продолжить")
+            }
+        }
+    }
+}
+
+internal fun elapsedCaption(minutes: Long): String =
+    if (minutes < 60) "$minutes мин" else "${minutes / 60} ч ${(minutes % 60).toString().padStart(2, '0')} мин"
 
 @Composable
 private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit) {

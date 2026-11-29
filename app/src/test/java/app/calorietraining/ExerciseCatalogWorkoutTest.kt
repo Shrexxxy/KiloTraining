@@ -30,6 +30,8 @@ class ExerciseCatalogWorkoutTest {
         await("Записать тренировку")
         val list = ui.onNode(hasScrollToIndexAction())
         val workoutCaption = LocalDate.now().caption()
+        // Кнопка «Записать тренировку» видна до загрузки списка, поэтому ждём саму тренировку.
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText(workoutCaption, substring = true).fetchSemanticsNodes().isNotEmpty() }
         list.performScrollToNode(hasText(workoutCaption, substring = true))
         ui.onAllNodesWithText(workoutCaption, substring = true).onFirst().performClick()
         await("Редактировать")

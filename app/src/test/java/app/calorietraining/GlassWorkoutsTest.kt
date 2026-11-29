@@ -54,25 +54,6 @@ class GlassWorkoutsTest {
         ui.onNode(hasText("43 мин") and hasAnySibling(hasText("ВРЕМЯ"))).assertIsDisplayed()
     }
 
-    @Test fun nutritionHistoryDayRowsAreInsideGlass() {
-        val app = RuntimeEnvironment.getApplication()
-        val model = HistoryViewModel(app)
-        val monday = model.uiState.value.monday
-        FoodStore(app).use { store ->
-            store.save(monday, FoodDraft(name = "Обед", weighted = false, energy = "900"))
-        }
-        ui.setContent {
-            DiaryTheme(ThemeMode.DARK) { DiaryBackground { HistoryScreen(model, {}, {}) } }
-        }
-        ui.awaitUntil(10_000) { model.uiState.value.totals.containsKey(monday) }
-        val dayRow = hasClickAction() and hasText("900 ккал")
-        val scroll = ui.onNode(hasScrollToIndexAction())
-        scroll.performScrollToNode(dayRow)
-        ui.onNode(dayRow and hasAnyAncestor(hasTestTag("glass-card"))).assertIsDisplayed()
-        val emptyDay = hasClickAction() and hasText("Нет записей") and hasText(monday.plusDays(1).caption())
-        scroll.performScrollToNode(emptyDay)
-        ui.onNode(emptyDay and hasAnyAncestor(hasTestTag("glass-card"))).assertIsDisplayed()
-    }
 
     @Test fun myProductsShowFullSourceLabels() {
         val products = listOf(

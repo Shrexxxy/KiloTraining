@@ -1,0 +1,85 @@
+package app.calorietraining
+
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
+import java.time.Clock
+import java.time.Duration
+import java.time.LocalDateTime
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Цвета меню зависят от вкладки; считаются снаружи фона раздела, чтобы индикатор не менял цвет вместе с ним. */
+@Composable
+internal fun navigationScheme(tab: String): ColorScheme =
+    if (tab == "Тренировки") trainingColorScheme(
+        MaterialTheme.colorScheme, diaryAccents(LocalDiaryDark.current, training = true), LocalDiaryDark.current,
+    ) else if (tab == "Питание") foodScheme(MaterialTheme.colorScheme, LocalDiaryDark.current) else MaterialTheme.colorScheme
+
+/** Нижнее меню дневника; у вкладки «Тренировки» при идущей тренировке вместо подписи таймер. */
+@Composable
+internal fun DiaryNavigationBar(
+    tab: String,
+    workout: WorkoutState,
+    navScheme: ColorScheme = navigationScheme(tab),
+    onSelect: (String) -> Unit,
+) {
+    val training = tab == "Тренировки"
+    val active = workout.activeWorkout?.takeIf { it.startedAt != null }
+    val accents = diaryAccents(LocalDiaryDark.current, training = true)
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .85f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+    ) {
+        listOf("Главная" to R.drawable.ic_nav_home, "Питание" to R.drawable.ic_nav_food, "Тренировки" to R.drawable.ic_nav_workout,
+            "Профиль" to R.drawable.ic_nav_profile).forEach { (title, icon) ->
+            val running = if (title == "Тренировки") active else null
+            val seconds = running?.let { elapsedSeconds(it, workout.clock) } ?: 0L
+            NavigationBarItem(selected = tab == title, onClick = { onSelect(title) },
+                modifier = if (running == null) Modifier else Modifier.semantics {
+                    contentDescription = "Тренировки, идёт ${minutesPhrase(seconds / 60)}"
+                },
+                icon = { Icon(painterResource(icon), contentDescription = null) },
+                label = {
+                    Text(if (running == null) title else formatRestElapsed(seconds),
+                        color = if (running == null) Color.Unspecified else accents.workout,
+                        style = MaterialTheme.typography.labelSmall, fontSize = 10.sp,
+                        letterSpacing = 0.sp, maxLines = 1, softWrap = false)
+                },
+                colors = NavigationBarItemDefaults.colors(indicatorColor = navScheme.primaryContainer,
+                    selectedIconColor = navScheme.onPrimaryContainer,
+                    selectedTextColor = if (training) navScheme.primary else NavigationBarItemDefaults.colors().selectedTextColor))
+        }
+    }
+}
+
+/** Секунды с начала тренировки; обновляются раз в секунду по часам состояния. */
+@Composable
+private fun elapsedSeconds(workout: Workout, clock: Clock): Long {
+    val start = workout.startedAt ?: return 0
+    val seconds by produceState(Duration.between(start, LocalDateTime.now(clock)).seconds.coerceAtLeast(0), start, clock) {
+        while (true) {
+            value = Duration.between(start, LocalDateTime.now(clock)).seconds.coerceAtLeast(0)
+            delay(1000)
+        }
+    }
+    return seconds
+}
+
+private fun minutesPhrase(minutes: Long): String {
+    val word = when {
+        minutes % 100 in 11..14 -> "минут"
+        minutes % 10 == 1L -> "минуту"
+        minutes % 10 in 2..4 -> "минуты"
+        else -> "минут"
+    }
+    return "$minutes $word"
+}
