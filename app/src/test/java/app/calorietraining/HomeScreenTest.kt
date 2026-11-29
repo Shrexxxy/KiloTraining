@@ -86,7 +86,8 @@ class HomeScreenTest {
 
     @Test fun homeUpdatesTodaysTotalAfterSavingFood() {
         waitFor(hasText("Сегодня"))
-        text("Добавить еду").performClick()
+        ui.onNodeWithTag("home-add-meal").performScrollTo().performClick()
+        text("Завтрак").performClick()
         waitFor(hasText("Добавить · Завтрак"))
         text("Новый продукт").performClick()
         text("На 100 г").performClick()
@@ -258,7 +259,7 @@ class HomeInitialLoadingTest {
         ui.mainClock.autoAdvance = false
         try {
             ui.setContent {
-                DiaryTheme(ThemeMode.DARK) { HomeScreen(app, WorkoutState(), {}, {}, {}) }
+                DiaryTheme(ThemeMode.DARK) { HomeScreen(app, WorkoutState(), {}, { _, _ -> }, {}) }
             }
             ui.mainClock.advanceTimeBy(400)
             ui.onNodeWithTag("loading").assertIsDisplayed()

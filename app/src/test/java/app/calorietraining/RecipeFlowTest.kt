@@ -80,7 +80,7 @@ class RecipeFlowTest {
         node("Вес готового блюда без посуды, г").performTextInput("300")
         addIngredient("Морковь")
         node("Сохранить рецепт").performClick()
-        waitFor("Записать порцию")
+        waitFor("Создать рецепт")
         FoodStore(RuntimeEnvironment.getApplication()).use { store ->
             org.junit.Assert.assertEquals("Салат", store.recipes().single().name)
             org.junit.Assert.assertNull(store.recipeDraft())
@@ -138,10 +138,10 @@ class RecipeFlowTest {
                 ingredients = listOf(FoodDraft(name = "Рис", weighted = true, grams = "100", energy = "350"))))
         }
         openRecipes()
-        node("Изменить").performClick()
+        compose.onNodeWithContentDescription("Изменить").performClick()
         node("Вес готового блюда без посуды, г").performTextReplacement("500")
         compose.onNodeWithContentDescription("Назад").performClick()
-        node("Изменить").performClick()
+        compose.onNodeWithContentDescription("Изменить").performClick()
         waitFor("Продолжить черновик")
         node("Продолжить черновик").performClick()
         waitFor("500")
