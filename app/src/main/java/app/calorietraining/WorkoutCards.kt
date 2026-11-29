@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -73,19 +74,23 @@ internal fun WorkoutMetrics(workout: Workout, minutes: Long?) {
 }
 
 @Composable
-internal fun NextSetCard(set: SetDraft, enabled: Boolean, complete: () -> Unit) {
+internal fun NextSetCard(set: SetDraft, enabled: Boolean, edit: () -> Unit, complete: () -> Unit) {
     val accent = LocalDiaryAccents.current.workout
     val colors = MaterialTheme.colorScheme
     GlassCard(accent) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text("Следующий · ${set.exercise}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                Text(set.tileLabel(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
-            Button(onClick = complete, enabled = enabled, contentPadding = PaddingValues(horizontal = 14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = LocalDiaryAccents.current.onWorkout)) {
-                Text("Засчитать")
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Text("Следующий · ${set.exercise}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Text(set.tileLabel(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                OutlinedButton(onClick = edit, enabled = enabled, modifier = Modifier.testTag("set-edit-planned"),
+                    contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    Text("Изменить")
+                }
+                Button(onClick = complete, enabled = enabled, modifier = Modifier.testTag("set-complete"),
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = LocalDiaryAccents.current.onWorkout)) {
+                    Text("Засчитать")
+                }
             }
         }
     }

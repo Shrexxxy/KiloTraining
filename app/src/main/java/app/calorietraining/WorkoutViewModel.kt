@@ -17,7 +17,8 @@ import java.time.Clock
 data class WorkoutState(val day:LocalDate=LocalDate.now(), val list:List<Workout> = emptyList(),
     val session:Long?=null, val draft:SetDraft?=null, val busy:Boolean=false,val error:String?=null,
     val previous: PreviousExercise? = null, val templates: List<WorkoutTemplate> = emptyList(),
-    val opened: Long? = null, val editing: Long? = null, val clock: Clock = Clock.systemDefaultZone()) {
+    val opened: Long? = null, val editing: Long? = null, val clock: Clock = Clock.systemDefaultZone(),
+    val editingToComplete: Boolean = false) {
     val activeWorkout get() = list.firstOrNull { it.active }
 
     /** Подходы завершённой тренировки вне режима правки только читаются. */
@@ -25,7 +26,7 @@ data class WorkoutState(val day:LocalDate=LocalDate.now(), val list:List<Workout
         list.firstOrNull { it.id == session }?.let { it.completed && editing != it.id } == true
 }
 sealed interface WorkoutEvent {
-    data class Edit(val session:Long,val draft:SetDraft):WorkoutEvent
+    data class Edit(val session: Long, val draft: SetDraft, val toComplete: Boolean = false) : WorkoutEvent
     data class Remove(val session:Long):WorkoutEvent
     data class Duration(val session: Long, val minutes: Int?) : WorkoutEvent
     data class Rename(val session: Long, val title: String) : WorkoutEvent
@@ -63,7 +64,7 @@ class WorkoutViewModel(app: Application, private val clock: Clock = Clock.system
             val opened = (event as? WorkoutEvent.Open)?.id
             val editing = opened?.takeIf { id -> s.list.any { it.id == id && !it.completed } }
             navigatedDuringUpdate = s.busy
-            state.value = s.copy(opened = opened, editing = editing, draft = null, session = null)
+            state.value = s.copy(opened = opened, editing = editing, draft = null, session = null, editingToComplete = false)
             if (!s.busy && event == WorkoutEvent.BackToList) update(s.day)
             return
         }
@@ -74,7 +75,7 @@ class WorkoutViewModel(app: Application, private val clock: Clock = Clock.system
         }
         if (event == WorkoutEvent.StopEdit) {
             if (s.busy) navigatedDuringUpdate = true
-            state.value = s.copy(editing = null, draft = null, session = null, error = null)
+            state.value = s.copy(editing = null, draft = null, session = null, error = null, editingToComplete = false)
             return
         }
         if(s.busy) return
@@ -113,12 +114,12 @@ class WorkoutViewModel(app: Application, private val clock: Clock = Clock.system
             is WorkoutEvent.ChangeStart -> update(event.start.toLocalDate()) { changeWorkoutStart(event.id, event.start) }
             is WorkoutEvent.Edit -> {
                 val changed = s.session != event.session || s.draft?.exercise != event.draft.exercise || s.draft.id != event.draft.id
-                state.value = s.copy(session = event.session, draft = event.draft, error = null,
+                state.value = s.copy(session = event.session, draft = event.draft, error = null, editingToComplete = event.toComplete,
                     previous = if (changed) null else s.previous)
                 if (changed) loadPrevious(s.list.firstOrNull { it.id == event.session }?.day ?: s.day,
                     event.session, event.draft)
             }
-            WorkoutEvent.Close -> state.value=s.copy(draft=null,error=null)
+            WorkoutEvent.Close -> state.value = s.copy(draft = null, error = null, editingToComplete = false)
             WorkoutEvent.DeleteSet -> {
                 val id = s.draft?.id
                 if (s.session != null && id != null) update(s.day) {
