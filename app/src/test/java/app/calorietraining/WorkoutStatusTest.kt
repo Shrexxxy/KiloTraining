@@ -127,27 +127,20 @@ class WorkoutStatusTest {
         reveal("60 кг × 8").assertHasNoClickAction()
     }
 
-    @Test fun viewingOffersOnlyRepeatAndTemplates() {
+    @Test fun viewingOffersActionsWithoutEnteringSetEdit() {
         val id = completed()
         FoodStore(app).use { it.saveTemplate(id, "Верх А") }
         show()
         openFromFeed("Готовая")
-        await("Действия").performClick()
-        await("Повторить").assertIsDisplayed()
-        ui.onNodeWithText("Сохранить как шаблон").assertIsDisplayed()
-        ui.onNodeWithText("Обновить шаблон").assertIsDisplayed()
-        for (hidden in listOf("Переименовать", "Задать название", "Изменить время начала", "Длительность",
-            "Перенести на дату", "Удалить")) ui.onNodeWithText(hidden).assertDoesNotExist()
-    }
-
-    @Test fun editingShowsAllActionsIncludingDelete() {
-        completed()
-        show()
-        openFromFeed("Готовая")
-        await("Редактировать").performClick()
-        await("Действия").performClick()
-        for (shown in listOf("Переименовать", "Изменить время начала", "Длительность", "Сохранить как шаблон",
-            "Перенести на дату", "Повторить", "Удалить")) ui.onNodeWithText(shown).assertIsDisplayed()
+        ui.onNode(hasText("Действия") and hasClickAction()).assertDoesNotExist()
+        ui.onNodeWithContentDescription("Переименовать").assertIsDisplayed().assertHasClickAction()
+        reveal("Итоги").assertIsDisplayed().assertHasClickAction()
+        for (row in listOf("Дата", "Начало", "Длительность")) {
+            reveal(row).assertIsDisplayed().assertHasClickAction()
+        }
+        for (action in listOf("Повторить тренировку", "Сохранить как шаблон", "Обновить шаблон", "Удалить тренировку")) {
+            reveal(action).assertIsDisplayed().assertHasClickAction()
+        }
     }
 
     @Test fun editingSetOfFinishedWorkoutKeepsTimesAndShowsNoTimer() {
@@ -176,15 +169,42 @@ class WorkoutStatusTest {
         }
     }
 
-    @Test fun finishingLiveWorkoutOpensViewingAtOnce() {
+    @Test fun finishingLiveWorkoutOpensSlidesAndReturnsToTheSameWorkout() {
         show()
         ui.onNodeWithText("Начать тренировку").performClick()
         addSet("Жим лёжа", "40", "12")
         await("Завершить тренировку").performClick()
         ui.onNodeWithText("Завершить").performClick()
+        await("Тренировка завершена").assertIsDisplayed()
+        for (page in listOf("По сравнению с прошлым разом", "Общий объём", "Что дальше")) {
+            await("Дальше").performClick()
+            await(page).assertIsDisplayed()
+        }
+        for (action in listOf("Сохранить как шаблон", "Повторить в другой день")) {
+            ui.onNode(hasText(action) and hasAnyAncestor(isDialog())).assertIsDisplayed().assertIsEnabled()
+        }
+        ui.onNode(hasText("Готово") and hasAnyAncestor(isDialog())).performClick()
         await("Редактировать").assertIsDisplayed()
         ui.onNodeWithText("Добавить упражнение").assertDoesNotExist()
         await("· Завершена", substring = true)
+    }
+
+    @Test fun summaryPagesSwipeAndCloseBackToWorkout() {
+        completed()
+        val model = show()
+        openFromFeed("Готовая")
+        reveal("Итоги").performClick()
+        await("Тренировка завершена").performTouchInput { swipeLeft() }
+        await("По сравнению с прошлым разом").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Закрыть").performClick()
+        await("Редактировать").assertIsDisplayed()
+        await("Готовая").assertIsDisplayed()
+        assertNotNull(model.uiState.value.opened)
+        reveal("Итоги").performClick()
+        await("Тренировка завершена").assertIsDisplayed()
+        ui.runOnIdle { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        ui.awaitUntil(5_000) { !exists("Тренировка завершена") }
+        await("Готовая").assertIsDisplayed()
     }
 
     @Test fun recordedWorkoutStaysInEditAfterFirstSetAndOpensViewingLater() {
@@ -247,7 +267,6 @@ class WorkoutStatusTest {
         val id = completed()
         show()
         openFromFeed("Готовая")
-        await("Редактировать").performClick()
         openDeleteDialog()
         ui.onNodeWithText("Подходы тоже удалятся. Отменить нельзя.").assertIsDisplayed()
         ui.onNodeWithText("Отмена").performClick()
@@ -260,18 +279,18 @@ class WorkoutStatusTest {
         openDeleteDialog()
         ui.onNodeWithText("Удалить").performClick()
         await("Записать тренировку")
+        ui.onNodeWithText("Готовая").assertDoesNotExist()
         FoodStore(app).use {
             assertEquals(listOf("0", "0"), it.row("SELECT (SELECT count(*) FROM workout), (SELECT count(*) FROM lifting)"))
         }
     }
 
     private fun openDeleteDialog() {
-        await("Действия").performClick()
-        await("Удалить").performClick()
+        reveal("Удалить тренировку").performClick()
         await("Удалить тренировку?").assertIsDisplayed()
     }
 
-    @Test fun eventsChangingCompletedWorkoutOutsideEditAreIgnored() {
+    @Test fun setEditsOutsideEditAreIgnoredButWorkoutDetailsCanChange() {
         val id = completed(withPlanned = true, finished = true)
         val plannedId = FoodStore(app).use { it.row("SELECT id FROM lifting WHERE planned=1")[0]!!.toLong() }
         val snapshot = {
@@ -285,9 +304,7 @@ class WorkoutStatusTest {
         model.event(WorkoutEvent.Open(id))
         val set = SetDraft(id = plannedId, group = "row", exercise = "Тяга", weight = "40", reps = "10", planned = true)
         val rejected = listOf(
-            WorkoutEvent.Edit(id, set), WorkoutEvent.Complete(id, plannedId), WorkoutEvent.Rename(id, "Другое"),
-            WorkoutEvent.Move(id, LocalDate.parse("2026-11-10")), WorkoutEvent.Duration(id, 30),
-            WorkoutEvent.ChangeStart(id, LocalDateTime.parse("2026-11-10T10:00")), WorkoutEvent.Remove(id),
+            WorkoutEvent.Edit(id, set), WorkoutEvent.Complete(id, plannedId),
             WorkoutEvent.Save(), WorkoutEvent.DeleteSet,
         )
         for (event in rejected) {
@@ -304,8 +321,8 @@ class WorkoutStatusTest {
         assertEquals("Другое", snapshot()[0])
         model.event(WorkoutEvent.StopEdit)
         model.event(WorkoutEvent.Rename(id, "Третье"))
-        assertFalse(model.uiState.value.busy)
-        assertEquals("Другое", snapshot()[0])
+        awaitLoaded(model)
+        assertEquals("Третье", snapshot()[0])
     }
 
     @Test fun editToggleDuringLoadSurvivesIt() {

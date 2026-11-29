@@ -20,7 +20,7 @@ data class WorkoutState(val day:LocalDate=LocalDate.now(), val list:List<Workout
     val opened: Long? = null, val editing: Long? = null, val clock: Clock = Clock.systemDefaultZone()) {
     val activeWorkout get() = list.firstOrNull { it.active }
 
-    /** Завершённая тренировка вне правки только читается. */
+    /** Подходы завершённой тренировки вне режима правки только читаются. */
     internal fun isLocked(session: Long) =
         list.firstOrNull { it.id == session }?.let { it.completed && editing != it.id } == true
 }
@@ -79,11 +79,6 @@ class WorkoutViewModel(app: Application, private val clock: Clock = Clock.system
         if(s.busy) return
         val target = when (event) {
             is WorkoutEvent.Edit -> event.session
-            is WorkoutEvent.Remove -> event.session
-            is WorkoutEvent.Rename -> event.session
-            is WorkoutEvent.Move -> event.session
-            is WorkoutEvent.Duration -> event.session
-            is WorkoutEvent.ChangeStart -> event.id
             is WorkoutEvent.Complete -> event.session
             is WorkoutEvent.Save, WorkoutEvent.DeleteSet -> s.session
             else -> null
