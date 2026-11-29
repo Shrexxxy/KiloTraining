@@ -6,6 +6,7 @@ import android.view.View
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import java.io.File
 import org.robolectric.shadows.ShadowDialog
@@ -41,6 +42,8 @@ internal class ScreenCapture(
         heightPx: Int? = null,
         includePopups: Boolean = false,
     ): Bitmap {
+        // Фото списков грузятся в фоне: снимок делаем после загрузки.
+        ui.awaitUntil(10_000) { ui.onAllNodesWithTag("photoPlaceholder", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         // В Robolectric captureToImage ждёт перерисовки окна, которая здесь не вызывается.
         val bitmap = ui.runOnIdle {
             val root = view()

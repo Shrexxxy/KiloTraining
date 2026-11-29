@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
@@ -99,11 +100,11 @@ internal fun ExerciseCard(
     edit: (SetDraft) -> Unit,
 ) {
     val exercise = sets.first().exercise
-    val photo = photoForExercise(exercise)
+    val photo = remember(exercise) { photoForExercise(exercise) }
     GlassCard(LocalDiaryAccents.current.workout) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                photo?.let { Image(painterResource(it.second), null, Modifier.size(48.dp)) }
+                photo?.let { ExerciseListPhoto(it.second, 48.dp, 48.dp) }
                 Text(
                     exercise, Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,

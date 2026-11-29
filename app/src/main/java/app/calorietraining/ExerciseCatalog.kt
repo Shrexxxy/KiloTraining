@@ -146,7 +146,7 @@ internal fun ExercisePicker(onSelect: (ExercisePhoto) -> Unit, onClose: () -> Un
                         Modifier.weight(1f).clickable { onSelect(item) }.padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Image(painterResource(item.second), null, Modifier.size(84.dp, 66.dp), contentScale = ContentScale.Fit)
+                        ExerciseListPhoto(item.second, 84.dp, 66.dp)
                         Column(Modifier.padding(horizontal = 12.dp)) {
                             Text(item.name, style = MaterialTheme.typography.titleMedium)
                             Text(item.muscle, style = MaterialTheme.typography.bodySmall)
