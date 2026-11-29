@@ -20,6 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -129,8 +131,14 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
     }
     Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp)) {
-            Text("Питание", Modifier.padding(top = 16.dp, bottom = 12.dp),
-                style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+            ScreenTitleRow("Питание") {
+                // Место под кнопку занято всегда: при смене дня блоки ниже не сдвигаются.
+                val shown = !today
+                Box(Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {})) {
+                    GlassTonalButton(onClick = { onEvent(FoodEvent.Day(LocalDate.now())) }, modifier = Modifier,
+                        contentPadding = ButtonDefaults.ContentPadding, enabled = shown) { Text("К сегодня") }
+                }
+            }
             DiaryDaySelector(state.day, true, { onEvent(FoodEvent.Day(it)) })
             Spacer(Modifier.height(16.dp))
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {

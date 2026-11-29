@@ -1,0 +1,82 @@
+package app.calorietraining
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "ru-rRU-w393dp-h850dp")
+class PolishHeadersTest {
+    @get:Rule(order = 0) internal val skipOnboarding = SkipOnboardingRule()
+    @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>()
+
+    private fun open(tab: String) {
+        ui.awaitUntil(10_000) { ui.onAllNodes(hasText(tab) and isSelectable()).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNode(hasText(tab) and isSelectable()).performClick()
+        ui.awaitUntil(10_000) { ui.onAllNodes(hasText(tab) and !isSelectable()).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun titleTop(tab: String): Float {
+        open(tab)
+        return ui.onAllNodes(hasText(tab) and !isSelectable()).onFirst().fetchSemanticsNode().boundsInRoot.top
+    }
+
+    private fun ringsTop(): Float {
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Завтрак").fetchSemanticsNodes().isNotEmpty() }
+        return ui.onAllNodesWithText("Завтрак").onFirst().fetchSemanticsNode().boundsInRoot.top
+    }
+
+    private val toToday get() = ui.onNode(hasText("К сегодня") and hasClickAction())
+
+    private fun yesterday() {
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Завтрак").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithContentDescription("Предыдущий день").performClick()
+        val label = LocalDate.now().minusDays(1).caption()
+        ui.awaitUntil(10_000) { ui.onAllNodesWithContentDescription("Выбрать дату, $label").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun titlesOfThreeTabsShareTop() {
+        val home = titleTop("Главная")
+        val food = titleTop("Питание")
+        val workout = titleTop("Тренировки")
+        val dp = ui.density.density
+        assertEquals("Главная и Питание", food, home, dp)
+        assertEquals("Тренировки и Питание", food, workout, dp)
+    }
+
+    @Test fun noTodayButtonOnToday() {
+        open("Питание")
+        ringsTop()
+        toToday.assertDoesNotExist()
+    }
+
+    @Test fun todayButtonSitsInTitleRowAndKeepsLayout() {
+        open("Питание")
+        val before = ringsTop()
+        val title = ui.onAllNodes(hasText("Питание") and !isSelectable()).onFirst().fetchSemanticsNode().boundsInRoot
+        yesterday()
+        toToday.assertIsDisplayed()
+        val button = toToday.fetchSemanticsNode().boundsInRoot
+        assertEquals("Кнопка в строке заголовка", title.center.y, button.center.y, 24.dp.value * ui.density.density)
+        assertEquals("Кнопка справа", true, button.left > title.right)
+        assertEquals(before, ringsTop(), 1f)
+    }
+
+    @Test fun todayButtonReturnsToToday() {
+        open("Питание")
+        yesterday()
+        toToday.performClick()
+        val label = LocalDate.now().caption()
+        ui.awaitUntil(10_000) { ui.onAllNodesWithContentDescription("Выбрать дату, $label").fetchSemanticsNodes().isNotEmpty() }
+        toToday.assertDoesNotExist()
+    }
+}

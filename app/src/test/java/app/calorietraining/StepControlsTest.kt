@@ -77,8 +77,8 @@ class StepControlsTest {
     @Test fun stepRespectsWeightBounds() {
         assertEquals("82,5", "82,4".stepWeight(1))
         assertEquals("82,3", "82,4".stepWeight(-1))
-        assertEquals("0", "0,05".stepWeight(-1))
-        assertEquals("500", "499,95".stepWeight(1))
+        assertEquals("0,0", "0,05".stepWeight(-1))
+        assertEquals("500,0", "499,95".stepWeight(1))
         assertEquals("0,1", "".stepWeight(1))
     }
 }

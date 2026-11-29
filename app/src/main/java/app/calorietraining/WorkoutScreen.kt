@@ -78,8 +78,7 @@ private fun ColumnScope.WorkoutFeed(state: WorkoutState, event: (WorkoutEvent) -
     val accent = LocalDiaryAccents.current.workout
     val active = state.activeWorkout
     val now = workoutNow(state, active, event)
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Тренировки", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+    ScreenTitleRow("Тренировки") {
         TextButton(enabled = state.list.isNotEmpty(), onClick = { jumping = true }) { Text("К дате") }
     }
     if (jumping) WorkoutCalendar(LocalDate.now(state.clock), { jumping = false }) { day ->

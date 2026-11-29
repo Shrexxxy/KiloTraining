@@ -70,12 +70,13 @@ internal fun HomeScreen(
     }
 
     val accents = LocalDiaryAccents.current
+    Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Главная", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+        Column {
+            ScreenTitleRow("Главная")
             Text(today.caption(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val active = workout.activeWorkout
@@ -114,6 +115,7 @@ internal fun HomeScreen(
                 }
             }
         }
+    }
     }
 }
 
@@ -253,7 +255,7 @@ private fun WeightCard(today: LocalDate, recent: List<Measurement>, save: suspen
         }
     }
     if (editing) MaterialTheme(colorScheme = diaryColorScheme(LocalDiaryDark.current)) {
-        WeightDialog(latest?.weight?.amount()?.display() ?: "0", { editing = false }, save)
+        WeightDialog((latest?.weight?.amount() ?: BigDecimal.ZERO).scaleDisplay(), { editing = false }, save)
     }
 }
 
