@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -40,19 +43,20 @@ internal object ExercisePhotoCache {
     /** Фото из кэша или null, если его ещё не декодировали. */
     fun cached(resource: Int, width: Int, height: Int): Bitmap? = cache.get(Key(resource, width, height))
 
-    /** Декодирует ресурс в размер не больше двух целей по стороне и кладёт в кэш. */
-    fun load(context: Context, resource: Int, width: Int, height: Int): Bitmap {
+    /** Декодирует ресурс в размер не больше двух целей по стороне и кладёт в кэш; null, если ресурс не картинка. */
+    fun load(context: Context, resource: Int, width: Int, height: Int): Bitmap? {
         val key = Key(resource, width, height)
         cache.get(key)?.let { return it }
         val resources = context.resources
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeResource(resources, resource, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         // Фото показывается с ContentScale.Fit, поэтому нужный масштаб - по большей из пропорций.
         val scale = minOf(width.toFloat() / bounds.outWidth, height.toFloat() / bounds.outHeight)
         var sample = 1
         while (scale > 0f && sample * 2 <= 1f / scale) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bitmap = BitmapFactory.decodeResource(resources, resource, options)
+        val bitmap = BitmapFactory.decodeResource(resources, resource, options) ?: return null
         decodeCounter.incrementAndGet()
         cache.put(key, bitmap)
         return bitmap
@@ -65,8 +69,9 @@ internal fun ExerciseListPhoto(resource: Int, width: Dp, height: Dp, modifier: M
     val context = LocalContext.current
     val density = LocalDensity.current
     val (widthPx, heightPx) = with(density) { width.roundToPx() to height.roundToPx() }
-    val bitmap by produceState(ExercisePhotoCache.cached(resource, widthPx, heightPx), resource, widthPx, heightPx) {
-        value = value ?: withContext(Dispatchers.IO) { ExercisePhotoCache.load(context, resource, widthPx, heightPx) }
+    var bitmap by remember(resource, widthPx, heightPx) { mutableStateOf(ExercisePhotoCache.cached(resource, widthPx, heightPx)) }
+    LaunchedEffect(resource, widthPx, heightPx) {
+        if (bitmap == null) bitmap = withContext(Dispatchers.IO) { ExercisePhotoCache.load(context, resource, widthPx, heightPx) }
     }
     val loaded = bitmap
     if (loaded == null) {

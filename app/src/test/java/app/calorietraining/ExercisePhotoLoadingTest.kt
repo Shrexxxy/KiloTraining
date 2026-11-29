@@ -8,7 +8,12 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import java.time.LocalDateTime
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -44,7 +49,7 @@ class ExercisePhotoLoadingTest {
         val tall = exerciseCatalog.first { bounds(it.first) == 850 to 1275 }.first
         val width = (84 * density).toInt()
         val height = (66 * density).toInt()
-        val bitmap = ExercisePhotoCache.load(context, tall, width, height)
+        val bitmap = ExercisePhotoCache.load(context, tall, width, height)!!
         assertTrue("${bitmap.width}x${bitmap.height}", bitmap.width <= width * 2 && bitmap.height <= height * 2)
         assertTrue(bitmap.width < 850 && bitmap.height < 1275)
     }
@@ -52,9 +57,9 @@ class ExercisePhotoLoadingTest {
     @Test fun f2_secondLoadComesFromCache() {
         val resource = exerciseCatalog.first().first
         val before = ExercisePhotoCache.decodes
-        val one = ExercisePhotoCache.load(context, resource, 220, 173)
+        val one = ExercisePhotoCache.load(context, resource, 220, 173)!!
         assertEquals(before + 1, ExercisePhotoCache.decodes)
-        val two = ExercisePhotoCache.load(context, resource, 220, 173)
+        val two = ExercisePhotoCache.load(context, resource, 220, 173)!!
         assertEquals(before + 1, ExercisePhotoCache.decodes)
         assertTrue(one === two)
         ExercisePhotoCache.load(context, resource, 126, 126)
@@ -96,7 +101,7 @@ class ExercisePhotoLoadingTest {
         val photo = photoForExercise(bench)!!
         val size = (48 * density).toInt()
         val before = ExercisePhotoCache.decodes
-        val bitmap = ExercisePhotoCache.load(context, photo.second, size, size)
+        val bitmap = ExercisePhotoCache.load(context, photo.second, size, size)!!
         assertEquals(before, ExercisePhotoCache.decodes)
         assertTrue(bitmap.width <= size * 2 && bitmap.height <= size * 2)
     }
@@ -130,5 +135,29 @@ class ExercisePhotoLoadingTest {
         }
         ui.awaitUntil(10_000) { loadedPhotos() == 3 }
         screen.captureScreen("perf-workout-dark.png")
+    }
+
+    @Test fun changedResourceLoadsNewPhoto() {
+        val first = exerciseCatalog[0].first
+        val second = exerciseCatalog[1].first
+        var resource by mutableStateOf(first)
+        ui.setContent { DiaryTheme(ThemeMode.DARK) { ExerciseListPhoto(resource, 84.dp, 66.dp) } }
+        val width = (84 * density).roundToInt()
+        val height = (66 * density).roundToInt()
+        ui.awaitUntil(10_000) { ExercisePhotoCache.cached(first, width, height) != null }
+        resource = second
+        ui.awaitUntil(10_000) { ExercisePhotoCache.cached(second, width, height) != null }
+        ui.awaitUntil(10_000) { loadedPhotos() == 1 && placeholders() == 0 }
+    }
+
+    @Test fun undecodableResourceGivesNullAndIsNotCached() {
+        val broken = R.drawable.ic_close
+        val before = ExercisePhotoCache.decodes
+        assertNull(ExercisePhotoCache.load(context, broken, 100, 100))
+        assertNull(ExercisePhotoCache.cached(broken, 100, 100))
+        assertEquals(before, ExercisePhotoCache.decodes)
+        ui.setContent { DiaryTheme(ThemeMode.DARK) { ExerciseListPhoto(broken, 84.dp, 66.dp) } }
+        ui.waitForIdle()
+        assertEquals(1, placeholders())
     }
 }
