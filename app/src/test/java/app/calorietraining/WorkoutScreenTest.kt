@@ -64,6 +64,81 @@ class WorkoutScreenTest {
     @Test fun completedWorkoutHasNoNextAction() {
         show(workout.copy(sets = listOf(working)))
         ui.onNodeWithText("Засчитать").assertDoesNotExist()
+        ui.onNodeWithText("Изменить").assertDoesNotExist()
+    }
+
+    @Test fun nextPlannedSetCanBeEdited() {
+        startTemplate()
+        ui.onNodeWithTag("set-complete").assertIsDisplayed().assertTextEquals("Засчитать")
+        ui.onNodeWithTag("set-edit-planned").assertTextEquals("Изменить").performClick()
+        ui.onNodeWithText("Изменить подход").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Вес, кг").assertTextContains("60")
+        ui.onNodeWithContentDescription("Повторы").assertTextContains("10")
+    }
+
+    @Test fun editedValuesAreSavedOnlyForTheCompletedSet() {
+        val (session, template) = startTemplate()
+        val before = FoodStore(RuntimeEnvironment.getApplication()).use { it.workouts(session).single().sets }
+        ui.onNodeWithTag("set-edit-planned").performClick()
+        ui.onNodeWithContentDescription("Повторы").performTextReplacement("12")
+        ui.onNodeWithContentDescription("Вес, кг").performTextReplacement("62,5")
+        ui.onNodeWithText("Засчитать").performClick()
+        ui.awaitUntil(10_000) { ui.onAllNodesWithTag("set-complete").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNode(hasText("65 кг × 8") and !hasClickAction()).assertIsDisplayed()
+        FoodStore(RuntimeEnvironment.getApplication()).use { store ->
+            val (first, second) = store.workouts(session).single().sets
+            assertNotNull(first.doneAt)
+            assertEquals(before[0].copy(weight = "62,5", reps = "12", planned = false, doneAt = first.doneAt), first)
+            assertEquals(before[1], second)
+            assertEquals(template, store.templates().single())
+        }
+    }
+
+    @Test fun backFromPlannedSetEditorDiscardsChanges() {
+        val (session) = startTemplate()
+        ui.onNodeWithTag("set-edit-planned").performClick()
+        ui.onNodeWithContentDescription("Повторы").performTextReplacement("12")
+        ui.onNodeWithContentDescription("Вес, кг").performTextReplacement("62,5")
+        ui.onNodeWithContentDescription("Назад").performClick()
+        ui.onNodeWithTag("set-complete").assertIsDisplayed()
+        FoodStore(RuntimeEnvironment.getApplication()).use { store ->
+            val first = store.workouts(session).single().sets.first()
+            assertTrue(first.planned)
+            assertNull(first.doneAt)
+            assertEquals("60", first.weight)
+            assertEquals("10", first.reps)
+        }
+    }
+
+    @Test fun directCompletionKeepsTemplateValues() {
+        val (session) = startTemplate()
+        ui.onNodeWithText("Засчитать").performClick()
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("1/2").fetchSemanticsNodes().isNotEmpty() }
+        FoodStore(RuntimeEnvironment.getApplication()).use { store ->
+            val first = store.workouts(session).single().sets.first()
+            assertFalse(first.planned)
+            assertNotNull(first.doneAt)
+            assertEquals("60", first.weight)
+            assertEquals("10", first.reps)
+        }
+    }
+
+    private fun startTemplate(): Pair<Long, WorkoutTemplate> {
+        val app = RuntimeEnvironment.getApplication()
+        val clock = WorkoutTestClock().apply { set("2026-11-30T19:00:00") }
+        val template = FoodStore(app, clock = clock).use { store ->
+            val source = store.newWorkout(LocalDate.now(clock).minusDays(1))
+            store.saveSet(source, working.copy(id = null, reps = "10"))
+            store.saveSet(source, working.copy(id = null, weight = "65"))
+            store.saveTemplate(source, "Грудь")
+            store.templates().single()
+        }
+        val model = WorkoutViewModel(app, clock)
+        ui.setContent { MaterialTheme { WorkoutContent(model.uiState.collectAsState().value, model::event) } }
+        ui.awaitUntil(10_000) { !model.uiState.value.busy }
+        ui.runOnIdle { model.event(WorkoutEvent.StartTemplate(template.id)) }
+        ui.awaitUntil(10_000) { model.uiState.value.opened != null }
+        return requireNotNull(model.uiState.value.opened) to template
     }
 
     @Test fun tappingTileEditsThatSet() {

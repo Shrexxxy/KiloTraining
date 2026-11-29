@@ -337,7 +337,10 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
         if (!viewing) {
             workout.nextPlanned()?.let { next ->
                 item(key = "next") {
-                    NextSetCard(next, next.id != null) { next.id?.let { event(WorkoutEvent.Complete(workout.id, it)) } }
+                    NextSetCard(next, next.id != null,
+                        edit = { event(WorkoutEvent.Edit(workout.id, next, toComplete = true)) },
+                        complete = { next.id?.let { event(WorkoutEvent.Complete(workout.id, it)) } },
+                    )
                 }
             }
             item(key = "add-exercise") {
@@ -411,7 +414,8 @@ private fun SetEditor(
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Оставить") } }
         )
     }
-    fun edit(value: SetDraft) = event(WorkoutEvent.Edit(session, value))
+    val toComplete = state.editingToComplete
+    fun edit(value: SetDraft) = event(WorkoutEvent.Edit(session, value, toComplete = toComplete))
     var choosing by rememberSaveable(draft.group) { mutableStateOf(false) }
     if (choosing) {
         ExercisePicker(onSelect = { photo ->
@@ -426,7 +430,7 @@ private fun SetEditor(
     val scroll = rememberScrollState()
     BoxWithConstraints(modifier.fillMaxSize().imePadding()) {
         // В правке обе кнопки могут занимать по две строки.
-        val minimumPinnedHeight = if (editing && LocalDensity.current.fontScale >= 1.5f) 208.dp else 144.dp
+        val minimumPinnedHeight = if (editing && !toComplete && LocalDensity.current.fontScale >= 1.5f) 208.dp else 144.dp
         val compact = maxHeight < minimumPinnedHeight
         val outer = if (compact) Modifier.verticalScroll(scroll) else Modifier
         Column(outer.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -440,12 +444,16 @@ private fun SetEditor(
             )
             Button(
                 enabled = draft.valid,
-                onClick = { event(WorkoutEvent.Save(planned = editing && draft.planned)) },
+                onClick = { event(WorkoutEvent.Save(planned = editing && draft.planned && !toComplete)) },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (editing) "Сохранить изменения" else "Записать подход", textAlign = TextAlign.Center)
+                Text(when {
+                    toComplete -> "Засчитать"
+                    editing -> "Сохранить изменения"
+                    else -> "Записать подход"
+                }, textAlign = TextAlign.Center)
             }
-            OutlinedButton(
+            if (!toComplete) OutlinedButton(
                 enabled = draft.valid,
                 onClick = { event(WorkoutEvent.Save(planned = !draft.planned)) },
                 modifier = Modifier.fillMaxWidth(),
