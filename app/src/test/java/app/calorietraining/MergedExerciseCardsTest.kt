@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,11 +53,19 @@ class MergedExerciseCardsTest {
         ui.onNode(hasContentDescription("Подход 2: 20 кг × 2, выполнен")).assertExists()
     }
 
-    @Test fun otherExerciseBetweenKeepsCardsApart() {
+    @Config(qualifiers = "ru-rRU-w360dp-h2000dp")
+    @Test fun otherExerciseBetweenKeepsThreeCardsNewestFirst() {
         show(workout(set(1, "A", bench, "40", "10"), set(2, "B", squat, "60", "5"), set(3, "C", bench, "20", "2")))
-        reveal(hasText(squat)).assertIsDisplayed()
-        reveal(hasContentDescription("Подход 1: 40 кг × 10, выполнен")).assertIsDisplayed()
-        reveal(hasContentDescription("Подход 1: 20 кг × 2, выполнен")).assertIsDisplayed()
+        ui.onAllNodesWithText(bench).assertCountEquals(2)
+        ui.onAllNodesWithText(squat).assertCountEquals(1)
+        ui.onAllNodesWithText("+ Подход").assertCountEquals(3)
+        fun top(text: String) = ui.onNode(hasText(text)).fetchSemanticsNode().boundsInRoot.top
+        val benchTops = ui.onAllNodesWithText(bench).fetchSemanticsNodes().map { it.boundsInRoot.top }.sorted()
+        assertTrue(benchTops[0] < top(squat))
+        assertTrue(top(squat) < benchTops[1])
+        fun tile(text: String) = ui.onNode(hasContentDescription(text)).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(benchTops[0] < tile("Подход 1: 20 кг × 2, выполнен") && tile("Подход 1: 20 кг × 2, выполнен") < top(squat))
+        assertTrue(benchTops[1] < tile("Подход 1: 40 кг × 10, выполнен"))
     }
 
     @Test fun chainOfThreeIsOneCardInTimeOrder() {
