@@ -587,7 +587,7 @@ private fun SetCounter(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StepButton("−", "Уменьшить $stepDescription", enabled = true) { onStep(-1) }
+                StepButton("−", "Уменьшить $stepDescription", enabled = true, stepOnRelease = true) { onStep(-1) }
                 BasicTextField(
                     text, onText,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("diary-field")
@@ -608,7 +608,7 @@ private fun SetCounter(
                         }
                     },
                 )
-                StepButton("+", "Увеличить $stepDescription", enabled = true) { onStep(1) }
+                StepButton("+", "Увеличить $stepDescription", enabled = true, stepOnRelease = true) { onStep(1) }
             }
         }
     }

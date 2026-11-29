@@ -164,12 +164,17 @@ class SetEntryFormTest {
         try {
             plusWeight.performTouchInput { down(center) }
             ui.mainClock.advanceTimeBy(100)
+            assertEquals("", weight.value())
             plusWeight.performTouchInput { up() }
             ui.mainClock.advanceTimeBy(1_000)
             assertEquals("2,5", weight.value())
 
             plusWeight.performTouchInput { down(center) }
-            ui.mainClock.advanceTimeBy(1_000)
+            ui.mainClock.advanceTimeBy(400)
+            assertEquals("2,5", weight.value())
+            ui.mainClock.advanceTimeBy(96)
+            assertEquals("5", weight.value())
+            ui.mainClock.advanceTimeBy(504)
             val held = weight.value().replace(',', '.').toBigDecimal()
             assertTrue(held > "5".toBigDecimal())
             plusWeight.performTouchInput { up() }
@@ -178,6 +183,19 @@ class SetEntryFormTest {
         } finally {
             ui.mainClock.autoAdvance = true
         }
+    }
+
+    @Test
+    @Config(qualifiers = "ru-rRU-w360dp-h420dp")
+    fun swipeThatStartsOnStepButtonScrollsWithoutChangingWeight() {
+        setup(SetDraft(exercise = "Свои подтягивания", weight = "50", reps = "8"), fontScale = 2f)
+        plusWeight.performScrollTo().assertIsDisplayed()
+        val startY = plusWeight.fetchSemanticsNode().boundsInRoot.top
+        val distance = with(ui.density) { 96.dp.toPx() }
+        plusWeight.performTouchInput { swipeUp(startY = centerY, endY = centerY - distance, durationMillis = 200) }
+        val endY = plusWeight.fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Форма должна прокрутиться: $startY → $endY", endY < startY - distance / 2)
+        assertEquals("50", weight.value())
     }
 
     @Test fun repeatRestoresPreviousValuesAndTypeAndTheSwitchChangesType() {
