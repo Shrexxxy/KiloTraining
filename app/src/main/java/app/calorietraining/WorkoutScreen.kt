@@ -169,11 +169,7 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
         confirmButton = { TextButton(onClick = { finishing = false; event(WorkoutEvent.Finish(workout.id)) }) { Text("Завершить") } },
         dismissButton = { TextButton(onClick = { finishing = false }) { Text("Отмена") } })
     val rests = remember(workout.sets) { workout.restBySet() }
-    val exercises = remember(workout.sets) {
-        workout.sets.groupBy { it.group }.values
-            .sortedByDescending { sets -> sets.minOf { it.id ?: 0L } }
-            .map { it.inExecutionOrder() }
-    }
+    val exercises = remember(workout.sets) { workout.exerciseCards() }
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (workout.active) {
@@ -202,7 +198,7 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
                 }
             }
         }
-        items(exercises, key = { it.first().group }) { sets ->
+        items(exercises, key = { it.newestGroup() }) { sets ->
             ExerciseCard(sets, rests, onMuscles = { exerciseDetails = it }, readOnly = viewing) { event(WorkoutEvent.Edit(workout.id, it)) }
         }
     }

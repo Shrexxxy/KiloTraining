@@ -26,6 +26,25 @@ internal fun Workout.nextPlanned(): SetDraft? =
 internal fun List<SetDraft>.inExecutionOrder(): List<SetDraft> =
     sortedWith(compareBy({ it.planned }, { it.doneAt }, { it.id }))
 
+/**
+ * Карточки упражнений сверху вниз, новые выше. Соседние карточки с одним упражнением склеены,
+ * подходы внутри - по группам во времени, в каждой группе в порядке выполнения.
+ */
+internal fun Workout.exerciseCards(): List<List<SetDraft>> {
+    val groups = sets.groupBy { it.group }.values.sortedBy { group -> group.minOf { it.id ?: 0L } }
+    val cards = mutableListOf<MutableList<SetDraft>>()
+    for (group in groups) {
+        val ordered = group.inExecutionOrder()
+        if (cards.lastOrNull()?.first()?.exercise == ordered.first().exercise) cards.last() += ordered
+        else cards += ordered.toMutableList()
+    }
+    return cards.reversed()
+}
+
+/** Группа, в которую «+ Подход» дописывает подход: самая новая из склеенных. */
+internal fun List<SetDraft>.newestGroup(): String =
+    groupBy { it.group }.maxBy { (_, group) -> group.minOf { it.id ?: 0L } }.key
+
 private fun SetDraft.tileLabel() = "${if (weight.isBlank()) "Свой вес" else "$weight кг"} × $reps"
 
 internal fun BigDecimal.groupedNumber(): String {
@@ -102,7 +121,8 @@ internal fun ExerciseCard(
                         onClick = if (readOnly) null else ({ edit(set) }))
                 }
             }
-            if (!readOnly) TextButton(onClick = { edit(sets.maxBy { it.id ?: 0L }.copy(id = null, planned = false, doneAt = null)) }) {
+            if (!readOnly) TextButton(onClick = { edit(sets.filter { it.group == sets.newestGroup() }.maxBy { it.id ?: 0L }
+                .copy(id = null, planned = false, doneAt = null)) }) {
                 Text("+ Подход")
             }
         }
