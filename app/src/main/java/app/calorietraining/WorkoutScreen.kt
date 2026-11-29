@@ -159,52 +159,6 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
         else CustomMusclesScreen(name, onBack = { exerciseDetails = null })
         return
     }
-    var finishing by rememberSaveable { mutableStateOf(false) }
-    val viewing = workout.completed && state.editing != workout.id
-    WorkoutActions(state, workout, viewing, event)
-    state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    if (finishing) AlertDialog(onDismissRequest = { finishing = false },
-        title = { Text("Завершить тренировку?") },
-        confirmButton = { TextButton(onClick = { finishing = false; event(WorkoutEvent.Finish(workout.id)) }) { Text("Завершить") } },
-        dismissButton = { TextButton(onClick = { finishing = false }) { Text("Отмена") } })
-    val rests = remember(workout.sets) { workout.restBySet() }
-    val exercises = remember(workout.sets) { workout.exerciseCards() }
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (workout.active) {
-            workout.lastDoneAt?.let { done ->
-                item(key = "rest-timer") { WorkoutRestTimer(Duration.between(done, now).seconds.coerceAtLeast(0)) }
-            }
-            item(key = "finish") {
-                GlassTonalButton(onClick = { finishing = true }, modifier = Modifier.fillMaxWidth(),
-                    contentPadding = ButtonDefaults.ContentPadding) {
-                    Text("Завершить тренировку")
-                }
-            }
-        }
-        item(key = "metrics") {
-            GlassCard(LocalDiaryAccents.current.workout) { WorkoutMetrics(workout, workout.elapsedMinutes(now)) }
-        }
-        if (!viewing) {
-            workout.nextPlanned()?.let { next ->
-                item(key = "next") {
-                    NextSetCard(next, next.id != null) { next.id?.let { event(WorkoutEvent.Complete(workout.id, it)) } }
-                }
-            }
-            item(key = "add-exercise") {
-                Button(onClick = { event(WorkoutEvent.Edit(workout.id, SetDraft())) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Добавить упражнение")
-                }
-            }
-        }
-        items(exercises, key = { it.newestGroup() }) { sets ->
-            ExerciseCard(sets, rests, onMuscles = { exerciseDetails = it }, readOnly = viewing) { event(WorkoutEvent.Edit(workout.id, it)) }
-        }
-    }
-}
-
-@Composable
-private fun WorkoutActions(state: WorkoutState, workout: Workout, viewing: Boolean, event: (WorkoutEvent) -> Unit) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     var replacing by rememberSaveable { mutableStateOf(false) }
     var savingTemplate by rememberSaveable { mutableStateOf(false) }
@@ -212,6 +166,49 @@ private fun WorkoutActions(state: WorkoutState, workout: Workout, viewing: Boole
     var title by rememberSaveable { mutableStateOf("") }
     val label = workout.title.ifBlank { "Тренировка" }
     var editingDuration by rememberSaveable { mutableStateOf(false) }
+    var moveDate by rememberSaveable(workout.day.toEpochDay()) { mutableStateOf<Long?>(null) }
+    var repeating by rememberSaveable { mutableStateOf(false) }
+    val repeatWorkout = {
+        repeating = true
+        moveDate = LocalDate.now(state.clock).toEpochDay()
+    }
+    val saveTemplate = { title = workout.title; savingTemplate = true }
+    var editingStart by rememberSaveable { mutableStateOf(false) }
+    var finishing by rememberSaveable { mutableStateOf(false) }
+    var openingSummary by rememberSaveable { mutableStateOf(false) }
+    var showingSummary by rememberSaveable { mutableStateOf(false) }
+    val viewing = workout.completed && state.editing != workout.id
+    LaunchedEffect(openingSummary, state.busy, workout.completed) {
+        if (openingSummary && !state.busy) {
+            showingSummary = workout.completed
+            openingSummary = false
+        }
+    }
+    val summary = if (workout.completed) rememberWorkoutSummary(workout, state.list) else null
+    if (showingSummary && summary != null) {
+        WorkoutSummaryDialog(workout, summary, onClose = { showingSummary = false },
+            onSaveTemplate = saveTemplate, onRepeat = repeatWorkout)
+    }
+    ScreenHeader(label, onBack = { event(WorkoutEvent.BackToList) }, subtitle = workout.captionWithStatus()) {
+        IconButton(onClick = { title = workout.title; renaming = true }) {
+            WorkoutDetailIcon(WorkoutDetailSymbol.Edit, "Переименовать")
+        }
+    }
+    state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    if (finishing) AlertDialog(onDismissRequest = { finishing = false },
+        title = { Text("Завершить тренировку?") },
+        confirmButton = { TextButton(enabled = !state.busy, onClick = {
+            finishing = false
+            openingSummary = true
+            event(WorkoutEvent.Finish(workout.id))
+        }) { Text("Завершить") } },
+        dismissButton = { TextButton(onClick = { finishing = false }) { Text("Отмена") } })
+
+    if (workout.completed) GlassTonalButton(onClick = {
+        event(if (viewing) WorkoutEvent.StartEdit(workout.id) else WorkoutEvent.StopEdit)
+    }, modifier = Modifier.fillMaxWidth(), contentPadding = ButtonDefaults.ContentPadding) {
+        Text(if (viewing) "Редактировать" else "Готово")
+    }
     if (editingDuration) {
         var input by rememberSaveable { mutableStateOf(workout.minutes?.toString().orEmpty()) }
         val minutes = input.toIntOrNull()
@@ -231,15 +228,11 @@ private fun WorkoutActions(state: WorkoutState, workout: Workout, viewing: Boole
             }) { Text("Сохранить") } },
             dismissButton = { TextButton(onClick = { editingDuration = false }) { Text("Отмена") } })
     }
-    var editingStart by rememberSaveable { mutableStateOf(false) }
     if (editingStart) WorkoutDateTimeDialog(
         "Изменить время начала", "Сохранить", workout.startedAt ?: workout.day.atStartOfDay(),
         onClose = { editingStart = false },
         onConfirm = { event(WorkoutEvent.ChangeStart(workout.id, it)); editingStart = false },
     )
-    var menu by remember { mutableStateOf(false) }
-    var moveDate by rememberSaveable(workout.day.toEpochDay()) { mutableStateOf<Long?>(null) }
-    var repeating by rememberSaveable { mutableStateOf(false) }
     moveDate?.let { epoch ->
         val destination = java.time.LocalDate.ofEpochDay(epoch)
         AlertDialog(onDismissRequest = { moveDate = null },
@@ -280,39 +273,6 @@ private fun WorkoutActions(state: WorkoutState, workout: Workout, viewing: Boole
         }) { Text("Сохранить") } },
         dismissButton = { TextButton(onClick = { renaming = false; savingTemplate = false }) { Text("Отмена") } }
     )
-    ScreenHeader(label, onBack = { event(WorkoutEvent.BackToList) }, subtitle = workout.captionWithStatus()) {
-        Box {
-            TextButton(onClick = { menu = true }) { Text("Действия") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (!viewing) {
-                    DropdownMenuItem(text = { Text(if (workout.title.isBlank()) "Задать название" else "Переименовать") },
-                        onClick = { menu = false; confirm = false; title = workout.title; renaming = true })
-                    DropdownMenuItem(text = { Text("Изменить время начала") }, onClick = {
-                        menu = false
-                        editingStart = true
-                    })
-                    DropdownMenuItem(text = { Text("Длительность") }, onClick = {
-                        menu = false
-                        editingDuration = true
-                    })
-                }
-                DropdownMenuItem(text = { Text("Сохранить как шаблон") }, enabled = workout.sets.isNotEmpty(),
-                    onClick = { menu = false; title = workout.title; savingTemplate = true })
-                if (state.templates.isNotEmpty()) DropdownMenuItem(text = { Text("Обновить шаблон") },
-                    enabled = workout.sets.isNotEmpty(), onClick = { menu = false; replacing = true })
-                if (!viewing) DropdownMenuItem(text = { Text("Перенести на дату") },
-                    onClick = { menu = false; confirm = false; repeating = false; moveDate = workout.day.toEpochDay() })
-                DropdownMenuItem(text = { Text("Повторить") }, enabled = workout.sets.any { !it.planned },
-                    onClick = { menu = false; confirm = false; repeating = true; moveDate = LocalDate.now(state.clock).toEpochDay() })
-                if (!viewing) DropdownMenuItem(text = { Text("Удалить") }, onClick = { menu = false; confirm = true })
-            }
-        }
-    }
-    if (workout.completed) GlassTonalButton(onClick = {
-        event(if (viewing) WorkoutEvent.StartEdit(workout.id) else WorkoutEvent.StopEdit)
-    }, modifier = Modifier.fillMaxWidth(), contentPadding = ButtonDefaults.ContentPadding) {
-        Text(if (viewing) "Редактировать" else "Готово")
-    }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },
         title = { Text("Удалить тренировку?") },
         text = { Text("Подходы тоже удалятся. Отменить нельзя.") },
@@ -322,6 +282,97 @@ private fun WorkoutActions(state: WorkoutState, workout: Workout, viewing: Boole
                     contentColor = MaterialTheme.colorScheme.onError)) { Text("Удалить") }
         },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } })
+    val rests = remember(workout.sets) { workout.restBySet() }
+    val exercises = remember(workout.sets) { workout.exerciseCards() }
+    val timeRows: @Composable () -> Unit = {
+        WorkoutDetailPanel {
+            Column(Modifier.fillMaxWidth()) {
+                WorkoutDetailRow("Дата", workout.day.caption(), WorkoutDetailSymbol.Date) {
+                    repeating = false
+                    moveDate = workout.day.toEpochDay()
+                }
+                HorizontalDivider()
+                WorkoutDetailRow("Начало", workout.startedAt?.format(workoutTimeFormat) ?: "—", WorkoutDetailSymbol.Clock) {
+                    editingStart = true
+                }
+                HorizontalDivider()
+                WorkoutDetailRow("Длительность", workout.elapsedMinutes(now)?.let { "$it мин" } ?: "—",
+                    WorkoutDetailSymbol.Duration) { editingDuration = true }
+            }
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (workout.active) {
+            workout.lastDoneAt?.let { done ->
+                item(key = "rest-timer") { WorkoutRestTimer(Duration.between(done, now).seconds.coerceAtLeast(0)) }
+            }
+            item(key = "finish") {
+                GlassTonalButton(onClick = { finishing = true }, modifier = Modifier.fillMaxWidth(),
+                    contentPadding = ButtonDefaults.ContentPadding) {
+                    Text("Завершить тренировку")
+                }
+            }
+        }
+        item(key = "metrics") {
+            if (summary == null) GlassCard(LocalDiaryAccents.current.workout) {
+                WorkoutMetrics(workout, workout.elapsedMinutes(now))
+            } else WorkoutSummaryPreview(workout, summary) { showingSummary = true }
+        }
+        if (workout.completed) item(key = "workout-times") { timeRows() }
+        if (!viewing) {
+            workout.nextPlanned()?.let { next ->
+                item(key = "next") {
+                    NextSetCard(next, next.id != null) { next.id?.let { event(WorkoutEvent.Complete(workout.id, it)) } }
+                }
+            }
+            item(key = "add-exercise") {
+                Button(onClick = { event(WorkoutEvent.Edit(workout.id, SetDraft())) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Добавить упражнение")
+                }
+            }
+        }
+        items(exercises, key = { it.newestGroup() }) { sets ->
+            ExerciseCard(sets, rests, onMuscles = { exerciseDetails = it }, readOnly = viewing) { event(WorkoutEvent.Edit(workout.id, it)) }
+        }
+        if (!workout.completed) item(key = "workout-times") { timeRows() }
+        item(key = "workout-actions") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Действия", style = MaterialTheme.typography.titleMedium)
+                WorkoutDetailPanel {
+                    Column(Modifier.fillMaxWidth()) {
+                        WorkoutDetailRow("Повторить тренировку", enabled = workout.sets.any { !it.planned },
+                            onClick = repeatWorkout)
+                        if (workout.sets.isNotEmpty()) {
+                            HorizontalDivider()
+                            WorkoutDetailRow("Сохранить как шаблон", onClick = saveTemplate)
+                        }
+                        if (state.templates.isNotEmpty()) {
+                            HorizontalDivider()
+                            WorkoutDetailRow("Обновить шаблон", enabled = workout.sets.isNotEmpty()) { replacing = true }
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = { confirm = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Удалить тренировку") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkoutDetailPanel(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        content = content,
+    )
 }
 
 @Composable

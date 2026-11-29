@@ -82,7 +82,6 @@ class WorkoutDurationTest {
         compose.setContent { MaterialTheme {
             WorkoutContent(WorkoutState(day=LocalDate.now().minusDays(1), list=listOf(Workout(1,emptyList())), opened=1), { event=it })
         } }
-        compose.onNodeWithText("Действия").performClick()
         compose.onNodeWithText("Длительность").performClick()
         compose.onNodeWithText("Минуты").performTextReplacement("0")
         compose.onNodeWithText("Сохранить").assertIsNotEnabled()

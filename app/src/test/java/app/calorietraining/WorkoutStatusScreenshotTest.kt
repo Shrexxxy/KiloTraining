@@ -36,8 +36,8 @@ class WorkoutStatusScreenshotTest {
 
     private fun captureMenu(mode: ThemeMode, filename: String) {
         val screen = ui.setScreenshotContent(mode, training = true) { WorkoutContent(state.copy(editing = workout.id), {}) }
-        ui.onNodeWithText("Действия").performClick()
-        ui.onNodeWithText("Удалить").assertIsDisplayed()
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Удалить тренировку"))
+        ui.onNodeWithText("Удалить тренировку").assertIsDisplayed()
         screen.captureScreen(filename, includePopups = true)
     }
 
@@ -47,8 +47,8 @@ class WorkoutStatusScreenshotTest {
 
     private fun captureDelete(mode: ThemeMode, filename: String) {
         val screen = ui.setScreenshotContent(mode, training = true) { WorkoutContent(state.copy(editing = workout.id), {}) }
-        ui.onNodeWithText("Действия").performClick()
-        ui.onNodeWithText("Удалить").performClick()
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Удалить тренировку"))
+        ui.onNodeWithText("Удалить тренировку").performClick()
         ui.onNodeWithText("Удалить тренировку?").assertIsDisplayed()
         screen.captureScreen(filename, includeDialog = true)
     }

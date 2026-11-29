@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** При `upperOnly` фигура обрезается по поясу, если среди мышц упражнения нет ни одной мышцы ног. */
@@ -37,15 +38,15 @@ internal fun MuscleDiagram(technique: ExerciseTechnique, primary: Color, seconda
 }
 
 @Composable
-internal fun MuscleDiagram(description: String, upperOnly: Boolean = false, fill: (Muscle) -> Color) {
+internal fun MuscleDiagram(description: String, upperOnly: Boolean = false, figureHeight: Dp = 260.dp, showCaptions: Boolean = true, fill: (Muscle) -> Color) {
     val outline = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier.fillMaxWidth().testTag(if (upperOnly) "muscle-figure-upper" else "muscle-figure-full")
             .semantics { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        BodyFigure("Спереди", frontMuscles, fill, outline, upperOnly, Modifier.weight(1f))
-        BodyFigure("Сзади", backMuscles, fill, outline, upperOnly, Modifier.weight(1f))
+        BodyFigure("Спереди", frontMuscles, fill, outline, upperOnly, figureHeight, showCaptions, Modifier.weight(1f))
+        BodyFigure("Сзади", backMuscles, fill, outline, upperOnly, figureHeight, showCaptions, Modifier.weight(1f))
     }
 }
 
@@ -56,11 +57,13 @@ private fun BodyFigure(
     fill: (Muscle) -> Color,
     outline: Color,
     upperOnly: Boolean,
+    figureHeight: Dp,
+    showCaption: Boolean,
     modifier: Modifier,
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         val shown = if (upperOnly) UPPER_BODY_HEIGHT else BODY_HEIGHT
-        val canvasModifier = if (upperOnly) Modifier.fillMaxWidth().aspectRatio(100f / shown) else Modifier.fillMaxWidth().height(260.dp)
+        val canvasModifier = if (upperOnly) Modifier.fillMaxWidth().aspectRatio(100f / shown) else Modifier.fillMaxWidth().height(figureHeight)
         Canvas(canvasModifier.clipToBounds()) {
             val factor = minOf(this.size.width / 100f, this.size.height / shown)
             val left = (this.size.width - 100f * factor) / 2f
@@ -80,7 +83,7 @@ private fun BodyFigure(
                 }
             }
         }
-        Text(caption, style = MaterialTheme.typography.labelMedium, color = outline)
+        if (showCaption) Text(caption, style = MaterialTheme.typography.labelMedium, color = outline)
     }
 }
 

@@ -1,9 +1,8 @@
 package app.calorietraining
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -54,7 +53,7 @@ class WorkoutTemplateTest {
             WorkoutContent(WorkoutState(day=day.minusDays(1), list=listOf(workout), opened=workout.id,
                 templates=listOf(WorkoutTemplate(4,"Верх А"))), { action = it })
         } }
-        compose.onNodeWithText("Действия").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Обновить шаблон"))
         compose.onNodeWithText("Обновить шаблон").performClick()
         compose.onNodeWithText("Верх А").performClick()
         assertNull(action)
