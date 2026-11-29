@@ -24,6 +24,7 @@ private val tables = linkedMapOf(
     "measurement" to listOf("day", "weight", "fat"),
     "user_profile" to listOf("id", "sex", "birth_year", "height_cm", "activity", "goal_kind", "updated_at"),
     "exercise_muscle" to listOf("exercise_key", "muscle", "is_primary"),
+    "exercise_favorite" to listOf("name"),
 )
 
 private val legacyProductColumns = listOf("code", "name", "energy", "protein", "fat", "carbs")
@@ -39,7 +40,7 @@ private val workoutTimeFields = mapOf(
 )
 private val nullableTimeFields = setOf("started_at", "finished_at", "done_at")
 
-private const val FORMAT_VERSION = 19
+private const val FORMAT_VERSION = 20
 private val photoHashFields = mapOf("food" to "photo_hash", "venue" to "logo_hash")
 private const val FORMAT = "calorietraining/$FORMAT_VERSION"
 
@@ -79,10 +80,11 @@ fun FoodStore.exportDiary(output: Writer) {
 
 private fun validateRow(table: String, row: ContentValues) {
     fun field(name: String) = row.getAsString(name)
-    if (table != "product" && table != "measurement" && table != "goal" && table != "exercise_muscle") require(field("id").toLong() > 0)
+    if ("id" in row.keySet()) require(field("id").toLong() > 0)
     if (table == "food" || table == "workout") LocalDate.parse(field("day"))
     if (table == "template_set" || table == "lifting") require(field("warmup") in setOf("0", "1"))
     when (table) {
+        "exercise_favorite" -> require(field("name").isNotBlank())
         "exercise_muscle" -> {
             require(field("exercise_key").isNotBlank())
             Muscle.valueOf(field("muscle"))
@@ -280,6 +282,7 @@ fun FoodStore.readBackup(input: Reader): String {
             }
             json.endObject()
             val expected = tables.keys.toMutableSet()
+            if (version < 20) expected.remove("exercise_favorite")
             require(version >= 18 || !hasPhotoHash)
             if (version < 17) expected.remove("exercise_muscle")
             if (version < 16) expected.remove("venue")

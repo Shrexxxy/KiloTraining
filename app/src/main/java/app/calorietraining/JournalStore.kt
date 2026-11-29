@@ -301,6 +301,37 @@ fun FoodStore.saveSet(session: Long,set: SetDraft, planned: Boolean = false) {
     }
 }
 
+internal fun SQLiteDatabase.createExerciseFavorites() {
+    execSQL("CREATE TABLE exercise_favorite (name TEXT PRIMARY KEY)")
+}
+
+internal data class ExerciseHistory(val frequency: Map<String, Int>, val favorites: Set<String>)
+
+internal fun FoodStore.exerciseHistory(): ExerciseHistory {
+    val db = readableDatabase
+    val frequency = db.rawQuery(
+        """SELECT exercise, COUNT(DISTINCT CASE WHEN planned = 0 THEN session END)
+           FROM lifting GROUP BY exercise ORDER BY exercise""",
+        null,
+    ).use { rows ->
+        buildMap { while (rows.moveToNext()) put(rows.getString(0), rows.getInt(1)) }
+    }
+    val favorites = db.rawQuery("SELECT name FROM exercise_favorite ORDER BY name", null).use { rows ->
+        buildSet { while (rows.moveToNext()) add(rows.getString(0)) }
+    }
+    return ExerciseHistory(frequency, favorites)
+}
+
+internal fun FoodStore.setExerciseFavorite(name: String, favorite: Boolean) {
+    val db = writableDatabase
+    if (favorite) {
+        db.insertWithOnConflict("exercise_favorite", null, ContentValues().apply { put("name", name) },
+            SQLiteDatabase.CONFLICT_IGNORE)
+    } else {
+        db.delete("exercise_favorite", "name = ?", arrayOf(name))
+    }
+}
+
 data class PreviousSet(val weight: String, val reps: String, val warmup: Boolean = false)
 
 fun FoodStore.repeatWorkout(source: Workout, date: LocalDate): Long {
