@@ -109,7 +109,7 @@ class ProductSyncTest {
             db.version = 14
         }
         FoodStore(context, "upgrade14.db").use { store ->
-            assertEquals(22, store.readableDatabase.version)
+            assertEquals(23, store.readableDatabase.version)
             assertEquals(1, store.pendingSyncCount())
             assertEquals("Сырок", store.myProductByBarcode(code)?.name)
         }

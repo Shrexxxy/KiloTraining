@@ -1,6 +1,12 @@
 package app.calorietraining
 
+import android.graphics.Insets
+import android.view.View
+import android.view.WindowInsets
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -15,7 +21,8 @@ import java.io.StringWriter
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk=[35])
+@Config(sdk=[35], qualifiers = "ru-rRU-w360dp-h800dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RecipeTest {
     @get:Rule val compose = createComposeRule()
     private val rice = FoodDraft(name="Рис", weighted=true, grams="500", energy="350", macros=Macros("7","0","80"))
@@ -71,6 +78,63 @@ class RecipeTest {
             assertEquals(2100,store.goalsFor(LocalDate.now()).kcal)
             assertTrue(store.recipes().isEmpty())
         }
+    }
+
+    @Test fun migrationFrom22PreservesRecipesProductsAndFavorites() {
+        val app = RuntimeEnvironment.getApplication()
+        FoodStore(app).use { store ->
+            store.saveRecipe(pilaf)
+            store.saveMyProduct(MyProduct(name = "Рис", energy = "350"))
+            store.setExerciseFavorite("Жим узкий", true)
+            store.writableDatabase.execSQL("DROP TABLE IF EXISTS recipe_draft")
+            store.writableDatabase.version = 22
+        }
+        FoodStore(app).use { store ->
+            assertEquals(23, store.readableDatabase.version)
+            assertEquals("Плов", store.recipes().single().name)
+            assertEquals("Рис", store.myProducts().single().name)
+            assertEquals(setOf("Жим узкий"), store.exerciseHistory().favorites)
+            assertEquals(0, draftCount(store))
+        }
+    }
+
+    @Test fun backupOmitsDraftAndRestoringClearsIt() {
+        FoodStore(RuntimeEnvironment.getApplication()).use { store ->
+            store.writableDatabase.execSQL(
+                "INSERT INTO recipe_draft(id,name,cooked,ingredients) VALUES(1,'Черновик','200','[]')")
+            val backup = StringWriter().also(store::exportDiary).toString()
+            val json = org.json.JSONObject(backup)
+            assertEquals("calorietraining/20", json.getString("format"))
+            assertFalse(json.has("recipe_draft"))
+            assertFalse(backup.contains("Черновик"))
+            store.readBackup(backup.reader())
+            assertEquals(0, draftCount(store))
+        }
+    }
+
+    private fun draftCount(store: FoodStore) =
+        store.readableDatabase.rawQuery("SELECT count(*) FROM recipe_draft", null).use {
+            it.moveToFirst()
+            it.getInt(0)
+        }
+    @Test fun recipeHeaderBelowStatusBarInLightTheme() = checkHeader(ThemeMode.LIGHT, "recipe-light.png")
+    @Test fun recipeHeaderBelowStatusBarInDarkTheme() = checkHeader(ThemeMode.DARK, "recipe-dark.png")
+
+    private fun checkHeader(mode: ThemeMode, filename: String) {
+        lateinit var view: View
+        val screenshot = compose.setScreenshotContent(mode) {
+            view = LocalView.current
+            RecipeContent(FoodUiState(recipes = listOf(pilaf), recipe = pilaf), {})
+        }
+        val statusHeight = with(compose.density) { 48.dp.roundToPx() }
+        compose.runOnIdle {
+            view.dispatchApplyWindowInsets(WindowInsets.Builder()
+                .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, statusHeight, 0, 0))
+                .setVisible(WindowInsets.Type.statusBars(), true)
+                .build())
+        }
+        screenshot.captureScreen(filename)
+        assertTrue(compose.onNodeWithText("Рецепт").fetchSemanticsNode().boundsInRoot.top >= statusHeight)
     }
 
     @Test fun choosePortionFromRecipeBook() {

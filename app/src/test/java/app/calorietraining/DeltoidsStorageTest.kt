@@ -42,6 +42,7 @@ class DeltoidsStorageTest {
             )) db.execSQL("INSERT INTO exercise_muscle VALUES (?,?,?)", arrayOf<Any>(key, muscle, primary))
             store.snapshot().also {
                 db.execSQL("DROP TABLE exercise_favorite")
+                db.execSQL("DROP TABLE recipe_draft")
                 db.version = 20
             }
         }
@@ -50,7 +51,7 @@ class DeltoidsStorageTest {
     @Test fun database20SplitsShouldersKeepsRolesAndOtherData() {
         val before = seedVersion20("deltoids-v20")
         FoodStore(app, "deltoids-v20").use { store ->
-            assertEquals(22, store.readableDatabase.version)
+            assertEquals(23, store.readableDatabase.version)
             val after = store.snapshot()
             assertEquals(withoutMuscles(before).toString(), withoutMuscles(after).toString())
             assertEquals(
@@ -80,6 +81,7 @@ class DeltoidsStorageTest {
             it.save(day, FoodDraft(name = "Суп", energy = "100", grams = "300"))
             it.snapshot().also { _ ->
                 it.writableDatabase.execSQL("DROP TABLE exercise_favorite")
+                it.writableDatabase.execSQL("DROP TABLE recipe_draft")
                 it.writableDatabase.version = 20
             }
         }

@@ -44,6 +44,9 @@ data class FoodUiState(
     val recipes: List<Recipe>? = null,
     val recipe: Recipe? = null,
     val ingredientIndex: Int? = null,
+    val ingredientFromProducts: Boolean = false,
+    val recipeDraftName: String? = null,
+    val requestedRecipe: Recipe? = null,
     val confirmingDelete: Boolean = false,
     val venues: List<Venue> = emptyList(),
     val venueTab: Boolean = false,
@@ -53,7 +56,7 @@ data class FoodUiState(
 
 sealed interface FoodEvent {
     data class Day(val value: LocalDate) : FoodEvent
-    data class Edit(val value: FoodDraft) : FoodEvent
+    data class Edit(val value: FoodDraft, val fromProducts: Boolean? = null) : FoodEvent
     data class FindFood(val term: String) : FoodEvent
     data class AddInMeal(val meal: Meal) : FoodEvent
     data class AddNextMeal(val day: LocalDate) : FoodEvent
@@ -66,6 +69,8 @@ sealed interface FoodEvent {
     data object Recipes : FoodEvent
     data object LeaveRecipes : FoodEvent
     data class EditRecipe(val value: Recipe?) : FoodEvent
+    data class UseRecipeDraft(val resume: Boolean) : FoodEvent
+    data object CancelRecipeDraft : FoodEvent
     data class LogRecipe(val value: Recipe) : FoodEvent
     data class Ingredient(val index: Int?) : FoodEvent
     data object SaveRecipe : FoodEvent
@@ -129,16 +134,25 @@ class FoodViewModel internal constructor(
             FoodEvent.VenuePhotoFailed -> state.value = current.copy(error = "Не удалось открыть камеру или галерею")
             FoodEvent.Recipes -> refresh(current.day, showRecipes = true)
             FoodEvent.LeaveRecipes -> state.value = current.copy(recipes = null, recipe = null, error = null)
-            is FoodEvent.EditRecipe -> state.value = current.copy(recipe = event.value, error = null)
+            is FoodEvent.EditRecipe -> editRecipe(current, event.value)
+            is FoodEvent.UseRecipeDraft -> updateRecipe(current) {
+                val recipe = if (event.resume) recipeDraft() ?: current.requestedRecipe
+                    else current.requestedRecipe.also { clearRecipeDraft() }
+                current.copy(recipe = recipe, recipeDraftName = null, requestedRecipe = null, error = null)
+            }
+            FoodEvent.CancelRecipeDraft -> state.value = current.copy(recipeDraftName = null, requestedRecipe = null)
             is FoodEvent.LogRecipe -> event.value.food()?.let {
                 state.value = current.copy(recipes = null, recipe = null, draft = it.copy(meal = current.addingMeal ?: Meal.UNSPECIFIED, mealTime = defaultMealTime(current.day)))
             }
             is FoodEvent.Ingredient -> {
                 val item = event.index?.let { current.recipe?.ingredients?.getOrNull(it) } ?: FoodDraft(weighted = true)
-                state.value = current.copy(draft = item, scanOutcome = null, ingredientIndex = event.index, error = null)
+                state.value = current.copy(draft = item, scanOutcome = null, ingredientIndex = event.index, ingredientFromProducts = false, error = null)
             }
             FoodEvent.SaveRecipe -> current.recipe?.takeIf { it.food() != null }?.let {
-                refresh(current.day, showRecipes = true) { saveRecipe(it) }
+                refresh(current.day, showRecipes = true) {
+                    saveRecipe(it)
+                    clearRecipeDraft()
+                }
             }
             is FoodEvent.Day -> refresh(event.value)
             is FoodEvent.Goal -> refresh(current.day) {
@@ -152,7 +166,8 @@ class FoodViewModel internal constructor(
                 val draft = if (current.draft == null && event.value.id == null) {
                     event.value.copy(mealTime = defaultMealTime(current.day))
                 } else event.value
-                state.value = current.copy(draft = draft, error = null, library = null)
+                state.value = current.copy(draft = draft, error = null, library = null,
+                    ingredientFromProducts = event.fromProducts ?: current.ingredientFromProducts)
             }
             is FoodEvent.FindFood -> findFood(event.term.trim())
             FoodEvent.BackToEditor -> state.value = current.copy(library = null)
@@ -193,7 +208,22 @@ class FoodViewModel internal constructor(
                     val ingredients = recipe.ingredients.toMutableList()
                     val index = current.ingredientIndex
                     if (index == null) ingredients.add(draft) else ingredients[index] = draft
-                    state.value = current.copy(recipe = recipe.copy(ingredients = ingredients), draft = null, scanOutcome = null, ingredientIndex = null)
+                    val updated = recipe.copy(ingredients = ingredients)
+                    var addedProduct = false
+                    updateRecipe(current) {
+                        writableDatabase.atomic {
+                            writeRecipeDraft(updated)
+                            if (index == null && !current.ingredientFromProducts) {
+                                addedProduct = saveIngredientProduct(draft)
+                            }
+                        }
+                        current.copy(recipe = updated, draft = null, scanOutcome = null, ingredientIndex = null,
+                            myProducts = if (addedProduct) myProducts() else current.myProducts, error = null)
+                    }
+                    if (addedProduct && state.value.draft == null) {
+                        ProductServerSettings.queueChanged()
+                        syncProducts()
+                    }
                 }
             }
             FoodEvent.AskDelete -> state.value = current.copy(confirmingDelete = true)
@@ -201,6 +231,31 @@ class FoodViewModel internal constructor(
             FoodEvent.Delete -> current.draft?.id?.let { id ->
                 refresh(current.day) { delete(current.day, id) }
             }
+        }
+    }
+
+    private fun editRecipe(current: FoodUiState, value: Recipe?) {
+        if (value == null) {
+            state.value = current.copy(recipe = null, error = null)
+            return
+        }
+        updateRecipe(current) {
+            if (current.recipe != null) {
+                writeRecipeDraft(value)
+                current.copy(recipe = value, error = null)
+            } else {
+                val saved = recipeDraft()
+                if (saved == null) current.copy(recipe = value, error = null)
+                else current.copy(recipeDraftName = saved.name, requestedRecipe = value, error = null)
+            }
+        }
+    }
+
+    private fun updateRecipe(current: FoodUiState, change: FoodStore.() -> FoodUiState) {
+        try {
+            state.value = FoodStore(getApplication()).use(change)
+        } catch (e: SQLException) {
+            state.value = current.copy(error = "Не удалось открыть или сохранить черновик")
         }
     }
 
@@ -378,7 +433,8 @@ class FoodViewModel internal constructor(
                 ) ?: found.copy(meal = current.draft?.meal ?: current.addingMeal.takeIf { current.recipe == null } ?: Meal.UNSPECIFIED,
                     mealTime = defaultMealTime(current.day))
                 state.value = current.copy(draft = draft, hint = product.hint, scanOutcome = product.outcome,
-                    busy = false, scanning = false, error = null)
+                    busy = false, scanning = false, ingredientFromProducts = product.outcome == ScanOutcome.PHONE,
+                    error = null)
             } catch (e: SQLException) {
                 state.value = state.value.copy(error = "Не удалось прочитать каталог", busy = false)
             }

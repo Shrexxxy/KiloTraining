@@ -173,6 +173,7 @@ fun FoodStore.readBackup(input: Reader): String {
     var missingVenueLink = false
     JsonReader(input).use { json ->
         db.atomic {
+            clearRecipeDraft()
             json.beginObject()
             while (json.hasNext()) {
                 val key = json.nextName()
@@ -342,6 +343,7 @@ fun FoodStore.replaceFrom(staged: FoodStore) {
         db.rawQuery("SELECT photo_path FROM food UNION SELECT logo_path FROM venue", null).use {
             while (it.moveToNext()) it.getString(0)?.let(unusedPhotos::add)
         }
+        clearRecipeDraft()
         tables.keys.reversed().forEach { db.delete(it, null, null) }
         tables.forEach { (name, columns) ->
             staged.readableDatabase.eachRow(name, columns) { values ->

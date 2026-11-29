@@ -292,9 +292,26 @@ fun FoodStore.saveSet(session: Long,set: SetDraft, planned: Boolean = false) {
             if (!planned) liveSetTime(session)?.let { values.put("done_at", it) }
             db.insertOrThrow("lifting", null, values)
         } else {
+            val previous = db.rawQuery("SELECT exercise FROM lifting WHERE session=? AND id=?",
+                arrayOf(session.toString(), set.id.toString())).use { rows ->
+                if (rows.moveToFirst()) rows.getString(0) else null
+            }
             if (planned) values.putNull("done_at")
             else completeSet(session, set.id)
             db.update("lifting", values, "session=? AND id=?", arrayOf(session.toString(), set.id.toString()))
+            val name = set.exercise.trim()
+            if (previous != null && previous != name &&
+                photoForExercise(previous) == null && photoForExercise(name) == null) {
+                db.execSQL("INSERT OR IGNORE INTO exercise_favorite(name) SELECT ? FROM exercise_favorite WHERE name=?",
+                    arrayOf(name, previous))
+                db.delete("exercise_favorite", "name=?", arrayOf(previous))
+                if (previous.searchKey() != name.searchKey()) {
+                    db.execSQL("""INSERT OR IGNORE INTO exercise_muscle(exercise_key,muscle,is_primary)
+                        SELECT ?,muscle,is_primary FROM exercise_muscle WHERE exercise_key=?
+                        AND NOT EXISTS (SELECT 1 FROM exercise_muscle WHERE exercise_key=?)""",
+                        arrayOf(name.searchKey(), previous.searchKey(), name.searchKey()))
+                }
+            }
         }
         db.execSQL("UPDATE lifting SET exercise=? WHERE session=? AND exercise_group=? AND exercise<>?",
             arrayOf<Any>(set.exercise.trim(), session, set.group, set.exercise.trim()))

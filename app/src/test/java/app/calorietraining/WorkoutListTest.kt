@@ -34,7 +34,7 @@ class WorkoutListTest {
             db.version = 14
         }
         FoodStore(app, "workout-v14").use { store ->
-            assertEquals(22, store.readableDatabase.version)
+            assertEquals(23, store.readableDatabase.version)
             assertEquals(listOf("2026-11-20", "Старая", "30", null, null, "0"),
                 store.row("SELECT day,title,minutes,started_at,finished_at,live FROM workout WHERE id=7"))
             assertEquals(listOf("7", "Жим", "40", "10", null),
