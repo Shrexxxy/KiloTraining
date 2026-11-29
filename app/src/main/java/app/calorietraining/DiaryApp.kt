@@ -182,10 +182,10 @@ fun ScannerScreen(state: FoodUiState, onEvent: (FoodEvent)->Unit) {
         Column(Modifier.padding(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement=Arrangement.spacedBy(14.dp)) {
             ScreenHeader("Штрихкод продукта", onBack = { onEvent(FoodEvent.Close) })
-            Button(modifier = Modifier.fillMaxWidth(), onClick={
+            GlassButton({
                 launcher.launch(ScanOptions().setDesiredBarcodeFormats(listOf("EAN_8","EAN_13","UPC_A","UPC_E","ITF"))
                     .setBeepEnabled(false).setOrientationLocked(true).setPrompt("Наведите камеру на штрихкод"))
-            }) { Text("Открыть камеру") }
+            }, LocalDiaryAccents.current.kcal, Modifier.fillMaxWidth(), style = GlassButtonStyle.Liquid) { Text("Открыть камеру") }
             DiaryTextField(digits,{ digits=it },Modifier.fillMaxWidth(),singleLine=true,label={Text("Цифры штрихкода")},
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
             OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled=validBarcode(digits),onClick={ onEvent(FoodEvent.Barcode(digits)) }) { Text("Найти продукт") }

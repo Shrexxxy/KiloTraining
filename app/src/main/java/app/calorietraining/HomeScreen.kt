@@ -177,8 +177,7 @@ private fun ActiveWorkoutBanner(active: Workout, clock: Clock, onOpen: () -> Uni
                     Text("подходы", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Button(onClick = onOpen, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = accents.workout, contentColor = accents.onWorkout)) {
+            GlassButton(onOpen, accents.workout, Modifier.fillMaxWidth(), style = GlassButtonStyle.Liquid) {
                 Text("Продолжить")
             }
         }

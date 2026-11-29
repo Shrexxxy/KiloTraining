@@ -157,8 +157,9 @@ private fun ProductEditor(
         ProductNumber("Жиры", card.macros.fat) { onChange(card.copy(macros = card.macros.copy(fat = it))) }
         ProductNumber("Углеводы", card.macros.carbs) { onChange(card.copy(macros = card.macros.copy(carbs = it))) }
         Row {
-            Button(onClick = onSave, enabled = card.name.isNotBlank() && card.macros.valid &&
-                (card.energy.isBlank() || card.energy.amount() != null)) { Text("Сохранить") }
+            GlassButton(onSave, LocalDiaryAccents.current.kcal, style = GlassButtonStyle.Liquid,
+                enabled = card.name.isNotBlank() && card.macros.valid &&
+                    (card.energy.isBlank() || card.energy.amount() != null)) { Text("Сохранить") }
             if (card.id != null) TextButton(onClick = onDelete) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
         }
         if (share != null) {

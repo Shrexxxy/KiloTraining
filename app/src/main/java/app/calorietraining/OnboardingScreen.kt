@@ -141,7 +141,7 @@ private fun OnboardingContent(
             }
             Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
                 if (step == 4) {
-                    Button(save, Modifier.fillMaxWidth(), enabled = canContinue && !saving) {
+                    GlassButton(save, accents.kcal, Modifier.fillMaxWidth(), canContinue && !saving, GlassButtonStyle.Liquid) {
                         Text(if (saving) "Сохраняем…" else "Сохранить цель")
                     }
                     OutlinedButton(edit, Modifier.fillMaxWidth(), enabled = canContinue && !saving,
@@ -150,10 +150,10 @@ private fun OnboardingContent(
                         Text("Изменить вручную")
                     }
                 } else {
-                    Button(next, Modifier.fillMaxWidth(), enabled = canContinue) { Text("Далее") }
+                    GlassButton(next, accents.kcal, Modifier.fillMaxWidth(), canContinue, GlassButtonStyle.Liquid) { Text("Далее") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(back, enabled = !saving) { Text("Назад") }
+                    GlassButton(back, accents.kcal, enabled = !saving) { Text("Назад") }
                     TextButton(skip, enabled = !saving) { Text("Пропустить") }
                 }
             }

@@ -63,7 +63,8 @@ private fun ProfileContent(state: ProfileState, event: (ProfileEvent) -> Unit,
                     label = { Text("Жир, %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 Text(if (state.fatOnly) "Вес этого дня не меняется." else "Можно заполнить одно поле. На каждую дату сохраняется один замер.")
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Button(enabled = draft.valid && draft.day <= LocalDate.now(), onClick = { event(ProfileEvent.Save) }) { Text("Сохранить замер") }
+                GlassButton({ event(ProfileEvent.Save) }, LocalDiaryAccents.current.kcal,
+                    enabled = draft.valid && draft.day <= LocalDate.now(), style = GlassButtonStyle.Liquid) { Text("Сохранить замер") }
                 if (!state.fatOnly && state.stats?.measurements?.any { it.day == draft.day } == true) {
                     TextButton(onClick = { confirm = true }) { Text("Удалить замер") }
                 }

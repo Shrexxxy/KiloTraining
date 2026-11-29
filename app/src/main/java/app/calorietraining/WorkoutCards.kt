@@ -82,13 +82,12 @@ internal fun NextSetCard(set: SetDraft, enabled: Boolean, edit: () -> Unit, comp
             Text("Следующий · ${set.exercise}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Text(set.tileLabel(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                OutlinedButton(onClick = edit, enabled = enabled, modifier = Modifier.testTag("set-edit-planned"),
+                GlassButton(edit, accent, Modifier.testTag("set-edit-planned"), enabled,
                     contentPadding = PaddingValues(horizontal = 14.dp)) {
                     Text("Изменить")
                 }
-                Button(onClick = complete, enabled = enabled, modifier = Modifier.testTag("set-complete"),
-                    contentPadding = PaddingValues(horizontal = 14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = LocalDiaryAccents.current.onWorkout)) {
+                GlassButton(complete, accent, Modifier.testTag("set-complete"), enabled, GlassButtonStyle.Liquid,
+                    contentPadding = PaddingValues(horizontal = 14.dp)) {
                     Text("Засчитать")
                 }
             }

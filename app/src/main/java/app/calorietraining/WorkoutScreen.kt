@@ -93,8 +93,7 @@ private fun ColumnScope.WorkoutFeed(
     val active = state.activeWorkout
     val now = workoutNow(state, active, event)
     ScreenTitleRow("Тренировки") {
-        GlassTonalButton(onClick = onTemplates, modifier = Modifier,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("Мои шаблоны") }
+        GlassButton(onTemplates, accent, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("Мои шаблоны") }
     }
     TextButton(enabled = state.list.isNotEmpty(), onClick = { jumping = true },
         modifier = Modifier.align(Alignment.End)) { Text("К дате") }
@@ -113,13 +112,14 @@ private fun ColumnScope.WorkoutFeed(
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item(key = "workout-controls") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (active == null) Button(onClick = onStart,
-                        enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Начать тренировку") }
+                    if (active == null) GlassButton(onStart, accent, Modifier.fillMaxWidth(), !state.busy, GlassButtonStyle.Liquid) {
+                        Text("Начать тренировку")
+                    }
                     else GlassCard(accent, Modifier.fillMaxWidth(), onClick = { event(WorkoutEvent.Open(active.id)) }) {
                         Text("Идёт тренировка · ${formatRestElapsed(Duration.between(active.startedAt ?: now, now).seconds.coerceAtLeast(0))}",
                             Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
                     }
-                    GlassTonalButton(onClick = onRecord, modifier = Modifier.fillMaxWidth(), contentPadding = ButtonDefaults.ContentPadding, enabled = !state.busy) {
+                    GlassButton(onRecord, accent, Modifier.fillMaxWidth(), !state.busy) {
                         Text("Записать тренировку")
                     }
                 }
@@ -326,8 +326,7 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
                 item(key = "rest-timer") { WorkoutRestTimer(Duration.between(done, now).seconds.coerceAtLeast(0)) }
             }
             item(key = "finish") {
-                GlassTonalButton(onClick = { finishing = true }, modifier = Modifier.fillMaxWidth(),
-                    contentPadding = ButtonDefaults.ContentPadding) {
+                GlassButton({ finishing = true }, LocalDiaryAccents.current.workout, Modifier.fillMaxWidth()) {
                     Text("Завершить тренировку")
                 }
             }
@@ -348,7 +347,7 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
                 }
             }
             item(key = "add-exercise") {
-                Button(onClick = { event(WorkoutEvent.Edit(workout.id, SetDraft())) }, modifier = Modifier.fillMaxWidth()) {
+                GlassButton({ event(WorkoutEvent.Edit(workout.id, SetDraft())) }, LocalDiaryAccents.current.workout, Modifier.fillMaxWidth()) {
                     Text("Добавить упражнение")
                 }
             }
