@@ -1,6 +1,7 @@
 package app.calorietraining
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -45,8 +46,12 @@ class RecipeFlowTest {
         node("Вес ингредиента, г").performScrollTo().performTextInput("100")
         node("Сохранить").performClick()
         node("Сохранить рецепт").performClick()
-        waitFor("Записать порцию")
-        node("Записать порцию").performClick()
+        compose.awaitUntil(10_000) {
+            compose.onAllNodesWithText("Сохранить рецепт").fetchSemanticsNodes().isEmpty() &&
+                compose.onAllNodesWithText("Рисовая каша").fetchSemanticsNodes().isNotEmpty()
+        }
+        node("Рисовая каша").performClick()
+        waitFor("Порция")
         node("Вес порции, г").performScrollTo().performTextInput("150")
         node("Сохранить").performClick()
         waitFor("175")

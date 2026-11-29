@@ -1,6 +1,7 @@
 package app.calorietraining
 
 import android.content.ContentValues
+import android.database.Cursor
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
@@ -309,35 +310,37 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         }
     }
 
-    fun foodSuggestions(day: LocalDate? = null, limit: Int = Int.MAX_VALUE): List<FoodDraft> = readableDatabase.query(
-        "food", arrayOf("name", "energy", "grams", "protein", "fat", "carbs"), day?.let { "day <= ?" },
-        day?.let { arrayOf(it.toString()) }, null, null, "day DESC, id DESC"
+    private val selectSuggestion = """
+        SELECT f.name, energy, grams, protein, fat, carbs, v.name, photo_path, photo_hash
+        FROM food f LEFT JOIN venue v ON f.venue_id = v.id
+    """.trimIndent()
+
+    private fun Cursor.suggestion() = FoodDraft(name = getString(0),
+        weighted = getString(2).isNotEmpty(), energy = getString(1),
+        macros = Macros(getString(3), getString(4), getString(5)), venueName = getString(6).orEmpty(),
+        photoPath = getString(7), photoHash = getString(8))
+
+    fun foodSuggestions(day: LocalDate? = null, limit: Int = Int.MAX_VALUE): List<FoodDraft> = readableDatabase.rawQuery(
+        "$selectSuggestion ${if (day == null) "" else "WHERE day <= ?"} ORDER BY day DESC, f.id DESC",
+        day?.let { arrayOf(it.toString()) }
     ).use { rows ->
         val seen = mutableSetOf<Pair<String, Boolean>>()
         buildList {
             while (size < limit && rows.moveToNext()) {
-                val name = rows.getString(0)
-                val weighted = rows.getString(2).isNotEmpty()
-                if (seen.add(foodSuggestionKey(name, weighted))) {
-                    add(FoodDraft(name = name, weighted = weighted, energy = rows.getString(1),
-                        macros = Macros(rows.getString(3),rows.getString(4),rows.getString(5))))
-                }
+                val food = rows.suggestion()
+                if (seen.add(foodSuggestionKey(food.name, food.weighted))) add(food)
             }
         }
     }
 
-    fun frequentFoods(day: LocalDate, limit: Int = 5): List<FoodDraft> = readableDatabase.query(
-        "food", arrayOf("name", "energy", "grams", "protein", "fat", "carbs"),
-        "day BETWEEN ? AND ?", arrayOf(day.minusDays(59).toString(), day.toString()),
-        null, null, "day DESC, id DESC"
+    fun frequentFoods(day: LocalDate, limit: Int = 5): List<FoodDraft> = readableDatabase.rawQuery(
+        "$selectSuggestion WHERE day BETWEEN ? AND ? ORDER BY day DESC, f.id DESC",
+        arrayOf(day.minusDays(59).toString(), day.toString())
     ).use { rows ->
         val foods = linkedMapOf<Pair<String, Boolean>, MutableList<FoodDraft>>()
         while (rows.moveToNext()) {
-            val name = rows.getString(0)
-            val weighted = rows.getString(2).isNotEmpty()
-            val matches = foods.getOrPut(foodSuggestionKey(name, weighted)) { mutableListOf() }
-            matches.add(FoodDraft(name = name, weighted = weighted, energy = rows.getString(1),
-                macros = Macros(rows.getString(3), rows.getString(4), rows.getString(5))))
+            val food = rows.suggestion()
+            foods.getOrPut(foodSuggestionKey(food.name, food.weighted)) { mutableListOf() }.add(food)
         }
         foods.values.filter { it.size > 1 }.sortedByDescending { it.size }.take(limit).map { it.first() }
     }
