@@ -58,12 +58,13 @@ class WorkoutSummaryScreenshotTest {
             ui.onNodeWithText(title).assertIsDisplayed()
             ui.onNodeWithText("Дальше").assertIsDisplayed()
             if (page == 0) {
-                // Прокрутка до конца слайда: строка плеч целиком над закреплённой кнопкой.
-                ui.onNodeWithText("Вспомогательная").performScrollTo()
-                val zoom = ui.onAllNodesWithTag("muscle-shoulder-zoom").onLast().fetchSemanticsNode().boundsInWindow
+                ui.onNodeWithText("Вспомогательная").assertDoesNotExist()
+                // Прокрутка до конца слайда: фигура целиком над закреплённой кнопкой.
+                ui.onAllNodesWithTag("muscle-figure-full").onLast().performScrollTo()
+                val figure = ui.onAllNodesWithTag("muscle-figure-full").onLast().fetchSemanticsNode().boundsInWindow
                 val button = ui.onNodeWithText("Дальше").fetchSemanticsNode().boundsInWindow
-                assertTrue("плечи ${zoom.bottom} ниже кнопки ${button.top}", zoom.bottom <= button.top)
-                assertTrue("плечи ${zoom.top} выше экрана", zoom.top >= 0f)
+                assertTrue("фигура ${figure.bottom} ниже кнопки ${button.top}", figure.bottom <= button.top)
+                assertTrue("фигура ${figure.top} выше экрана", figure.top >= 0f)
             }
             screen.captureScreen("summary-${page + 1}-$suffix", includeDialog = true)
             if (page < 2) ui.onNodeWithText("Дальше").performClick()

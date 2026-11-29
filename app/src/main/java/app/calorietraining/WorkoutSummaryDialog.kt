@@ -216,7 +216,6 @@ private fun overviewBlocks(workout: Workout, muscles: MuscleLoad): List<SummaryB
         OverviewMetrics(workout)
     },
     { SummaryMuscles(muscles, if (LocalDensity.current.fontScale > 1.4f) 145.dp else 210.dp) },
-    { MuscleLegend() },
 )
 
 @Composable
@@ -256,26 +255,12 @@ private fun SummaryMetric(label: String, value: String) {
 @Composable
 private fun SummaryMuscles(load: MuscleLoad, height: Dp, showCaptions: Boolean = true) {
     val accent = LocalDiaryAccents.current.workout
-    val maximum = load.scores.values.maxOrNull()?.toFloat() ?: 1f
-    val names = load.scores.entries.sortedByDescending { it.value }
+    val shown = load.scores.filterKeys { it in load.primary }
+    val maximum = shown.values.maxOrNull()?.toFloat() ?: 1f
+    val names = shown.entries.sortedByDescending { it.value }
         .joinToString { (muscle, score) -> "${muscle.label} ${score.display()}" }
     MuscleDiagram("Нагрузка мышц за тренировку: $names", figureHeight = height, showCaptions = showCaptions) { muscle ->
-        load.scores[muscle]?.let { accent.copy(alpha = 0.25f + 0.75f * it.toFloat() / maximum) } ?: Color.Transparent
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MuscleLegend() {
-    val accent = LocalDiaryAccents.current.workout
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("Основная" to accent, "Вспомогательная" to accent.copy(alpha = .45f)).forEach { (label, color) ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(9.dp).background(color, CircleShape))
-                SecondaryText(label)
-            }
-        }
+        shown[muscle]?.let { accent.copy(alpha = 0.25f + 0.75f * it.toFloat() / maximum) } ?: Color.Transparent
     }
 }
 

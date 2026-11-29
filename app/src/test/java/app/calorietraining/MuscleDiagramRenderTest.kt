@@ -51,18 +51,18 @@ class MuscleDiagramRenderTest {
         image.assertRed(200, 218)
     }
 
-    @Test fun exerciseWithoutLegsShowsTheTopOfTheImageDownToTheWaist() {
+    @Test fun exerciseWithoutLegsStillShowsTheWholeFigureDownToTheFeet() {
         val screen = show {
             val technique = ExerciseTechnique(listOf(Muscle.Chest), emptyList(), emptyList())
-            MuscleDiagram(technique, Color.Red, Color.Transparent, fitToMuscles = true)
+            MuscleDiagram(technique, Color.Red, Color.Transparent)
         }
-        val image = screen.captureScreen("muscle-figure-waist.png")
-        val row = ui.onNodeWithTag("muscle-figure-upper").fetchSemanticsNode().boundsInRoot
+        val image = screen.captureScreen("muscle-figure-whole-chest.png")
+        ui.onNodeWithTag("muscle-figure-full").assertExists()
+        ui.onNodeWithTag("muscle-figure-upper").assertDoesNotExist()
+        val row = ui.onNodeWithTag("muscle-figure-full").fetchSemanticsNode().boundsInRoot
         val caption = ui.onNodeWithText("Спереди").fetchSemanticsNode().boundsInRoot
-        assertEquals(978f * 0.52f, caption.top - row.top, 1f)
-        image.assertRed(200, 218)
-        // У нижнего края осталась кисть на уровне пояса.
-        image.assertBlue(32, 495)
+        assertEquals(260f, caption.top - row.top, 1f)
+        assertTrue(image.height > 0)
     }
 
     @Test fun chestAndUpperChestUpToCollarboneAreFilledAndTheTorsoSideIsNot() {
@@ -114,29 +114,17 @@ class MuscleDiagramRenderTest {
         ui.onNodeWithTag("muscle-shoulder-zoom").assertDoesNotExist()
     }
 
-    @Test fun legsOnlyExerciseShowsTheLowerPartWithoutTheHead() {
-        val screen = show {
-            val technique = ExerciseTechnique(listOf(Muscle.Quadriceps), listOf(Muscle.Calves), emptyList())
-            MuscleDiagram(technique, Color.Red, Color.Red, fitToMuscles = true)
-        }
-        ui.onNodeWithTag("muscle-figure-lower").assertExists()
-        ui.onNodeWithTag("muscle-figure-upper").assertDoesNotExist()
-        ui.onNodeWithTag("muscle-figure-full").assertDoesNotExist()
-        val row = ui.onNodeWithTag("muscle-figure-lower").fetchSemanticsNode().boundsInRoot
-        val caption = ui.onNodeWithText("Спереди").fetchSemanticsNode().boundsInRoot
-        assertEquals(978f * 0.58f, caption.top - row.top, 1f)
-        val image = screen.captureScreen("muscle-figure-lower.png")
-        val (x, y) = innerPoint(BodyView.Front, Muscle.Quadriceps)
-        image.assertRed(x, y - (978 * 0.42f).toInt() + row.top.toInt())
-        ui.onNodeWithTag("muscle-shoulder-zoom").assertDoesNotExist()
-    }
+    @Test fun legsOnlyExerciseShowsTheWholeFigure() = assertWholeFigure(
+        ExerciseTechnique(listOf(Muscle.Quadriceps), listOf(Muscle.Calves), emptyList()))
 
-    @Test fun mixedExerciseShowsTheWholeFigure() {
-        show {
-            val technique = ExerciseTechnique(listOf(Muscle.Quadriceps), listOf(Muscle.LowerBack), emptyList())
-            MuscleDiagram(technique, Color.Red, Color.Red, fitToMuscles = true)
-        }
+    @Test fun mixedExerciseShowsTheWholeFigure() = assertWholeFigure(
+        ExerciseTechnique(listOf(Muscle.Quadriceps), listOf(Muscle.LowerBack), emptyList()))
+
+    private fun assertWholeFigure(technique: ExerciseTechnique) {
+        show { MuscleDiagram(technique, Color.Red, Color.Red) }
         ui.onNodeWithTag("muscle-figure-full").assertExists()
+        ui.onNodeWithTag("muscle-figure-lower").assertDoesNotExist()
+        ui.onNodeWithTag("muscle-figure-upper").assertDoesNotExist()
     }
 
     private lateinit var lastScreen: ScreenCapture

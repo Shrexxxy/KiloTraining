@@ -28,28 +28,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Часть фигуры, которая показывается. */
-internal enum class FigurePart { Whole, Upper, Lower }
-
 private const val ImageWidth = 487f
 private const val ImageHeight = 978f
-private const val UpperEnd = 0.52f
-private const val LowerStart = 0.42f
 private val shoulderArea = Rect(82f, 158f, 205f, 292f)
 private val zoomHeight = 110.dp
 
-/** При `fitToMuscles` фигура обрезается: верх, если нет мышц ног; низ, если есть только они. */
 @Composable
-internal fun MuscleDiagram(technique: ExerciseTechnique, primary: Color, secondary: Color, fitToMuscles: Boolean = false) {
+internal fun MuscleDiagram(technique: ExerciseTechnique, primary: Color, secondary: Color) {
     val names = technique.primary.joinToString { it.label }
-    val all = technique.primary + technique.secondary
-    val part = when {
-        !fitToMuscles -> FigurePart.Whole
-        all.none { it in legMuscles } -> FigurePart.Upper
-        all.all { it in legMuscles } -> FigurePart.Lower
-        else -> FigurePart.Whole
-    }
-    MuscleDiagram("Основные мышцы: $names. Вид спереди и сзади.", part) { muscle ->
+    MuscleDiagram("Основные мышцы: $names. Вид спереди и сзади.") { muscle ->
         when (muscle) {
             in technique.primary -> primary
             in technique.secondary -> secondary
@@ -59,31 +46,22 @@ internal fun MuscleDiagram(technique: ExerciseTechnique, primary: Color, seconda
 }
 
 @Composable
-internal fun MuscleDiagram(description: String, part: FigurePart = FigurePart.Whole, figureHeight: Dp = 260.dp, showCaptions: Boolean = true, fill: (Muscle) -> Color) {
+internal fun MuscleDiagram(description: String, figureHeight: Dp = 260.dp, showCaptions: Boolean = true, fill: (Muscle) -> Color) {
     val outline = MaterialTheme.colorScheme.onSurfaceVariant
     val context = LocalContext.current.applicationContext
     val colors = Muscle.entries.map(fill)
     val frontFill = remember(colors) { MuscleMap.fillImage(context, BodyView.Front) { colors[it.ordinal] } }
     val backFill = remember(colors) { MuscleMap.fillImage(context, BodyView.Back) { colors[it.ordinal] } }
     val withDeltoids = deltoids.any { colors[it.ordinal].alpha > 0f }
-    val source = when (part) {
-        FigurePart.Whole -> Rect(0f, 0f, ImageWidth, ImageHeight)
-        FigurePart.Upper -> Rect(0f, 0f, ImageWidth, ImageHeight * UpperEnd)
-        FigurePart.Lower -> Rect(0f, ImageHeight * LowerStart, ImageWidth, ImageHeight)
-    }
+    val source = Rect(0f, 0f, ImageWidth, ImageHeight)
     BoxWithConstraints {
         val column = (maxWidth - 8.dp) / 2
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
-                Modifier.fillMaxWidth().testTag(when (part) {
-                    FigurePart.Upper -> "muscle-figure-upper"
-                    FigurePart.Lower -> "muscle-figure-lower"
-                    FigurePart.Whole -> "muscle-figure-full"
-                }).semantics { contentDescription = description },
+                Modifier.fillMaxWidth().testTag("muscle-figure-full").semantics { contentDescription = description },
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val canvas = if (part == FigurePart.Whole) Modifier.fillMaxWidth().height(figureHeight)
-                    else Modifier.fillMaxWidth().aspectRatio(source.width / source.height)
+                val canvas = Modifier.fillMaxWidth().height(figureHeight)
                 Figure("Спереди", BodyView.Front, frontFill, source, outline, canvas, FilterQuality.Low, showCaptions, Modifier.weight(1f))
                 Figure("Сзади", BodyView.Back, backFill, source, outline, canvas, FilterQuality.Low, showCaptions, Modifier.weight(1f))
             }
@@ -140,7 +118,3 @@ private fun Figure(
 }
 
 private val deltoids = listOf(Muscle.FrontDelts, Muscle.SideDelts, Muscle.RearDelts)
-
-private val legMuscles = setOf(
-    Muscle.Abductors, Muscle.Adductors, Muscle.Calves, Muscle.Glutes, Muscle.Hamstrings, Muscle.Quadriceps,
-)

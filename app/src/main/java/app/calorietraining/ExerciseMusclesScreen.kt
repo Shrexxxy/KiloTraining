@@ -51,7 +51,6 @@ private fun ExerciseMusclesCard(
 ) {
     val technique = exercise.technique
     val accent = LocalDiaryAccents.current.workout
-    val secondary = accent.copy(alpha = 0.35f)
     Column(modifier.fillMaxSize()) {
         ScreenHeader(exercise.name, onBack = onBack)
         Column(
@@ -63,9 +62,8 @@ private fun ExerciseMusclesCard(
             }
             GlassCard(accent, Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MuscleDiagram(technique, accent, secondary, fitToMuscles = true)
+                    MuscleDiagram(technique, accent, Color.Transparent)
                     MuscleLegend("Основные", technique.primary, accent)
-                    MuscleLegend("Дополнительные", technique.secondary, secondary)
                 }
             }
             GlassCard(accent, Modifier.fillMaxWidth()) {
