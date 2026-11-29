@@ -70,47 +70,49 @@ internal fun HomeScreen(
     }
 
     val accents = LocalDiaryAccents.current
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Главная", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
-            Text(today.caption(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        val active = workout.activeWorkout
-        if (active != null) ActiveWorkoutBanner(active, workout.clock) { openWorkout(active) }
-        nutrition?.let { TodayCard(it) { openNutrition(today) } }
-        Button(onClick = { addFood(today) }, modifier = Modifier.fillMaxWidth()) { Text("Добавить еду") }
-        weights?.let { recent ->
-            WeightCard(today, recent) { weight ->
-                val saveDay = LocalDate.now(workout.clock)
-                val updated = withContext(Dispatchers.IO) {
-                    FoodStore(app).use { store ->
-                        store.saveWeight(saveDay, weight)
-                        store.recentWeights(saveDay)
-                    }
-                }
-                weights = updated
+    Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
+        Column(
+            Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column {
+                ScreenTitleRow("Главная")
+                Text(today.caption(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-        if (loadError) {
-            Text("Не удалось загрузить сводку", color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { attempt++ }) { Text("Повторить") }
-        }
-        DelayedProgress(!loadError && nutrition == null)
-        if (active == null) GlassCard(accents.workout, Modifier.fillMaxWidth()) {
-            val last = workout.list.firstOrNull()
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Тренировка", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                when {
-                    last != null -> Text("Последняя тренировка: ${last.day.caption()}")
-                    !workout.busy && workout.error == null -> Text("Тренировок пока нет")
+            val active = workout.activeWorkout
+            if (active != null) ActiveWorkoutBanner(active, workout.clock) { openWorkout(active) }
+            nutrition?.let { TodayCard(it) { openNutrition(today) } }
+            Button(onClick = { addFood(today) }, modifier = Modifier.fillMaxWidth()) { Text("Добавить еду") }
+            weights?.let { recent ->
+                WeightCard(today, recent) { weight ->
+                    val saveDay = LocalDate.now(workout.clock)
+                    val updated = withContext(Dispatchers.IO) {
+                        FoodStore(app).use { store ->
+                            store.saveWeight(saveDay, weight)
+                            store.recentWeights(saveDay)
+                        }
+                    }
+                    weights = updated
                 }
-                workout.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Button(onClick = { openWorkout(null) }, enabled = !workout.busy,
-                    colors = ButtonDefaults.buttonColors(containerColor = accents.workout, contentColor = accents.onWorkout)) {
-                    Text("Начать тренировку")
+            }
+            if (loadError) {
+                Text("Не удалось загрузить сводку", color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { attempt++ }) { Text("Повторить") }
+            }
+            DelayedProgress(!loadError && nutrition == null)
+            if (active == null) GlassCard(accents.workout, Modifier.fillMaxWidth()) {
+                val last = workout.list.firstOrNull()
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Тренировка", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    when {
+                        last != null -> Text("Последняя тренировка: ${last.day.caption()}")
+                        !workout.busy && workout.error == null -> Text("Тренировок пока нет")
+                    }
+                    workout.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Button(onClick = { openWorkout(null) }, enabled = !workout.busy,
+                        colors = ButtonDefaults.buttonColors(containerColor = accents.workout, contentColor = accents.onWorkout)) {
+                        Text("Начать тренировку")
+                    }
                 }
             }
         }
@@ -253,7 +255,7 @@ private fun WeightCard(today: LocalDate, recent: List<Measurement>, save: suspen
         }
     }
     if (editing) MaterialTheme(colorScheme = diaryColorScheme(LocalDiaryDark.current)) {
-        WeightDialog(latest?.weight?.amount()?.display() ?: "0", { editing = false }, save)
+        WeightDialog((latest?.weight?.amount() ?: BigDecimal.ZERO).scaleDisplay(), { editing = false }, save)
     }
 }
 

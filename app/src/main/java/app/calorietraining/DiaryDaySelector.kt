@@ -29,9 +29,6 @@ internal fun DiaryDaySelector(day: LocalDate, enabled: Boolean, onDay: (LocalDat
             }
             DateArrow(R.drawable.ic_chevron_right, "Следующий день", enabled) { onDay(day.plusDays(1)) }
         }
-        if (day != LocalDate.now()) {
-            TextButton(onClick = { onDay(LocalDate.now()) }, enabled = enabled) { Text("Сегодня") }
-        }
     }
     if (calendarOpen) {
         // Material DatePicker представляет календарную дату как полночь UTC.

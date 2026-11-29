@@ -15,6 +15,9 @@ internal fun String.amount(): BigDecimal? =
 
 fun BigDecimal.display(): String = stripTrailingZeros().toPlainString().replace('.', ',')
 
+/** Число для табло веса: всегда одна цифра после запятой. */
+internal fun BigDecimal.scaleDisplay(): String = setScale(1, RoundingMode.HALF_UP).toPlainString().replace('.', ',')
+
 internal fun foodSuggestionKey(name: String, weighted: Boolean) = name.trim().lowercase() to weighted
 
 enum class Meal(val label: String) {

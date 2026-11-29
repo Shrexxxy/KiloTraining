@@ -48,7 +48,7 @@ internal fun String.scaleWeight(): BigDecimal? = amount()?.takeIf { it.signum() 
 internal fun String.stepWeight(direction: Int): String {
     val next = ((amount() ?: BigDecimal.ZERO) + weightStep.multiply(BigDecimal(direction)))
         .max(BigDecimal.ZERO).min(weightMax)
-    return next.display()
+    return next.scaleDisplay()
 }
 
 /** Весы: слева «−», справа «+», в табло вес; нажатие на число открывает ввод с клавиатуры. */
@@ -102,7 +102,7 @@ private fun ScaleBody(text: String, onText: (String) -> Unit, enabled: Boolean, 
                 singleLine = true,
                 textStyle = TextStyle(
                     color = scheme.onSurface, fontSize = readoutSize, fontWeight = FontWeight.ExtraBold,
-                    textAlign = TextAlign.Center, fontFamily = MaterialTheme.typography.headlineLarge.fontFamily,
+                    textAlign = TextAlign.Center, fontFeatureSettings = "tnum", fontFamily = MaterialTheme.typography.headlineLarge.fontFamily,
                 ),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 cursorBrush = SolidColor(accent),

@@ -56,7 +56,7 @@ private fun WorkoutContentBody(state: WorkoutState, event: (WorkoutEvent) -> Uni
     val session = state.session
     val draft = state.draft
     Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
             DelayedProgress(state.busy)
             when {
                 session != null && draft != null ->
@@ -78,8 +78,7 @@ private fun ColumnScope.WorkoutFeed(state: WorkoutState, event: (WorkoutEvent) -
     val accent = LocalDiaryAccents.current.workout
     val active = state.activeWorkout
     val now = workoutNow(state, active, event)
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Тренировки", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+    ScreenTitleRow("Тренировки") {
         TextButton(enabled = state.list.isNotEmpty(), onClick = { jumping = true }) { Text("К дате") }
     }
     if (jumping) WorkoutCalendar(LocalDate.now(state.clock), { jumping = false }) { day ->

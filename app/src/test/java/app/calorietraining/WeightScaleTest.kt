@@ -1,5 +1,6 @@
 package app.calorietraining
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -125,7 +126,7 @@ class WeightScaleTest {
 
     @Test fun startsAtZeroWithoutMeasurements() {
         openDialog()
-        assertEquals("0", shown())
+        assertEquals("0,0", shown())
         save.assertIsNotEnabled()
         readout.performTextReplacement("80")
         save.assertIsEnabled().performClick()
@@ -136,10 +137,10 @@ class WeightScaleTest {
     @Test fun boundsHold() {
         openDialog()
         minus.performClick()
-        assertEquals("0", shown())
+        assertEquals("0,0", shown())
         readout.performTextReplacement("500")
         plus.performClick()
-        assertEquals("500", shown())
+        assertEquals("500,0", shown())
     }
 
     @Test fun weightKeepsTodaysFat() {
@@ -191,5 +192,34 @@ class WeightScaleTest {
         openDialog()
         readout.assertContentDescriptionEquals("Вес, кг")
         assertEquals("82,4", shown())
+    }
+
+    private fun readoutTextWidth(): Float {
+        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        readout.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        return results.single().let { it.getLineRight(0) - it.getLineLeft(0) }
+    }
+
+    @Test fun boardAlwaysShowsOneDecimal() {
+        openDialog()
+        readout.performTextReplacement("81,9")
+        plus.performClick()
+        assertEquals("82,0", shown())
+        val widthUp = readoutTextWidth()
+        minus.performClick()
+        assertEquals("81,9", shown())
+        assertEquals(widthUp, readoutTextWidth(), 0.5f)
+        readout.performTextReplacement("99,9")
+        plus.performClick()
+        assertEquals("100,0", shown())
+    }
+
+    @Test fun wholeWeightIsSavedWithoutDecimal() {
+        openDialog()
+        readout.performTextReplacement("82,0")
+        save.performClick()
+        ui.awaitUntil(10_000) { stored() != null }
+        assertEquals("82", stored()!!.first)
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("82 кг").fetchSemanticsNodes().isNotEmpty() }
     }
 }
