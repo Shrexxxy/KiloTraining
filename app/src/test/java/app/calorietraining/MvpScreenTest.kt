@@ -19,6 +19,22 @@ class MvpScreenTest {
         catch (e: ComposeTimeoutException) { throw AssertionError("Missing $t: " + ui.onRoot().printToString(),e) }
     }
 
+    @Test fun scannerLaunchLocksOrientation() {
+        node("Питание").performClick()
+        waitText("Завтрак")
+        ui.addInMeal(Meal.BREAKFAST)
+        ui.onNodeWithContentDescription("Сканировать штрихкод").performClick()
+        node("Открыть камеру").performClick()
+        val intent = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivityForResult.intent
+        org.junit.Assert.assertTrue(intent.getBooleanExtra("SCAN_ORIENTATION_LOCKED", false))
+    }
+
+    @Test fun scannerActivityDeclaresPortraitOrientation() {
+        val component = android.content.ComponentName(ui.activity, com.journeyapps.barcodescanner.CaptureActivity::class.java)
+        val info = ui.activity.packageManager.getActivityInfo(component, 0)
+        org.junit.Assert.assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, info.screenOrientation)
+    }
+
     @Test fun opensScanner() {
         node("Питание").performClick()
         waitText("Завтрак")

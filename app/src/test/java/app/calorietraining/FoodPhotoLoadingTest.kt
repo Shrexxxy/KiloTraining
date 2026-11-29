@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -37,6 +38,23 @@ class FoodPhotoLoadingTest {
 
     private val photo = hasContentDescription("Фото блюда")
     private val meals = listOf(Meal.BREAKFAST, Meal.LUNCH, Meal.DINNER)
+
+    @Before fun clearPhotoCache() {
+        VenuePhotoCache.clear()
+    }
+
+    @Test fun backgroundMemoryTrimClearsPhotosAndAllowsReload() {
+        val file = photoFile()
+        val key = VenuePhotoCache.Key(file.path, 44, 44)
+        kotlinx.coroutines.runBlocking { requireNotNull(VenuePhotoCache.load(key)) }
+        val before = VenuePhotoCache.decodes
+        assertTrue(VenuePhotoCache.usedBytes > 0)
+        org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get()
+            .onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+        assertEquals(0, VenuePhotoCache.usedBytes)
+        kotlinx.coroutines.runBlocking { requireNotNull(VenuePhotoCache.load(key)) }
+        assertEquals(before + 1, VenuePhotoCache.decodes)
+    }
 
     @Test fun newThumbnailUsesCachedPhotoWithoutDecoding() {
         val file = photoFile()

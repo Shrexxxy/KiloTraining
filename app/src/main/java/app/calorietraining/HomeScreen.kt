@@ -28,7 +28,12 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-private data class HomeNutrition(val calories: BigDecimal, val macros: Macros, val goals: DailyGoals)
+internal data class HomeNutrition(val calories: BigDecimal, val macros: Macros, val goals: DailyGoals)
+
+internal class HomeData {
+    var nutrition by mutableStateOf<HomeNutrition?>(null)
+    var weights by mutableStateOf<List<Measurement>?>(null)
+}
 
 private fun FoodStore.recentWeights(today: LocalDate): List<Measurement> = readableDatabase.rawQuery(
     "SELECT day,weight,fat FROM measurement WHERE day<=? AND weight!='' ORDER BY day DESC LIMIT 2",
@@ -46,15 +51,15 @@ internal fun HomeScreen(
     openNutrition: (LocalDate) -> Unit,
     addFood: (LocalDate) -> Unit,
     openWorkout: (Workout?) -> Unit,
+    home: HomeData = remember { HomeData() },
 ) {
     val today = LocalDate.now(workout.clock)
-    var nutrition by remember { mutableStateOf<HomeNutrition?>(null) }
-    var weights by remember { mutableStateOf<List<Measurement>?>(null) }
     var loadError by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(app, today, attempt) {
+    LaunchedEffect(app, home, today, attempt) {
         loadError = false
         try {
+            val previousWeights = home.weights
             val (summary, recent) = withContext(Dispatchers.IO) {
                 FoodStore(app).use { store ->
                     val entries = store.entries(today)
@@ -62,8 +67,9 @@ internal fun HomeScreen(
                         store.recentWeights(today)
                 }
             }
-            nutrition = summary
-            weights = recent
+            home.nutrition = summary
+            // Сохранение веса могло завершиться после начала чтения.
+            if (home.weights === previousWeights) home.weights = recent
         } catch (e: SQLException) {
             loadError = true
         }
@@ -81,9 +87,9 @@ internal fun HomeScreen(
             }
             val active = workout.activeWorkout
             if (active != null) ActiveWorkoutBanner(active, workout.clock) { openWorkout(active) }
-            nutrition?.let { TodayCard(it) { openNutrition(today) } }
+            home.nutrition?.let { TodayCard(it) { openNutrition(today) } }
             Button(onClick = { addFood(today) }, modifier = Modifier.fillMaxWidth()) { Text("Добавить еду") }
-            weights?.let { recent ->
+            home.weights?.let { recent ->
                 WeightCard(today, recent) { weight ->
                     val saveDay = LocalDate.now(workout.clock)
                     val updated = withContext(Dispatchers.IO) {
@@ -92,14 +98,10 @@ internal fun HomeScreen(
                             store.recentWeights(saveDay)
                         }
                     }
-                    weights = updated
+                    home.weights = updated
                 }
             }
-            if (loadError) {
-                Text("Не удалось загрузить сводку", color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = { attempt++ }) { Text("Повторить") }
-            }
-            DelayedProgress(!loadError && nutrition == null)
+            DelayedProgress(!loadError && home.nutrition == null)
             if (active == null) GlassCard(accents.workout, Modifier.fillMaxWidth()) {
                 val last = workout.list.firstOrNull()
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -114,6 +116,10 @@ internal fun HomeScreen(
                         Text("Начать тренировку")
                     }
                 }
+            }
+            if (loadError) {
+                Text("Не удалось загрузить сводку", color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { attempt++ }) { Text("Повторить") }
             }
         }
     }

@@ -113,6 +113,7 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
         }
         return
     }
+    val home = remember(app, revision) { HomeData() }
     val navScheme = navigationScheme(tab)
     DiaryBackground(training, food = tab == "Питание", home = tab == "Главная") {
         Column(Modifier.fillMaxSize()) {
@@ -131,7 +132,7 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                         questionnaire = true
                     }
                 )
-                else if (tab == "Главная") HomeScreen(app, workoutState,
+                else if (tab == "Главная") HomeScreen(app, workoutState, home = home,
                     openNutrition = { day ->
                         selectTab("Питание")
                         requestedDay = day.toString()
@@ -184,7 +185,7 @@ fun ScannerScreen(state: FoodUiState, onEvent: (FoodEvent)->Unit) {
             ScreenHeader("Штрихкод продукта", onBack = { onEvent(FoodEvent.Close) })
             Button(modifier = Modifier.fillMaxWidth(), onClick={
                 launcher.launch(ScanOptions().setDesiredBarcodeFormats(listOf("EAN_8","EAN_13","UPC_A","UPC_E","ITF"))
-                    .setBeepEnabled(false).setOrientationLocked(false).setPrompt("Наведите камеру на штрихкод"))
+                    .setBeepEnabled(false).setOrientationLocked(true).setPrompt("Наведите камеру на штрихкод"))
             }) { Text("Открыть камеру") }
             DiaryTextField(digits,{ digits=it },Modifier.fillMaxWidth(),singleLine=true,label={Text("Цифры штрихкода")},
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
