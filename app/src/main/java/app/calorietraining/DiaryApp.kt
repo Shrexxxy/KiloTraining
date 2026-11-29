@@ -27,6 +27,7 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     // Вкладки «История» больше нет: сохранённое значение с неё ведёт на Главную.
     if (tab !in setOf("Главная", "Питание", "Тренировки", "Профиль")) tab = "Главная"
     val training = tab == "Тренировки"
+    var choosingWorkoutStart by rememberSaveable { mutableStateOf(false) }
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application
     val backup: BackupViewModel = viewModel { BackupViewModel(app) }
     val backupState by backup.uiState.collectAsStateWithLifecycle()
@@ -140,8 +141,11 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                         requestedAddFood = day.toString()
                     },
                     openWorkout = { active ->
-                        selectTab("Тренировки")
-                        workout.event(if (active == null) WorkoutEvent.StartLive else WorkoutEvent.Open(active.id))
+                        if (active == null) choosingWorkoutStart = true
+                        else {
+                            selectTab("Тренировки")
+                            workout.event(WorkoutEvent.Open(active.id))
+                        }
                     },
                 )
                 else FoodContent(foodState, food::onEvent)
@@ -155,6 +159,13 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                 }
             }
         }
+    }
+    if (choosingWorkoutStart) TrainingPalette {
+        WorkoutStartSheet(workoutState, onClose = { choosingWorkoutStart = false }, onStart = {
+            choosingWorkoutStart = false
+            workout.event(it)
+            selectTab("Тренировки")
+        })
     }
 }
 

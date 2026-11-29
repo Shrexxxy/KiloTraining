@@ -6,7 +6,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
 
-data class WorkoutTemplate(val id: Long, val title: String)
+data class WorkoutTemplate(val id: Long, val title: String, val sets: List<SetDraft> = emptyList())
 
 internal fun createTemplateTables(db: SQLiteDatabase) {
     db.execSQL("ALTER TABLE lifting ADD COLUMN warmup INTEGER NOT NULL DEFAULT 0")
@@ -18,9 +18,32 @@ internal fun createTemplateTables(db: SQLiteDatabase) {
 }
 
 fun FoodStore.templates(): List<WorkoutTemplate> = readableDatabase.rawQuery(
-    "SELECT id,title FROM workout_template ORDER BY id DESC", null
+    """SELECT t.id,t.title,s.id,s.exercise_group,s.exercise,s.weight,s.reps,s.warmup
+        FROM workout_template t LEFT JOIN template_set s ON s.template=t.id
+        ORDER BY t.id DESC,s.id""", null
 ).use { rows ->
-    buildList { while (rows.moveToNext()) add(WorkoutTemplate(rows.getLong(0), rows.getString(1))) }
+    val titles = linkedMapOf<Long, String>()
+    val sets = mutableMapOf<Long, MutableList<SetDraft>>()
+    while (rows.moveToNext()) {
+        val id = rows.getLong(0)
+        titles.putIfAbsent(id, rows.getString(1))
+        if (!rows.isNull(2)) {
+            sets.getOrPut(id) { mutableListOf() }.add(SetDraft(
+                group = rows.getString(3), exercise = rows.getString(4), weight = rows.getString(5),
+                reps = rows.getInt(6).toString(), warmup = rows.getInt(7) != 0,
+            ))
+        }
+    }
+    titles.map { (id, title) -> WorkoutTemplate(id, title, sets[id].orEmpty()) }
+}
+
+fun FoodStore.deleteTemplate(id: Long) {
+    val db = writableDatabase
+    db.atomic {
+        val args = arrayOf(id.toString())
+        db.delete("template_set", "template=?", args)
+        db.delete("workout_template", "id=?", args)
+    }
 }
 
 fun FoodStore.saveTemplate(session: Long, title: String) {
@@ -65,12 +88,19 @@ fun FoodStore.startTemplate(template: Long, date: LocalDate) {
 }
 
 internal fun FoodStore.startTemplate(template: Long, start: LocalDateTime): Long =
-    startTemplate(template) { newWorkout(start, live = false) }
+    startTemplate(template, live = true) { newWorkout(start, live = true) }
 
-private fun FoodStore.startTemplate(template: Long, create: () -> Long): Long {
+private fun FoodStore.startTemplate(template: Long, live: Boolean = false, create: () -> Long): Long {
     val db = writableDatabase
     var session = 0L
     db.atomic {
+        if (live) {
+            finishInactiveWorkouts()
+            db.rawQuery("SELECT id FROM workout WHERE live=1 AND finished_at IS NULL LIMIT 1", null).use {
+                if (it.moveToFirst()) session = it.getLong(0)
+            }
+            if (session != 0L) return@atomic
+        }
         val title = db.rawQuery("SELECT title FROM workout_template WHERE id=?", arrayOf(template.toString())).use {
             if (!it.moveToFirst()) throw android.database.SQLException("Шаблон не найден")
             it.getString(0)

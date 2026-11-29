@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -52,6 +53,8 @@ fun WorkoutContent(state: WorkoutState, event: (WorkoutEvent) -> Unit, modifier:
 @Composable
 private fun WorkoutContentBody(state: WorkoutState, event: (WorkoutEvent) -> Unit, modifier: Modifier) {
     var recording by rememberSaveable { mutableStateOf(false) }
+    var choosingStart by rememberSaveable { mutableStateOf(false) }
+    var showingTemplates by rememberSaveable { mutableStateOf(false) }
     val opened = state.list.firstOrNull { it.id == state.opened }
     val session = state.session
     val draft = state.draft
@@ -62,16 +65,25 @@ private fun WorkoutContentBody(state: WorkoutState, event: (WorkoutEvent) -> Uni
                 session != null && draft != null ->
                     SetEditor(state, session, draft, event, Modifier.consumeWindowInsets(padding))
                 opened != null -> key(opened.id) { WorkoutDetails(state, opened, event) }
-                else -> WorkoutFeed(state, event, onRecord = { recording = true })
+                showingTemplates -> WorkoutTemplateLibrary(state, event) { showingTemplates = false }
+                else -> WorkoutFeed(state, event, onRecord = { recording = true },
+                    onStart = { choosingStart = true }, onTemplates = { showingTemplates = true })
             }
         }
     }
+    if (choosingStart) WorkoutStartSheet(state, onClose = { choosingStart = false }, onStart = {
+        choosingStart = false
+        event(it)
+    })
     if (recording) WorkoutDateTimeDialog("Записать тренировку", "Записать", LocalDateTime.now(state.clock),
         onClose = { recording = false }, onConfirm = { recording = false; event(WorkoutEvent.Record(it)) })
 }
 
 @Composable
-private fun ColumnScope.WorkoutFeed(state: WorkoutState, event: (WorkoutEvent) -> Unit, onRecord: () -> Unit) {
+private fun ColumnScope.WorkoutFeed(
+    state: WorkoutState, event: (WorkoutEvent) -> Unit, onRecord: () -> Unit,
+    onStart: () -> Unit, onTemplates: () -> Unit,
+) {
     var jumping by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberLazyListState()
     var jumped by rememberSaveable { mutableStateOf(false) }
@@ -79,8 +91,11 @@ private fun ColumnScope.WorkoutFeed(state: WorkoutState, event: (WorkoutEvent) -
     val active = state.activeWorkout
     val now = workoutNow(state, active, event)
     ScreenTitleRow("Тренировки") {
-        TextButton(enabled = state.list.isNotEmpty(), onClick = { jumping = true }) { Text("К дате") }
+        GlassTonalButton(onClick = onTemplates, modifier = Modifier,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("Мои шаблоны") }
     }
+    TextButton(enabled = state.list.isNotEmpty(), onClick = { jumping = true },
+        modifier = Modifier.align(Alignment.End)) { Text("К дате") }
     if (jumping) WorkoutCalendar(LocalDate.now(state.clock), { jumping = false }) { day ->
         jumping = false
         val index = state.list.indexOfFirst { it.day <= day }.takeIf { it >= 0 } ?: state.list.lastIndex
@@ -96,7 +111,7 @@ private fun ColumnScope.WorkoutFeed(state: WorkoutState, event: (WorkoutEvent) -
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item(key = "workout-controls") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (active == null) Button(onClick = { event(WorkoutEvent.StartLive) },
+                    if (active == null) Button(onClick = onStart,
                         enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Начать тренировку") }
                     else GlassCard(accent, Modifier.fillMaxWidth(), onClick = { event(WorkoutEvent.Open(active.id)) }) {
                         Text("Идёт тренировка · ${formatRestElapsed(Duration.between(active.startedAt ?: now, now).seconds.coerceAtLeast(0))}",
@@ -105,7 +120,6 @@ private fun ColumnScope.WorkoutFeed(state: WorkoutState, event: (WorkoutEvent) -
                     GlassTonalButton(onClick = onRecord, modifier = Modifier.fillMaxWidth(), contentPadding = ButtonDefaults.ContentPadding, enabled = !state.busy) {
                         Text("Записать тренировку")
                     }
-                    WorkoutTemplateMenu(state, event)
                 }
             }
             items(state.list, key = { it.id }) { workout ->
@@ -373,36 +387,6 @@ private fun WorkoutDetailPanel(content: @Composable () -> Unit) {
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         content = content,
     )
-}
-
-@Composable
-private fun WorkoutTemplateMenu(state: WorkoutState, event: (WorkoutEvent) -> Unit) {
-    if (state.templates.isNotEmpty()) {
-        var changingName by rememberSaveable { mutableStateOf(false) }
-        if (changingName) TemplateChangeDialog(state.templates, source = null, onClose = { changingName = false },
-            onChange = { template, name ->
-                event(WorkoutEvent.RenameTemplate(template.id, name))
-                changingName = false
-            })
-        var choosingTemplate by rememberSaveable { mutableStateOf(false) }
-        Box {
-            GlassTonalButton(onClick = { choosingTemplate = true }, modifier = Modifier,
-                contentPadding = ButtonDefaults.ContentPadding) { Text("Из шаблона") }
-            DropdownMenu(expanded = choosingTemplate, onDismissRequest = { choosingTemplate = false }) {
-                state.templates.forEach { template ->
-                    DropdownMenuItem(text = { Text(template.title) }, onClick = {
-                        choosingTemplate = false
-                        event(WorkoutEvent.StartTemplate(template.id))
-                    })
-                }
-                HorizontalDivider()
-                DropdownMenuItem(text = { Text("Переименовать шаблон") }, onClick = {
-                    choosingTemplate = false
-                    changingName = true
-                })
-            }
-        }
-    }
 }
 
 @Composable
@@ -706,12 +690,16 @@ private fun WorkoutDateTimeDialog(title: String, action: String, initial: LocalD
 }
 
 @Composable
-private fun TemplateChangeDialog(templates: List<WorkoutTemplate>, source: String?, onClose: () -> Unit,
+internal fun TemplateChangeDialog(templates: List<WorkoutTemplate>, source: String?, onClose: () -> Unit,
+    initialTemplate: WorkoutTemplate? = null,
     onChange: (WorkoutTemplate, String) -> Unit) {
-    var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var name by rememberSaveable { mutableStateOf("") }
+    var selectedId by rememberSaveable { mutableStateOf(initialTemplate?.id) }
+    var name by rememberSaveable { mutableStateOf(initialTemplate?.title.orEmpty()) }
     val selected = templates.find { it.id == selectedId }
+    val rename = source == null
     AlertDialog(onDismissRequest = onClose,
+        modifier = if (rename) Modifier.padding(horizontal = 24.dp).widthIn(max = 480.dp).fillMaxWidth() else Modifier,
+        properties = DialogProperties(usePlatformDefaultWidth = !rename),
         title = { Text(when {
             selected == null -> "Выберите шаблон"
             source == null -> "Новое название шаблона"
@@ -723,7 +711,8 @@ private fun TemplateChangeDialog(templates: List<WorkoutTemplate>, source: Strin
                     TextButton(onClick = { selectedId = template.id; name = template.title }) { Text(template.title) }
                 }
             } else if (source == null) {
-                DiaryTextField(name, { name = it }, singleLine = true, label = { Text("Название") })
+                DiaryTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("Название") })
             } else Text("Подходы из тренировки «$source» заменят текущие подходы шаблона.")
         },
         confirmButton = {

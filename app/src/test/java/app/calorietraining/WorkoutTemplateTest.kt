@@ -36,7 +36,10 @@ class WorkoutTemplateTest {
             val empty = store.newWorkout(day)
             assertThrows(android.database.SQLException::class.java) { store.replaceTemplate(id, empty) }
             assertEquals(old, store.workouts(yesterday).single())
-            assertEquals(WorkoutTemplate(id, "Грудь"), store.templates().single())
+            val renamed = store.templates().single()
+            assertEquals(id, renamed.id)
+            assertEquals("Грудь", renamed.title)
+            assertEquals("65", renamed.sets.single().weight)
             val tomorrow = day.plusDays(1)
             store.startTemplate(id, tomorrow)
             val updated = store.workouts(tomorrow).single()
@@ -133,7 +136,7 @@ class WorkoutTemplateTest {
         compose.setContent { MaterialTheme {
             WorkoutContent(WorkoutState(day = day, templates = listOf(WorkoutTemplate(4, "Верх А"))), { action = it })
         } }
-        compose.onNodeWithText("Из шаблона").performClick()
+        compose.onNodeWithText("Начать тренировку").performClick()
         compose.onNodeWithText("Верх А").performClick()
         assertEquals(WorkoutEvent.StartTemplate(4), action)
     }
