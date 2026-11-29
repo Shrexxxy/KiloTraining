@@ -123,6 +123,7 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
     }
     val total = remember(state.rows) { state.rows.sumOf { it.calories } }
     val macros = remember(state.rows) { state.rows.dailyMacros() }
+    val byMeal = remember(state.rows) { state.rows.groupBy { it.meal } }
     val today = state.day == LocalDate.now()
     var editingGoal by rememberSaveable(state.day.toEpochDay()) { mutableStateOf(false) }
     if (editingGoal) GoalDialog(state.day, state.goals, { editingGoal = false }) { kcal, goals ->
@@ -142,21 +143,20 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
             DiaryDaySelector(state.day, true, { onEvent(FoodEvent.Day(it)) })
             Spacer(Modifier.height(16.dp))
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (state.loaded) item {
+                if (state.loaded) item(key = "nutrition-rings", contentType = "rings") {
                     GlassCard(LocalDiaryAccents.current.kcal) {
                         Box(Modifier.padding(16.dp)) {
                             NutritionRings(total, macros, state.goals, state.rows.isNotEmpty(), today) { editingGoal = true }
                         }
                     }
                 }
-                val byMeal = state.rows.groupBy { it.meal }
                 Meal.entries.forEach { meal ->
                     val entries = byMeal[meal].orEmpty()
                     if (meal != Meal.UNSPECIFIED || entries.isNotEmpty()) {
-                        item(key = meal.name) { MealCard(state.day, meal, entries, total, onEvent) }
+                        item(key = meal.name, contentType = "meal") { MealCard(state.day, meal, entries, total, onEvent) }
                     }
                 }
-                if (state.error != null && state.draft == null) item {
+                if (state.error != null && state.draft == null) item(key = "nutrition-error", contentType = "error") {
                     Text(state.error, color = colors.error)
                     TextButton(onClick = { onEvent(FoodEvent.Day(state.day)) }) { Text("Повторить") }
                 }
@@ -186,7 +186,7 @@ private fun MealCard(day: LocalDate, meal: Meal, entries: List<FoodEntry>, total
                 Row(Modifier.fillMaxWidth().clickable { onEvent(FoodEvent.Edit(row.edit())) }
                     .heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     row.photoPath?.let {
-                        VenueThumbnail(it, Modifier.size(44.dp), "Фото блюда")
+                        VenueThumbnail(it, 44.dp, description = "Фото блюда")
                         Spacer(Modifier.width(10.dp))
                     }
                     Column(Modifier.weight(1f)) {
