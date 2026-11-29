@@ -4,6 +4,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.robolectric.RuntimeEnvironment
@@ -51,16 +52,18 @@ class PolishHeadersTest {
         ui.awaitUntil(10_000) { ui.onAllNodesWithContentDescription("Выбрать дату, $label").fetchSemanticsNodes().isNotEmpty() }
     }
 
-    @Test fun titlesOfThreeTabsShareTop() {
+    @Test fun titlesOfFourTabsShareTop() {
         val home = titleTop("Главная")
         val food = titleTop("Питание")
         val workout = titleTop("Тренировки")
+        val profile = titleTop("Профиль")
         val dp = ui.density.density
         assertEquals("Главная и Питание", food, home, dp)
         assertEquals("Тренировки и Питание", food, workout, dp)
+        assertEquals("Профиль и Питание", food, profile, dp)
     }
 
-    @Test fun titlesOfThreeTabsShareLeft() {
+    @Test fun titlesOfFourTabsShareLeft() {
         fun left(tab: String): Float {
             titleTop(tab)
             return ui.onAllNodes(hasText(tab) and !isSelectable()).onFirst().fetchSemanticsNode().boundsInRoot.left
@@ -68,9 +71,31 @@ class PolishHeadersTest {
         val home = left("Главная")
         val food = left("Питание")
         val workout = left("Тренировки")
+        val profile = left("Профиль")
         val dp = ui.density.density
         assertEquals("Главная и Питание", food, home, dp)
         assertEquals("Тренировки и Питание", food, workout, dp)
+        assertEquals("Профиль и Питание", food, profile, dp)
+    }
+
+    @Test fun profileSettingsOpensFromTitleRow() {
+        open("Профиль")
+        val title = ui.onNode(hasText("Профиль") and !isSelectable()).fetchSemanticsNode().boundsInRoot
+        val settings = ui.onNodeWithContentDescription("Настройки").assertIsDisplayed()
+        val button = settings.fetchSemanticsNode().boundsInRoot
+        assertEquals(title.center.y, button.center.y, ui.density.density)
+        assertTrue(button.center.x > title.center.x)
+        settings.performClick()
+        ui.onNodeWithText("Настройки").assertIsDisplayed()
+    }
+
+    @Test fun firstProfileCardStartsBelowTitle() {
+        open("Профиль")
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Мои данные").fetchSemanticsNodes().isNotEmpty() }
+        val title = ui.onNode(hasText("Профиль") and !isSelectable()).fetchSemanticsNode().boundsInRoot
+        val card = ui.onNode(hasTestTag("glass-card") and hasAnyDescendant(hasText("Мои данные")))
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(card.top >= title.bottom)
     }
 
     @Test fun noTodayButtonOnToday() {

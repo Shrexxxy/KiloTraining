@@ -72,15 +72,14 @@ private fun ProfileContent(state: ProfileState, event: (ProfileEvent) -> Unit,
                     confirmButton = { TextButton(onClick = { confirm = false; event(ProfileEvent.Delete) }) { Text("Удалить") } },
                     dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } })
             }
-        } else LazyColumn(body, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+        } else LazyColumn(body, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Профиль", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+                ScreenTitleRow("Профиль") {
                     IconButton(onClick = onSettings) {
                         Icon(painterResource(R.drawable.ic_settings), contentDescription = "Настройки")
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((days,label) in listOf(7 to "7 дней",30 to "30 дней",0 to "Всё время")) {
                         DiaryFilterChip(selected = state.days == days, onClick = { event(ProfileEvent.Period(days)) }, label = { Text(label) })
                     }

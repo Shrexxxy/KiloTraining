@@ -116,9 +116,22 @@ class ActiveWorkoutNavTest {
         }
     }
 
+    @Test fun timerPulseRepeatsSmoothlyEveryTwoSeconds() {
+        assertEquals(1f, pulseAlpha(0f), 0.01f)
+        assertEquals(0.45f, pulseAlpha(1000f), 0.01f)
+        assertEquals(1f, pulseAlpha(2000f), 0.01f)
+        for (ms in 0 until 1000 step 100) {
+            val start = ms.toFloat()
+            assertTrue(pulseAlpha(start) > pulseAlpha(start + 100f))
+            assertTrue(pulseAlpha(start + 1000f) < pulseAlpha(start + 1100f))
+            assertEquals(pulseAlpha(start), pulseAlpha(start + 2000f), 0.01f)
+        }
+    }
+
     @Test fun navLabelWithoutActiveWorkout() {
         showNav { stateWith() }
         tab("Тренировки").assertExists()
+        ui.onNodeWithTag("nav-workout-timer", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun navShowsTimerAndSpokenDescription() {
@@ -126,6 +139,7 @@ class ActiveWorkoutNavTest {
         tab("6:13").assertExists()
         tab("Тренировки").assertDoesNotExist()
         ui.onNode(hasContentDescription("Тренировки, идёт 6 минут")).assertExists()
+        ui.onNodeWithTag("nav-workout-timer", useUnmergedTree = true).assertTextEquals("6:13")
     }
 
     @Test fun navTimerTicksEverySecond() {

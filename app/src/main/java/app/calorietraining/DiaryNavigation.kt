@@ -1,5 +1,10 @@
 package app.calorietraining
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,11 +15,17 @@ import java.time.Duration
 import java.time.LocalDateTime
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.cos
+
+private const val TimerPulsePeriodMs = 2000
 
 /** Цвета меню зависят от вкладки; считаются снаружи фона раздела, чтобы индикатор не менял цвет вместе с ним. */
 @Composable
@@ -49,7 +60,17 @@ internal fun DiaryNavigationBar(
                 },
                 icon = { Icon(painterResource(icon), contentDescription = null) },
                 label = {
+                    val modifier = if (running == null) Modifier else {
+                        val pulseTime by rememberInfiniteTransition(label = "Пульс таймера").animateFloat(
+                            initialValue = 0f,
+                            targetValue = TimerPulsePeriodMs.toFloat(),
+                            animationSpec = infiniteRepeatable(tween(TimerPulsePeriodMs, easing = LinearEasing)),
+                            label = "Время пульса",
+                        )
+                        Modifier.testTag("nav-workout-timer").graphicsLayer { alpha = pulseAlpha(pulseTime) }
+                    }
                     Text(if (running == null) title else formatRestElapsed(seconds),
+                        modifier = modifier,
                         color = if (running == null) Color.Unspecified else accents.workout,
                         style = MaterialTheme.typography.labelSmall, fontSize = 10.sp,
                         letterSpacing = 0.sp, maxLines = 1, softWrap = false)
@@ -60,6 +81,10 @@ internal fun DiaryNavigationBar(
         }
     }
 }
+
+/** Прозрачность таймера в зависимости от времени в миллисекундах. */
+internal fun pulseAlpha(ms: Float): Float =
+    (0.725 + 0.275 * cos(2 * PI * (ms % TimerPulsePeriodMs) / TimerPulsePeriodMs)).toFloat()
 
 /** Секунды с начала тренировки; обновляются раз в секунду по часам состояния. */
 @Composable

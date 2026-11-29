@@ -29,6 +29,12 @@ class PolishScreenshotTest {
     @Test fun weightDialogDecimalLightLargeFont() = weight("polish-weight-819-light-font2.png", "81,9", ThemeMode.LIGHT, 2f)
     @Test fun homeDark() = home("polish-home-dark.png", ThemeMode.DARK, 1f)
     @Test fun homeLightLargeFont() = home("polish-home-light-font2.png", ThemeMode.LIGHT, 2f)
+    @Test fun homeLight() = home("polish-home-light.png", ThemeMode.LIGHT, 1f)
+    @Test fun homeDarkLargeFont() = home("polish-home-dark-font2.png", ThemeMode.DARK, 2f)
+    @Test fun profileDark() = profile("polish-profile-dark.png", ThemeMode.DARK, 1f)
+    @Test fun profileLight() = profile("polish-profile-light.png", ThemeMode.LIGHT, 1f)
+    @Test fun profileDarkLargeFont() = profile("polish-profile-dark-font2.png", ThemeMode.DARK, 2f)
+    @Test fun profileLightLargeFont() = profile("polish-profile-light-font2.png", ThemeMode.LIGHT, 2f)
     @Test fun foodYesterdayDark() = food("polish-food-yesterday-dark.png", ThemeMode.DARK, 1f)
     @Test fun foodYesterdayLightLargeFont() = food("polish-food-yesterday-light-font2.png", ThemeMode.LIGHT, 2f)
 
@@ -64,6 +70,15 @@ class PolishScreenshotTest {
     private fun home(filename: String, mode: ThemeMode, fontScale: Float) {
         val screen = show(mode, fontScale)
         ui.awaitUntil(10_000) { ui.onAllNodesWithText("82,4 кг").fetchSemanticsNodes().isNotEmpty() }
+        screen.captureScreen(filename).recycle()
+    }
+
+    private fun profile(filename: String, mode: ThemeMode, fontScale: Float) {
+        val screen = show(mode, fontScale)
+        val tab = hasText("Профиль") and isSelectable()
+        ui.awaitUntil(10_000) { ui.onAllNodes(tab).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNode(tab).performClick()
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Мои данные").fetchSemanticsNodes().isNotEmpty() }
         screen.captureScreen(filename).recycle()
     }
 
