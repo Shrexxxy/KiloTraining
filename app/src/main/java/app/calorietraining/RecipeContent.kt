@@ -28,12 +28,12 @@ internal fun RecipeContent(state: FoodUiState, event: (FoodEvent) -> Unit, modif
                     singleLine = true, label = { Text("Название блюда") }) }
                 item { AmountField("Вес готового блюда без посуды, г", recipe.cooked, true) { edit(recipe.copy(cooked = it)) } }
                 itemsIndexed(recipe.ingredients) { index, ingredient ->
-                    OutlinedCard(Modifier.fillMaxWidth()) {
+                    GlassCard(MaterialTheme.colorScheme.onSurfaceVariant, Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text("${ingredient.name} · ${ingredient.grams} г")
                             Row {
                                 TextButton(onClick = { event(FoodEvent.Ingredient(index)) }) { Text("Изменить") }
-                                TextButton(onClick = { edit(recipe.copy(ingredients = recipe.ingredients.filterIndexed { i, _ -> i != index })) }) { Text("Убрать") }
+                                TextButton(onClick = { edit(recipe.copy(ingredients = recipe.ingredients.filterIndexed { i, _ -> i != index })) }) { Text("Убрать", color = MaterialTheme.colorScheme.error) }
                             }
                         }
                     }

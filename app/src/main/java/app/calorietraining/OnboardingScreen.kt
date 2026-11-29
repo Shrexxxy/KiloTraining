@@ -189,15 +189,20 @@ private fun OnboardingField(
 
 @Composable
 private fun OnboardingResult(plan: GoalPlan, activity: ActivityLevel, kind: GoalKind) {
-    val accents = LocalDiaryAccents.current
+    val text = MaterialTheme.colorScheme.onSurface
     val style = MaterialTheme.typography
     val macros = plan.goals.macros
     val calories = NumberFormat.getIntegerInstance(Locale.forLanguageTag("ru-RU")).format(plan.goals.kcal)
-    Text("$calories ккал", style = style.displaySmall, color = accents.kcal, fontWeight = FontWeight.ExtraBold)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("Б ${macros.protein} г", color = accents.protein, style = style.titleMedium)
-        Text("Ж ${macros.fat} г", color = accents.fat, style = style.titleMedium)
-        Text("У ${macros.carbs} г", color = accents.carbs, style = style.titleMedium)
+    Text("$calories ккал", style = style.displaySmall, color = text, fontWeight = FontWeight.ExtraBold)
+    val accents = LocalDiaryAccents.current
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        for ((label, color) in listOf("Б ${macros.protein} г" to accents.protein,
+            "Ж ${macros.fat} г" to accents.fat, "У ${macros.carbs} г" to accents.carbs)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                NutrientDot(color)
+                Text(label, color = text, style = style.titleMedium)
+            }
+        }
     }
     HorizontalDivider()
     val activityFactor = activity.factor.toString().replace('.', ',')

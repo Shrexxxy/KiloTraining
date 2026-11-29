@@ -97,25 +97,54 @@ internal val DarkGlassStart = Color(0xFF1C1E24)
 internal val DarkGlassEnd = Color(0xFF121317)
 internal val LocalDiaryDark = staticCompositionLocalOf { false }
 
-private val darkAccents = with(darkColors) {
+private val darkBaseAccents = with(darkColors) {
     DiaryAccents(primary, secondary, tertiary, Color(0xFFFFC83D), Color(0xFF5B95FF), Color(0xFF06080C))
 }
-private val lightAccents = with(lightColors) {
+private val lightBaseAccents = with(lightColors) {
     DiaryAccents(primary, secondary, tertiary, Color(0xFF8A5F00), Color(0xFF1B55C4), Color.White)
 }
-private val darkTrainingAccents = darkAccents.copy(workout = Color(0xFF9DB9D6))
-private val lightTrainingAccents = lightAccents.copy(workout = Color(0xFF3B556F))
+private val darkTrainingAccents = darkBaseAccents.copy(workout = Color(0xFF9DB9D6))
+private val lightTrainingAccents = lightBaseAccents.copy(workout = Color(0xFF3B556F))
+
+private val darkFoodAccents = darkBaseAccents.copy(
+    kcal = Color(0xFFA6DCC8), protein = Color(0xFFA6DCC8), fat = Color(0xFF6FB3A0), carbs = Color(0xFFD3EDE4))
+private val lightFoodAccents = lightBaseAccents.copy(
+    kcal = Color(0xFF2B6E5C), protein = Color(0xFF2B6E5C), fat = Color(0xFF4E9A86), carbs = Color(0xFF1C4A3E))
+
+internal fun baseAccents(dark: Boolean) = if (dark) darkBaseAccents else lightBaseAccents
 
 /** Цвета показателей; на вкладке «Тренировки» цвет занятий другой. */
 internal fun diaryAccents(dark: Boolean, training: Boolean = false): DiaryAccents = when {
     dark && training -> darkTrainingAccents
-    dark -> darkAccents
+    dark -> darkFoodAccents
     training -> lightTrainingAccents
-    else -> lightAccents
+    else -> lightFoodAccents
 }
 
-/** Фон вкладки «Тренировки»; у остальных экранов фон с цветными пятнами. */
+/** Базовый цвет под стальными пятнами вкладки «Тренировки». */
 internal fun trainingBackground(dark: Boolean): Color = if (dark) Color(0xFF08090B) else Color(0xFFEFF1F3)
+
+internal fun diaryColorScheme(dark: Boolean) = if (dark) darkColors else lightColors
+
+internal fun foodScheme(base: ColorScheme, dark: Boolean): ColorScheme {
+    val accents = diaryAccents(dark)
+    val onMint = if (dark) Color(0xFF141414) else Color.White
+    val container = if (dark) Color(0xFF314B42) else Color(0xFFD7EAE2)
+    val onContainer = accents.carbs
+    return base.copy(
+        primary = accents.kcal, onPrimary = onMint, secondary = accents.protein, onSecondary = onMint,
+        tertiary = accents.fat, onTertiary = Color(0xFF141414),
+        primaryContainer = container, onPrimaryContainer = onContainer,
+        secondaryContainer = container, onSecondaryContainer = onContainer,
+        surfaceTint = accents.kcal,
+    )
+}
+
+@Composable
+internal fun FoodPalette(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = foodScheme(MaterialTheme.colorScheme, LocalDiaryDark.current),
+        typography = MaterialTheme.typography, shapes = MaterialTheme.shapes, content = content)
+}
 
 /** Включает палитру вкладки «Тренировки» для вложенных экранов. */
 @Composable
@@ -141,7 +170,7 @@ internal fun trainingColorScheme(base: ColorScheme, accents: DiaryAccents, dark:
 }
 
 /** Предоставляет цвета показателей вложенным компонентам. */
-val LocalDiaryAccents = staticCompositionLocalOf { lightAccents }
+val LocalDiaryAccents = staticCompositionLocalOf { lightFoodAccents }
 
 @OptIn(ExperimentalTextApi::class)
 private val exo2 = FontFamily(listOf(400, 500, 600, 700, 800).map { weight ->
@@ -188,7 +217,7 @@ fun DiaryTheme(mode: ThemeMode, content: @Composable () -> Unit) {
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val colors = if (dark) darkColors else lightColors
+    val colors = diaryColorScheme(dark)
     val activity = LocalActivity.current as? ComponentActivity
     var previousDark by remember(activity) { mutableStateOf(dark) }
     LaunchedEffect(activity, dark) {
@@ -197,7 +226,7 @@ fun DiaryTheme(mode: ThemeMode, content: @Composable () -> Unit) {
             previousDark = dark
         }
     }
-    CompositionLocalProvider(LocalDiaryDark provides dark, LocalDiaryAccents provides if (dark) darkAccents else lightAccents) {
+    CompositionLocalProvider(LocalDiaryDark provides dark, LocalDiaryAccents provides diaryAccents(dark)) {
         MaterialTheme(colorScheme = colors, typography = diaryTypography, shapes = diaryShapes, content = content)
     }
 }

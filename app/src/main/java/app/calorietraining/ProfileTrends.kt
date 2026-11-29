@@ -81,7 +81,7 @@ internal fun MeasurementTrends(records: List<Measurement>, end: LocalDate, days:
     }
     TrendChart("Вес", "кг", LocalDiaryAccents.current.workout,
         remember(window) { window.mapNotNull { m -> m.weight.amount()?.let { m.day to it } } })
-    TrendChart("Жир", "%", LocalDiaryAccents.current.fat,
+    TrendChart("Жир", "%", baseAccents(LocalDiaryDark.current).fat,
         remember(window) { window.mapNotNull { m -> m.fat.amount()?.let { m.day to it } } })
 }
 

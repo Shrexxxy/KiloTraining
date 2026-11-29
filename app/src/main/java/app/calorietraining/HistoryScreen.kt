@@ -138,7 +138,7 @@ private fun WeekNutrition(state: HistoryState) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("ЗА НЕДЕЛЮ", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             Text("${state.total.groupedNumber()} ккал", style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold, color = kcal)
+                fontWeight = FontWeight.Bold, color = colors.onSurface)
             state.average?.let {
                 Text("Среднее за день с записями · ${it.groupedNumber()} ккал",
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)

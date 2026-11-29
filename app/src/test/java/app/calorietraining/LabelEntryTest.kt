@@ -71,7 +71,7 @@ class LabelEntryTest {
 
     @Test fun unitsWarningAndScreenshots() {
         val mode = mutableStateOf(ThemeMode.DARK)
-        val screen = ui.setScreenshotContent({ mode.value }) { FoodContent(FoodUiState(draft = draft), {}) }
+        val screen = ui.setScreenshotContent({ mode.value }) { DiaryBackground(food = true) { FoodContent(FoodUiState(draft = draft), {}) } }
         click(entry)
         see("С этикетки")
         screen.captureScreen("label-entry-dark.png")

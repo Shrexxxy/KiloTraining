@@ -117,7 +117,7 @@ internal fun AddMealFood(meal: Meal, state: FoodUiState, event: (FoodEvent) -> U
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             when (active) {
-                3 -> VenuesList(state.venues, glassAccent(meal), { event(FoodEvent.OpenVenue(it)) }, Modifier.weight(1f))
+                3 -> VenuesList(state.venues, MaterialTheme.colorScheme.onSurfaceVariant, { event(FoodEvent.OpenVenue(it)) }, Modifier.weight(1f))
                 2 -> RecipeList(state.recipes.orEmpty(), event, Modifier.weight(1f))
                 else -> {
                     if (active == 1) TextButton(onClick = { event(FoodEvent.ManageProducts) }) {

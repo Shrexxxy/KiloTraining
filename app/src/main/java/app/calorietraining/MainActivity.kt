@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun FoodScreen(modifier: Modifier = Modifier, model: FoodViewModel = viewModel()) {
     val state by model.uiState.collectAsStateWithLifecycle()
-    FoodContent(state, model::onEvent, modifier)
+    DiaryBackground(food = true) { FoodContent(state, model::onEvent, modifier) }
 }
 
 @Composable
@@ -163,7 +163,7 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
 private fun MealCard(day: LocalDate, meal: Meal, entries: List<FoodEntry>, total: BigDecimal, onEvent: (FoodEvent) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val barShape = RoundedCornerShape(3.dp)
-    val accent = glassAccent(meal)
+    val accent = colors.onSurfaceVariant
     GlassCard(accent) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             MealGroupHeader(day, meal, entries, true) { destination ->
@@ -281,9 +281,9 @@ private fun FoodEditor(draft: FoodDraft, state: FoodUiState, onEvent: (FoodEvent
                 if (state.recipe == null) {
                     Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Meal.entries.filter { it != Meal.UNSPECIFIED }.forEach { meal ->
-                            val accent = glassAccent(meal)
                             val selected = draft.meal == meal
                             val colors = MaterialTheme.colorScheme
+                            val accent = colors.onSurfaceVariant
                             Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.small,
                                 color = if (selected) accent.copy(alpha = .24f) else Color.Transparent,
                                 border = BorderStroke(1.dp, if (selected) accent else colors.outlineVariant)) {

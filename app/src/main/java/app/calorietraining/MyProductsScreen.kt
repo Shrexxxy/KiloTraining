@@ -90,7 +90,7 @@ internal fun MyProductsScreen(
                             onDelete(requireNotNull(card.id))
                             confirming = false
                             closeCard()
-                        }) { Text("Удалить") }
+                        }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
                     },
                     dismissButton = { TextButton(onClick = { confirming = false }) { Text("Отмена") } }
                 )
@@ -159,7 +159,7 @@ private fun ProductEditor(
         Row {
             Button(onClick = onSave, enabled = card.name.isNotBlank() && card.macros.valid &&
                 (card.energy.isBlank() || card.energy.amount() != null)) { Text("Сохранить") }
-            if (card.id != null) TextButton(onClick = onDelete) { Text("Удалить") }
+            if (card.id != null) TextButton(onClick = onDelete) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
         }
         if (share != null) {
             TextButton(onClick = share, enabled = !sending) { Text("Поделиться в Open Food Facts") }

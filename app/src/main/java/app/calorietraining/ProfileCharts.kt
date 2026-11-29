@@ -94,7 +94,7 @@ internal fun CaloriesChart(series: ProfileSeries, stats: PeriodStats, period: St
         else -> "дней"
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("${average.setScale(0, HALF_UP).groupedNumber()} ккал", style = MaterialTheme.typography.headlineSmall, color = color)
+        Text("${average.setScale(0, HALF_UP).groupedNumber()} ккал", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
         ChartLabel("В среднем за день")
     }
     ChartBars(points.map { it.kcal?.toFloat() }, color,
@@ -133,7 +133,10 @@ internal fun MacrosChart(series: ProfileSeries) {
         val goal = goals[index]
         val amount = macroAmount(value, goal)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label + (shares.getOrNull(index)?.let { " · $it%" } ?: ""), style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                NutrientDot(colors[index])
+                Text(label + (shares.getOrNull(index)?.let { " · $it%" } ?: ""), style = MaterialTheme.typography.bodyMedium)
+            }
             Text(amount, style = MaterialTheme.typography.bodyMedium)
         }
         if (value != null && goal != null) {
@@ -150,7 +153,7 @@ internal fun MacrosChart(series: ProfileSeries) {
 
 @Composable
 internal fun BmiChart(bmi: Bmi) {
-    val accents = LocalDiaryAccents.current
+    val accents = baseAccents(LocalDiaryDark.current)
     val marker = MaterialTheme.colorScheme.onSurface
     val colors = bmiZoneColors(accents, MaterialTheme.colorScheme.onSurfaceVariant)
     val limits = listOf(14f) + bmiBoundaries.map { it.toFloat() } + listOf(36f)
