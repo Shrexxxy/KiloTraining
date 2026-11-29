@@ -63,6 +63,10 @@ public sealed class OffSubmissionTests(ProductsFixture fixture) : IClassFixture<
     /// <summary>Сохраняет заполненные поля и проверяет основу пищевой ценности.</summary>
     [Theory]
     [InlineData("""{"nutriments":{"energy-kcal_100g":0}}""", 409)]
+    [InlineData("""{"nutriments":{"energy-kj_100g":1715}}""", 409)]
+    [InlineData("""{"nutriments":{"energy_100g":1715}}""", 409)]
+    [InlineData("""{"nutriments":{"energy-kj":1715}}""", 409)]
+    [InlineData("""{"nutriments":{"energy-kj_serving":500}}""", 409)]
     [InlineData("""{"brands":"Существующая марка","lang":"fr","nutriments":{"proteins_100g":0}}""", 200)]
     [InlineData("""{"nutrition_data_per":"serving","nutriments":{"proteins":2}}""", 502)]
     public async Task PreservesExistingFields(string product, int expected)
