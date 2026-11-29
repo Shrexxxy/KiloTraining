@@ -57,6 +57,40 @@ class HomeScreenTest {
     }
 
 
+    @Test fun homeCardsArePresentOnFirstFrameAfterReturning() {
+        val cards = listOf("Сегодня", "Вес", "Тренировка")
+        cards.forEach { waitFor(hasText(it)) }
+        val before = cards.map { text(it).fetchSemanticsNode().boundsInRoot }
+        tab("Питание").performClick()
+        waitFor(hasText("Завтрак"))
+        ui.mainClock.autoAdvance = false
+        try {
+            tab("Главная").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            ui.runOnIdle { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
+            ui.mainClock.advanceTimeByFrame()
+            tab("Главная").assertIsSelected()
+            assertEquals(before, cards.map { text(it).fetchSemanticsNode().boundsInRoot })
+            ui.onNodeWithTag("loading").assertDoesNotExist()
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun homeUpdatesTodaysTotalAfterSavingFood() {
+        waitFor(hasText("Сегодня"))
+        text("Добавить еду").performClick()
+        waitFor(hasText("Добавить · Завтрак"))
+        text("Новый продукт").performClick()
+        text("На 100 г").performClick()
+        text("Название").performTextInput("Суп")
+        text("Вес порции, г").performTextInput("300")
+        text("Ккал на 100 г").performTextInput("50")
+        text("Сохранить").performClick()
+        waitFor(hasContentDescription("Выбрать дату, ${today.caption()}"))
+        tab("Главная").performClick()
+        waitFor(hasText("150 ккал", substring = true))
+    }
+
     @Test fun nutritionSummaryOpensToday() {
         tab("Питание").performClick()
         waitFor(hasText("Изменить цель"))
@@ -157,4 +191,39 @@ class HomeScreenTest {
         tab("Профиль").assertIsSelected()
     }
 
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "ru-rRU-w393dp-h850dp")
+class HomeInitialLoadingTest {
+    @get:Rule val ui = androidx.compose.ui.test.junit4.createComposeRule()
+
+    @Test fun slowFirstLoadShowsProgress() {
+        val releaseRead = java.util.concurrent.CountDownLatch(1)
+        val app = object : android.app.Application() {
+            init {
+                attachBaseContext(RuntimeEnvironment.getApplication())
+            }
+
+            override fun getDatabasePath(name: String): java.io.File {
+                check(releaseRead.await(15, java.util.concurrent.TimeUnit.SECONDS))
+                return super.getDatabasePath(name)
+            }
+        }
+        ui.mainClock.autoAdvance = false
+        try {
+            ui.setContent {
+                DiaryTheme(ThemeMode.DARK) { HomeScreen(app, WorkoutState(), {}, {}, {}) }
+            }
+            ui.mainClock.advanceTimeBy(400)
+            ui.onNodeWithTag("loading").assertIsDisplayed()
+            ui.onNodeWithText("Сегодня").assertDoesNotExist()
+        } finally {
+            releaseRead.countDown()
+            ui.mainClock.autoAdvance = true
+        }
+        ui.awaitUntil(10_000) { ui.onNodeWithText("Сегодня").isDisplayed() }
+        ui.onNodeWithTag("loading").assertDoesNotExist()
+    }
 }

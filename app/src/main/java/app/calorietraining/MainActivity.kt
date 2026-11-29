@@ -1,5 +1,6 @@
 package app.calorietraining
 
+import android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -68,6 +69,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_BACKGROUND) VenuePhotoCache.clear()
     }
 }
 

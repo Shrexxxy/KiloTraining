@@ -205,6 +205,8 @@ internal object VenuePhotoCache {
     val maxBytes: Int get() = cache.maxSize()
     val usedBytes: Int get() = cache.size()
 
+    fun clear() = cache.evictAll()
+
     fun cached(key: Key): Bitmap? = cache.get(key)?.bitmap
 
     suspend fun load(key: Key): Bitmap? = withContext(decoder) {
