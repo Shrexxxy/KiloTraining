@@ -301,6 +301,7 @@ class PhotoBackupScreenTest {
             store.save(day, FoodDraft(name = "Суп", energy = "100", venueName = "Кафе"))
             JSONObject(StringWriter().also(store::exportDiary).toString()).apply {
                 put("format", "calorietraining/18")
+                remove("exercise_favorite")
                 getJSONArray("food").getJSONObject(0).put("photo_hash", hash(food))
                 getJSONArray("venue").getJSONObject(0).put("logo_hash", logo?.let(::hash) ?: JSONObject.NULL)
             }.toString()

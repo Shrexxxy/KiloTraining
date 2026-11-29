@@ -92,7 +92,7 @@ class ExerciseMusclesUiTest {
 
     private fun showCatalogRow() {
         ui.setContent {
-            DiaryTheme(ThemeMode.DARK) { ExercisePicker({ selected = it.name }, {}) }
+            DiaryTheme(ThemeMode.DARK) { ExercisePicker({ selected = it }, {}) }
         }
         ui.onNodeWithText("Название или группа мышц").performTextInput("сидя нижний блок")
     }

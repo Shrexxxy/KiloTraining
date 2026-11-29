@@ -418,8 +418,8 @@ private fun SetEditor(
     fun edit(value: SetDraft) = event(WorkoutEvent.Edit(session, value, toComplete = toComplete))
     var choosing by rememberSaveable(draft.group) { mutableStateOf(false) }
     if (choosing) {
-        ExercisePicker(onSelect = { photo ->
-            edit(draft.copy(exercise = photo.name))
+        ExercisePicker(onSelect = { name ->
+            edit(draft.copy(exercise = name))
             choosing = false
         }, onClose = { choosing = false })
         return

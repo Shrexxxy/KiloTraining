@@ -1,5 +1,6 @@
 package app.calorietraining
 
+import android.database.SQLException
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -7,17 +8,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal data class ExercisePhoto(
     val name: String,
@@ -42,7 +48,7 @@ internal fun searchExercises(
     group: String? = null,
     equipment: Equipment? = null,
 ): List<ExercisePhoto> {
-    val words = query.searchKey().split(Regex("""\s+""")).filter(String::isNotEmpty)
+    val words = query.searchWords()
     return exerciseCatalog.filter { item ->
         val phrase = item.searchPhrase?.takeIf { words.containsAll(it.searchKey().split(" ")) }.orEmpty()
         val text = "${item.name} ${item.muscle} ${item.keywords} $phrase".searchKey()
@@ -50,6 +56,8 @@ internal fun searchExercises(
             (equipment == null || equipment == item.equipment) && words.all(text::contains)
     }
 }
+
+private fun String.searchWords() = searchKey().split(Regex("""\s+""")).filter(String::isNotEmpty)
 
 internal fun similarExercises(exercise: ExercisePhoto): List<ExercisePhoto> =
     exerciseCatalog.asSequence()
@@ -65,25 +73,78 @@ internal fun photoForExercise(name: String) = exerciseCatalog.firstOrNull {
 internal fun usesDumbbell(name: String): Boolean =
     photoForExercise(name)?.dumbbell ?: ("гантел" in name.searchKey())
 
+private val catalogByName = exerciseCatalog.associateBy { it.name }
+
 private val exerciseGroups = listOf("Грудь", "Спина", "Ноги", "Плечи", "Руки", "Пресс")
 
 @Composable
-internal fun ExercisePicker(onSelect: (ExercisePhoto) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ExercisePicker(onSelect: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     var query by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf<String?>(null) }
     var equipment by rememberSaveable { mutableStateOf<Equipment?>(null) }
     var details by rememberSaveable { mutableStateOf<String?>(null) }
-    val listState = rememberLazyListState()
+    val app = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var history by remember { mutableStateOf<ExerciseHistory?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    // С приходом истории строки переставляются, и прежнее состояние держалось бы за уехавшую вниз первую строку.
+    // Поэтому список, стоящий в начале, получает новое состояние; восстановленная прокрутка остаётся.
+    var listGeneration by rememberSaveable { mutableStateOf(0) }
+    val listState = rememberSaveable(listGeneration, saver = LazyListState.Saver) { LazyListState() }
+    LaunchedEffect(app) {
+        try {
+            val loaded = withContext(Dispatchers.IO) { FoodStore(app).use { it.exerciseHistory() } }
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listGeneration++
+            history = loaded
+        } catch (e: SQLException) {
+            error = "Не удалось загрузить избранное и историю упражнений"
+        }
+    }
+    val stackActions = LocalDensity.current.fontScale >= 1.5f
     val groupScroll = rememberScrollState()
     val equipmentScroll = rememberScrollState()
-    details?.let(::photoForExercise)?.let { exercise ->
-        ExerciseMusclesScreen(exercise, onBack = { details = null }, modifier = modifier)
+    details?.let { name ->
+        val exercise = catalogByName[name]
+        if (exercise != null) ExerciseMusclesScreen(exercise, onBack = { details = null }, modifier = modifier)
+        else CustomMusclesScreen(name, onBack = { details = null })
         return
     }
-    val matches = remember(query, group, equipment) { searchExercises(query, group, equipment) }
+    val matches = remember(query, group, equipment, history) {
+        val names = searchExercises(query, group, equipment).map { it.name }
+        val order = history
+        if (order == null) names else {
+            val custom = if (group == null && (equipment == null || equipment == Equipment.Other)) {
+                val words = query.searchWords()
+                (order.frequency.keys + order.favorites).filter { name ->
+                    name !in catalogByName && words.all(name.searchKey()::contains)
+                }
+            } else emptyList()
+            (names + custom).sortedWith(compareByDescending<String> { it in order.favorites }
+                .thenByDescending { order.frequency[it] ?: 0 })
+        }
+    }
     fun resetList() = listState.requestScrollToItem(0)
+    fun toggleFavorite(name: String) {
+        val order = history ?: return
+        if (saving) return
+        val favorite = name !in order.favorites
+        saving = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { FoodStore(app).use { it.setExerciseFavorite(name, favorite) } }
+                resetList()
+                history = order.copy(favorites = if (favorite) order.favorites + name else order.favorites - name)
+                error = null
+            } catch (e: SQLException) {
+                error = "Не удалось сохранить избранное"
+            } finally {
+                saving = false
+            }
+        }
+    }
     Column(modifier.fillMaxSize().imePadding(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ScreenHeader("Каталог упражнений", onBack = onClose)
+        ScreenHeader("Каталог упражнений", onBack = onClose, backEnabled = !saving)
         DiaryTextField(query, {
             query = it
             resetList()
@@ -135,28 +196,47 @@ internal fun ExercisePicker(onSelect: (ExercisePhoto) -> Unit, onClose: () -> Un
                 }
             }
         }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         LazyColumn(Modifier.weight(1f), state = listState) {
             if (matches.isEmpty()) item { Text("Совпадений нет", Modifier.padding(vertical = 16.dp)) }
-            items(matches, key = { it.name }) { item ->
+            items(matches, key = { it }) { name ->
+                val item = catalogByName[name]
+                val favorite = history?.favorites?.contains(name) == true
                 Row(
                     Modifier.fillMaxWidth().semantics { isTraversalGroup = true },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
-                        Modifier.weight(1f).clickable { onSelect(item) }.padding(vertical = 8.dp),
+                        Modifier.weight(1f).clickable(enabled = !saving) { onSelect(name) }.padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ExerciseListPhoto(item.second, 84.dp, 66.dp)
+                        if (item != null) ExerciseListPhoto(item.second, 84.dp, 66.dp)
                         Column(Modifier.padding(horizontal = 12.dp)) {
-                            Text(item.name, style = MaterialTheme.typography.titleMedium)
-                            Text(item.muscle, style = MaterialTheme.typography.bodySmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                EquipmentIcon(item.equipment)
-                                Text(item.equipment.label, style = MaterialTheme.typography.bodySmall)
+                            Text(name, style = MaterialTheme.typography.titleMedium)
+                            if (item != null) {
+                                Text(item.muscle, style = MaterialTheme.typography.bodySmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    EquipmentIcon(item.equipment)
+                                    Text(item.equipment.label, style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }
-                    ExerciseMusclesButton { details = item.name }
+                    val actions: @Composable () -> Unit = {
+                        IconButton(
+                            onClick = { toggleFavorite(name) },
+                            modifier = Modifier.size(48.dp),
+                            enabled = history != null && !saving,
+                        ) {
+                            Icon(
+                                painterResource(if (favorite) R.drawable.ic_exercise_favorite else R.drawable.ic_exercise_favorite_outline),
+                                contentDescription = if (favorite) "Убрать из избранного" else "Добавить в избранное",
+                                tint = if (favorite) LocalDiaryAccents.current.workout else LocalContentColor.current,
+                            )
+                        }
+                        ExerciseMusclesButton { details = name }
+                    }
+                    if (stackActions) Column(content = { actions() }) else Row(content = { actions() })
                 }
                 HorizontalDivider()
             }

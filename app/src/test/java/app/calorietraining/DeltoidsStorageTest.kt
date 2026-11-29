@@ -40,15 +40,17 @@ class DeltoidsStorageTest {
                 Triple("мои махи", "Shoulders", 0), Triple("мои махи", "Chest", 1),
                 Triple("тяга", "Lats", 1),
             )) db.execSQL("INSERT INTO exercise_muscle VALUES (?,?,?)", arrayOf<Any>(key, muscle, primary))
-            db.version = 20
-            store.snapshot()
+            store.snapshot().also {
+                db.execSQL("DROP TABLE exercise_favorite")
+                db.version = 20
+            }
         }
     }
 
     @Test fun database20SplitsShouldersKeepsRolesAndOtherData() {
         val before = seedVersion20("deltoids-v20")
         FoodStore(app, "deltoids-v20").use { store ->
-            assertEquals(21, store.readableDatabase.version)
+            assertEquals(22, store.readableDatabase.version)
             val after = store.snapshot()
             assertEquals(withoutMuscles(before).toString(), withoutMuscles(after).toString())
             assertEquals(
@@ -76,8 +78,10 @@ class DeltoidsStorageTest {
         app.deleteDatabase("deltoids-empty")
         val before = FoodStore(app, "deltoids-empty").use {
             it.save(day, FoodDraft(name = "Суп", energy = "100", grams = "300"))
-            it.writableDatabase.version = 20
-            it.snapshot()
+            it.snapshot().also { _ ->
+                it.writableDatabase.execSQL("DROP TABLE exercise_favorite")
+                it.writableDatabase.version = 20
+            }
         }
         FoodStore(app, "deltoids-empty").use { store ->
             assertEquals(before.toString(), store.snapshot().toString())
@@ -89,6 +93,7 @@ class DeltoidsStorageTest {
         for (version in listOf(17, 18)) {
             val backup = FoodStore(app).use { it.snapshot() }
             backup.put("format", "calorietraining/$version")
+            backup.remove("exercise_favorite")
             backup.put("exercise_muscle", JSONArray(
                 """[{"exercise_key":"мой жим","muscle":"Shoulders","is_primary":"1"},
                     {"exercise_key":"мой жим","muscle":"Triceps","is_primary":"0"},
@@ -104,12 +109,12 @@ class DeltoidsStorageTest {
         }
     }
 
-    @Test fun backup19RoundTripsDeltsAndRejectsShouldersWithoutTouchingData() {
+    @Test fun backupRoundTripsDeltsAndRejectsShouldersWithoutTouchingData() {
         FoodStore(app).use { store ->
             store.save(day, FoodDraft(name = "Гречка", energy = "130", grams = "200"))
             store.saveCustomMuscles("Мой жим", listOf(Muscle.RearDelts), listOf(Muscle.SideDelts))
             val exported = store.snapshot()
-            assertEquals("calorietraining/19", exported.getString("format"))
+            assertEquals("calorietraining/20", exported.getString("format"))
             store.saveCustomMuscles("Мой жим", emptyList(), emptyList())
             restore(store, exported)
             assertEquals(exported.toString(), store.snapshot().toString())

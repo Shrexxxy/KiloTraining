@@ -118,7 +118,7 @@ internal fun SQLiteDatabase.importLegacyGoals(kcal: Int, protein: Int, fat: Int,
 
 class FoodStore(internal val context: Context, databaseName: String = "food.db",
     internal val clock: java.time.Clock = java.time.Clock.systemDefaultZone(),
-) : SQLiteOpenHelper(context, databaseName, null, 21) {
+) : SQLiteOpenHelper(context, databaseName, null, 22) {
     internal val unusedPhotos = mutableSetOf<String>()
     private fun createLegacyCalorieTable(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE daily_goal (id INTEGER PRIMARY KEY CHECK(id=1), kcal INTEGER NOT NULL CHECK(kcal>0))")
@@ -244,6 +244,7 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         db.createVenues()
         db.createExerciseMuscles()
         db.addPhotoHashes()
+        db.createExerciseFavorites()
     }
 
     private fun createUserProfileAndZeroCarbs(db: SQLiteDatabase) {
@@ -291,6 +292,7 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         if (oldVersion < 19) db.createExerciseMuscles()
         if (oldVersion < 20) db.addPhotoHashes()
         if (oldVersion < 21) db.splitShoulders()
+        if (oldVersion < 22) db.createExerciseFavorites()
     }
 
     fun entries(day: LocalDate): List<FoodEntry> = readableDatabase.rawQuery(
