@@ -8,7 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -88,21 +88,17 @@ internal fun ExercisePicker(onSelect: (String) -> Unit, onClose: () -> Unit, mod
     var history by remember { mutableStateOf<ExerciseHistory?>(null) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val listState = rememberLazyListState()
-    var resetAfterOrdering by remember { mutableStateOf(false) }
+    // С приходом истории строки переставляются, и прежнее состояние держалось бы за уехавшую вниз первую строку.
+    // Поэтому список, стоящий в начале, получает новое состояние; восстановленная прокрутка остаётся.
+    var listGeneration by rememberSaveable { mutableStateOf(0) }
+    val listState = rememberSaveable(listGeneration, saver = LazyListState.Saver) { LazyListState() }
     LaunchedEffect(app) {
         try {
             val loaded = withContext(Dispatchers.IO) { FoodStore(app).use { it.exerciseHistory() } }
-            resetAfterOrdering = listState.firstVisibleItemIndex == 0
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listGeneration++
             history = loaded
         } catch (e: SQLException) {
             error = "Не удалось загрузить избранное и историю упражнений"
-        }
-    }
-    LaunchedEffect(history) {
-        if (resetAfterOrdering) {
-            listState.scrollToItem(0)
-            resetAfterOrdering = false
         }
     }
     val stackActions = LocalDensity.current.fontScale >= 1.5f
@@ -137,7 +133,7 @@ internal fun ExercisePicker(onSelect: (String) -> Unit, onClose: () -> Unit, mod
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { FoodStore(app).use { it.setExerciseFavorite(name, favorite) } }
-                resetAfterOrdering = true
+                resetList()
                 history = order.copy(favorites = if (favorite) order.favorites + name else order.favorites - name)
                 error = null
             } catch (e: SQLException) {

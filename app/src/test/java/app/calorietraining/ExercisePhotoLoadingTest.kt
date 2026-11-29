@@ -69,8 +69,11 @@ class ExercisePhotoLoadingTest {
     @Test fun f3_catalogShowsFirstFrameWithSameSizePlaceholders() {
         ui.setContent { DiaryTheme(ThemeMode.DARK) { ExercisePicker({}, {}) } }
         ui.onNodeWithText(exerciseCatalog.first().name).assertExists()
-        val placeholder = ui.onAllNodesWithTag("photoPlaceholder", useUnmergedTree = true)
-        if (placeholders() > 0) placeholder[0].assertWidthIsEqualTo(84.dp).assertHeightIsEqualTo(66.dp)
+        // Размер берём из того же снимка дерева: заглушку может сменить фото между поиском и замером.
+        ui.onAllNodesWithTag("photoPlaceholder", useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.let {
+            assertEquals((84 * density).roundToInt(), it.size.width)
+            assertEquals((66 * density).roundToInt(), it.size.height)
+        }
         ui.awaitUntil(10_000) { loadedPhotos() > 0 }
         ui.onAllNodesWithTag("exercisePhoto", useUnmergedTree = true)[0].assertWidthIsEqualTo(84.dp).assertHeightIsEqualTo(66.dp)
     }
