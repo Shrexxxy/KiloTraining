@@ -166,7 +166,7 @@ class MyProductsTest {
                     is FoodEvent.AddInMeal -> state.value = state.value.copy(
                         addingMeal = event.meal, myProducts = cards
                     )
-                    is FoodEvent.Edit -> selected = event.value
+                    is FoodEvent.RepeatFood -> selected = event.food
                     is FoodEvent.FindFood -> error("Локальный поиск не обращается к сети")
                     else -> Unit
                 }

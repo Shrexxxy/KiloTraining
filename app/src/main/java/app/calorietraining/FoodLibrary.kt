@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
@@ -16,7 +17,7 @@ import androidx.compose.ui.unit.dp
 internal fun FoodLibrary(foods: List<FoodDraft>, onChoose: (FoodDraft) -> Unit, onClose: () -> Unit,
     modifier: Modifier = Modifier, search: (String) -> Unit, online: CatalogSearch, onManage: (() -> Unit)? = null,
     meal: Meal? = null, onScan: () -> Unit = {}, onManual: () -> Unit = {},
-    whenEmpty: @Composable (Modifier) -> Unit = {}) {
+    onChooseLocal: (FoodDraft) -> Unit = onChoose, whenEmpty: @Composable (Modifier) -> Unit = {}) {
     var query by rememberSaveable { mutableStateOf("") }
     val matches = remember(foods, query) {
         val words = query.searchableName().split(Regex("""\s+"""))
@@ -52,7 +53,7 @@ internal fun FoodLibrary(foods: List<FoodDraft>, onChoose: (FoodDraft) -> Unit, 
                 DelayedProgress(loading)
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp)) {
                     if (matches.isNotEmpty()) item { Text("Мои продукты", style = MaterialTheme.typography.labelLarge) }
-                    items(matches) { food -> ProductRow(food, onChoose) }
+                    items(matches) { food -> ProductRow(food, onChooseLocal) }
                     if (serverMatches != null) {
                         item { Text("Ваша база", style = MaterialTheme.typography.labelLarge) }
                         items(serverMatches) { food -> ProductRow(food, onChoose) }
@@ -86,7 +87,7 @@ internal fun AddMealFood(meal: Meal, state: FoodUiState, event: (FoodEvent) -> U
         else -> 0
     }
     state.openVenue?.let {
-        VenueScreen(it, meal, state, event, modifier)
+        VenueScreen(it, state, event, modifier)
         return
     }
     val cards = remember(state.myProducts) { state.myProducts.map(MyProduct::toDraft) }
@@ -94,9 +95,10 @@ internal fun AddMealFood(meal: Meal, state: FoodUiState, event: (FoodEvent) -> U
         (state.frequent + state.recent).distinctBy { foodSuggestionKey(it.name, it.weighted) }
     }
     fun choose(food: FoodDraft) = event(FoodEvent.Edit(food.copy(meal = meal)))
+    fun repeat(food: FoodDraft) = event(FoodEvent.RepeatFood(food))
     FoodLibrary(cards, ::choose, { event(FoodEvent.Close) }, modifier,
         search = { event(FoodEvent.FindFood(it)) }, online = state.online, meal = meal,
-        onScan = { event(FoodEvent.Scan) }, onManual = { choose(FoodDraft()) }) { content ->
+        onScan = { event(FoodEvent.Scan) }, onManual = { choose(FoodDraft()) }, onChooseLocal = ::repeat) { content ->
         Column(content.fillMaxWidth()) {
             SecondaryScrollableTabRow(
                 selectedTabIndex = active, containerColor = Color.Transparent, edgePadding = 0.dp, minTabWidth = 48.dp,
@@ -117,7 +119,7 @@ internal fun AddMealFood(meal: Meal, state: FoodUiState, event: (FoodEvent) -> U
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             when (active) {
-                3 -> VenuesList(state.venues, MaterialTheme.colorScheme.onSurfaceVariant, { event(FoodEvent.OpenVenue(it)) }, Modifier.weight(1f))
+                3 -> VenuesList(state.venues, { event(FoodEvent.OpenVenue(it)) }, Modifier.weight(1f))
                 2 -> RecipeList(state.recipes.orEmpty(), event, Modifier.weight(1f))
                 else -> {
                     if (active == 1) TextButton(onClick = { event(FoodEvent.ManageProducts) }) {
@@ -129,7 +131,7 @@ internal fun AddMealFood(meal: Meal, state: FoodUiState, event: (FoodEvent) -> U
                             Text(if (active == 1) "Пока нет сохранённых продуктов" else "Пока нет продуктов из дневника",
                                 Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        items(foods) { ProductRow(it, ::choose) }
+                        items(foods) { ProductRow(it, ::repeat) }
                     }
                 }
             }
@@ -138,14 +140,27 @@ internal fun AddMealFood(meal: Meal, state: FoodUiState, event: (FoodEvent) -> U
 }
 
 @Composable
-private fun ProductRow(food: FoodDraft, onChoose: (FoodDraft) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().clickable { onChoose(food) }) {
-        Column(Modifier.padding(vertical = 12.dp)) {
-            Text(food.name, style = MaterialTheme.typography.titleMedium)
-            if (food.brand.isNotBlank()) Text(food.brand, style = MaterialTheme.typography.bodyMedium)
-            Text("${food.energy} ккал " + if (food.weighted) "на 100 г" else "за порцию",
-                style = MaterialTheme.typography.bodyMedium)
+private fun ProductRow(food: FoodDraft, onChoose: (FoodDraft) -> Unit) {
+    val energy = "${food.energy} ккал " + if (food.weighted) "на 100 г" else "за порцию"
+    FoodChoiceRow(food.name, listOf(food.brand, energy).filter(String::isNotBlank).joinToString(" · "),
+        onClick = { onChoose(food) }, thumbnail = food.photoPath?.let { path ->
+            { VenueThumbnail(path, 44.dp, description = "Фото блюда") }
+        })
+}
+
+@Composable
+internal fun FoodChoiceRow(title: String, subtitle: String, onClick: () -> Unit,
+    enabled: Boolean = true, onClickLabel: String? = null,
+    thumbnail: (@Composable () -> Unit)? = null, action: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClickLabel = onClickLabel, onClick = onClick)
+        .heightIn(min = 48.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        thumbnail?.invoke()
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        HorizontalDivider()
+        action?.invoke()
     }
+    HorizontalDivider()
 }

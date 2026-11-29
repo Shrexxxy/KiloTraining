@@ -48,11 +48,14 @@ data class FoodUiState(
     val venues: List<Venue> = emptyList(),
     val venueTab: Boolean = false,
     val openVenue: Venue? = null,
-    val venueDishes: List<FoodDraft> = emptyList()
+    val venueDishes: List<FoodDraft> = emptyList(),
+    val portionDay: LocalDate? = null
 )
 
 sealed interface FoodEvent {
     data class Day(val value: LocalDate) : FoodEvent
+    data class RepeatFood(val food: FoodDraft) : FoodEvent
+    data class PortionDay(val day: LocalDate) : FoodEvent
     data class Edit(val value: FoodDraft) : FoodEvent
     data class FindFood(val term: String) : FoodEvent
     data class AddInMeal(val meal: Meal, val day: LocalDate? = null) : FoodEvent
@@ -131,7 +134,7 @@ class FoodViewModel internal constructor(
             FoodEvent.LeaveRecipes -> state.value = current.copy(recipes = null, recipe = null, error = null)
             is FoodEvent.EditRecipe -> state.value = current.copy(recipe = event.value, error = null)
             is FoodEvent.LogRecipe -> event.value.food()?.let {
-                state.value = current.copy(recipes = null, recipe = null, draft = it.copy(meal = current.addingMeal ?: Meal.UNSPECIFIED, mealTime = defaultMealTime(current.day)))
+                openPortion(current.copy(recipe = null), it)
             }
             is FoodEvent.Ingredient -> {
                 val item = event.index?.let { current.recipe?.ingredients?.getOrNull(it) } ?: FoodDraft(weighted = true)
@@ -146,6 +149,10 @@ class FoodViewModel internal constructor(
             }
             is FoodEvent.CopyMeal -> if (current.day == event.source && current.rows.any { it.meal == event.meal }) {
                 refresh(event.destination) { copyMeal(event.source, event.destination, event.meal) }
+            }
+            is FoodEvent.RepeatFood -> openPortion(current, event.food)
+            is FoodEvent.PortionDay -> if (current.portionDay != null) {
+                state.value = current.copy(portionDay = event.day)
             }
             is FoodEvent.Edit -> {
                 if (current.draft?.photoPath != event.value.photoPath) discardUnsavedPhoto()
@@ -179,7 +186,7 @@ class FoodViewModel internal constructor(
                 val keepMeal = current.scanning || current.recipe != null || (current.addingMeal != null && newEntry)
                 if (!keepDraft) discardUnsavedPhoto()
                 if (!keepMeal) searchJob?.cancel()
-                state.value = current.copy(draft = current.draft.takeIf { keepDraft }, scanning = false,
+                state.value = current.copy(draft = current.draft.takeIf { keepDraft }, portionDay = null, scanning = false,
                     addingMeal = current.addingMeal.takeIf { keepMeal },
                     venueTab = keepMeal && current.venueTab,
                     openVenue = current.openVenue.takeIf { keepMeal },
@@ -188,8 +195,10 @@ class FoodViewModel internal constructor(
             }
             FoodEvent.Save -> current.draft?.takeIf { it.calories != null }?.let { draft ->
                 val recipe = current.recipe
-                if (recipe == null) refresh(current.day, sync = !draft.fromRecipe) { save(current.day, draft) }
-                else {
+                if (recipe == null) {
+                    val day = current.portionDay ?: current.day
+                    refresh(day, sync = !draft.fromRecipe) { save(day, draft) }
+                } else {
                     val ingredients = recipe.ingredients.toMutableList()
                     val index = current.ingredientIndex
                     if (index == null) ingredients.add(draft) else ingredients[index] = draft
@@ -202,6 +211,16 @@ class FoodViewModel internal constructor(
                 refresh(current.day) { delete(current.day, id) }
             }
         }
+    }
+
+    private fun openPortion(current: FoodUiState, food: FoodDraft) {
+        val draft = food.copy(id = null, meal = current.addingMeal ?: Meal.UNSPECIFIED,
+            mealTime = defaultMealTime(current.day))
+        if (draft.copy(grams = "100").calories == null) {
+            onEvent(FoodEvent.Edit(draft))
+            return
+        }
+        state.value = current.copy(draft = draft, portionDay = current.day, scanOutcome = null, error = null)
     }
 
     /** Открывает добавление в приём пищи; без приёма выбирает первый незаполненный в указанном дне. */

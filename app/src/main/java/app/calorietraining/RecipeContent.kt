@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import java.math.RoundingMode
@@ -53,19 +54,16 @@ internal fun RecipeContent(state: FoodUiState, event: (FoodEvent) -> Unit, modif
 @Composable
 internal fun RecipeList(recipes: List<Recipe>, event: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier) {
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
             if (recipes.isEmpty()) item { Text("Добавьте первое домашнее блюдо") }
             items(recipes) { item ->
-                GlassCard(LocalDiaryAccents.current.protein, Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(item.name, style = MaterialTheme.typography.titleMedium)
-                        Text("Выход · ${item.cooked} г")
-                        Row {
-                            TextButton(onClick = { event(FoodEvent.LogRecipe(item)) }) { Text("Записать порцию") }
-                            TextButton(onClick = { event(FoodEvent.EditRecipe(item)) }) { Text("Изменить") }
+                FoodChoiceRow(item.name, "Выход · ${item.cooked} г",
+                    onClick = { event(FoodEvent.LogRecipe(item)) }, onClickLabel = "Записать порцию",
+                    action = {
+                        IconButton(onClick = { event(FoodEvent.EditRecipe(item)) }) {
+                            Icon(painterResource(R.drawable.ic_template_edit), "Изменить")
                         }
-                    }
-                }
+                    })
             }
         }
         Button(onClick = { event(FoodEvent.EditRecipe(Recipe())) }) { Text("Создать рецепт") }

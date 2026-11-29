@@ -1,9 +1,16 @@
 package app.calorietraining
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
@@ -51,6 +58,55 @@ class FoodScreenshotTest {
         frequent = listOf(FoodDraft(name = "Овсяная каша", weighted = true, energy = "140")),
         recent = listOf(FoodDraft(name = "Банан", weighted = true, energy = "89"),
             FoodDraft(name = "Творог", weighted = true, energy = "121"))), "meals-add-${mode.name.lowercase()}.png")
+
+    @Test fun addingFoodDark() = addingFood(ThemeMode.DARK)
+    @Test fun addingFoodLight() = addingFood(ThemeMode.LIGHT)
+
+    private fun addingFood(mode: ThemeMode) {
+        val porridge = FoodDraft(name = "Овсяная каша с ягодами", weighted = true, energy = "140",
+            grams = "150", macros = Macros("4", "3", "22"), meal = Meal.LUNCH, mealTime = "13:00")
+        val initial = FoodUiState(loaded = true, addingMeal = Meal.LUNCH,
+            recent = listOf(porridge, FoodDraft(name = "Кофе с молоком", energy = "75")),
+            myProducts = listOf(MyProduct(name = "Творог мягкий", brand = "Домашний",
+                energy = "121"), MyProduct(name = "Ржаной хлеб", energy = "210")),
+            venues = listOf(Venue(1, "Кафе на набережной", null, 2), Venue(2, "Столовая", null, 4)))
+        val screen = ui.setScreenshotContent(mode) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
+                var state by remember { mutableStateOf(initial) }
+                DiaryBackground(food = true) {
+                    FoodContent(state, { event ->
+                        state = when (event) {
+                            FoodEvent.Recipes -> state.copy(recipes = listOf(
+                                Recipe(name = "Овсянка с яблоком", cooked = "350"),
+                                Recipe(name = "Рис с овощами", cooked = "630")))
+                            FoodEvent.LeaveRecipes -> state.copy(recipes = null)
+                            FoodEvent.Venues -> state.copy(venueTab = true)
+                            FoodEvent.LeaveVenues -> state.copy(venueTab = false)
+                            is FoodEvent.RepeatFood -> state.copy(draft = event.food, portionDay = state.day)
+                            else -> state
+                        }
+                    })
+                }
+            }
+        }
+        fun capture(view: String) = screen.captureScreen("add-food-$view-${mode.name.lowercase()}.png").recycle()
+        fun choose(label: String) = ui.onNodeWithText(label).performScrollTo().performClick()
+        ui.onNodeWithText(porridge.name).assertIsDisplayed()
+        capture("diary")
+        choose("Мои продукты")
+        ui.onNodeWithText("Творог мягкий").assertIsDisplayed()
+        capture("products")
+        choose("Рецепты")
+        ui.onNodeWithText("Рис с овощами").assertIsDisplayed()
+        capture("recipes")
+        choose("Заведения")
+        ui.onNodeWithText("Столовая").assertIsDisplayed()
+        capture("venues")
+        choose("Из дневника")
+        choose(porridge.name)
+        ui.onNodeWithText("Порция").assertIsDisplayed()
+        capture("portion")
+    }
 
     @Test fun mealsEditorDark() = captureEditor(ThemeMode.DARK, "meals-editor-dark.png")
 

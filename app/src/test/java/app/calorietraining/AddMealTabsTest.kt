@@ -25,6 +25,30 @@ class AddMealTabsTest {
     @Test fun tabsAtDefaultFontScale() = checkTabs(1f)
     @Test fun tabsAtLargeFontScale() = checkTabs(1.3f)
 
+    @Test fun searchResultsFromBothRemoteSourcesUseFullEditor() {
+        val server = FoodDraft(name = "Чай из базы", energy = "20")
+        val catalog = FoodDraft(name = "Чай из каталога", energy = "10")
+        val initial = FoodUiState(loaded = true, addingMeal = Meal.LUNCH,
+            online = CatalogSearch.Results("чай", listOf(catalog), serverFoods = listOf(server)))
+        ui.setScreenshotContent {
+            var state by remember { mutableStateOf(initial) }
+            FoodContent(state, { event ->
+                when (event) {
+                    is FoodEvent.Edit -> state = initial.copy(draft = event.value)
+                    FoodEvent.Close -> state = initial
+                    else -> Unit
+                }
+            })
+        }
+        for (result in listOf(server, catalog)) {
+            ui.onNodeWithText("Название продукта или блюда").performTextInput("чай")
+            ui.onNodeWithText(result.name).performClick()
+            ui.onNodeWithText("Новая запись").assertIsDisplayed()
+            ui.onNodeWithText("Ккал на порцию").assertExists()
+            ui.headerBack()
+        }
+    }
+
     private fun checkTabs(fontScale: Float) {
         val screen = ui.setScreenshotContent {
             val density = Density(LocalDensity.current.density, fontScale)

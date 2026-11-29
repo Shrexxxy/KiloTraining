@@ -115,7 +115,9 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
                 onManage = { onEvent(FoodEvent.ManageProducts) })
             return
         }
-        FoodEditor(draft, state, onEvent, modifier)
+        val portionDay = state.portionDay
+        if (portionDay == null) FoodEditor(draft, state, onEvent, modifier)
+        else FoodPortion(draft, portionDay, state, onEvent, modifier)
         return
     }
     val meal = state.addingMeal
@@ -265,6 +267,64 @@ internal fun DateArrow(icon: Int, label: String, enabled: Boolean, onClick: () -
 }
 
 @Composable
+private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
+    onEvent: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
+    fun edit(value: FoodDraft) = onEvent(FoodEvent.Edit(value))
+    Scaffold(modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets).imePadding().padding(horizontal = 20.dp)) {
+            ScreenHeader("Порция", onBack = { onEvent(FoodEvent.Close) }, backEnabled = !state.busy)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(draft.name, style = MaterialTheme.typography.titleLarge)
+                val basis = if (draft.weighted) "На 100 г" else "За порцию"
+                Text("$basis · ${draft.energy} ккал · ${draft.macros.label()}",
+                    style = MaterialTheme.typography.bodyMedium)
+                if (draft.venueName.isNotBlank() || draft.photoPath != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        draft.photoPath?.let { VenueThumbnail(it, 44.dp, description = "Фото блюда") }
+                        if (draft.venueName.isNotBlank()) Text(draft.venueName)
+                    }
+                }
+                FoodMealChips(draft.meal) { edit(draft.copy(meal = it)) }
+                DiaryDaySelector(day, !state.busy, { onEvent(FoodEvent.PortionDay(it)) })
+                DiaryTextField(draft.mealTime, { edit(draft.copy(mealTime = it)) }, Modifier.fillMaxWidth(),
+                    label = { Text("Время еды") }, singleLine = true,
+                    isError = !validMealTime(draft.mealTime), supportingText = { Text("Можно оставить пустым") })
+                if (draft.weighted) AmountField("Вес порции, г", draft.grams, !state.busy) {
+                    edit(draft.copy(grams = it))
+                }
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+            Button(onClick = { onEvent(FoodEvent.Save) }, enabled = draft.calories != null && !state.busy,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) { Text("Сохранить") }
+        }
+    }
+}
+
+@Composable
+private fun FoodMealChips(selectedMeal: Meal, onMeal: (Meal) -> Unit) {
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Meal.entries.filter { it != Meal.UNSPECIFIED }.forEach { meal ->
+            val selected = meal == selectedMeal
+            val colors = MaterialTheme.colorScheme
+            val accent = colors.onSurfaceVariant
+            Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.small,
+                color = if (selected) accent.copy(alpha = .24f) else Color.Transparent,
+                border = BorderStroke(1.dp, if (selected) accent else colors.outlineVariant)) {
+                Box(Modifier.selectable(selected = selected, role = Role.RadioButton,
+                    onClick = { onMeal(meal) })
+                    .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(meal.label, style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) colors.onSurface else colors.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FoodEditor(draft: FoodDraft, state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
     fun edit(value: FoodDraft) = onEvent(FoodEvent.Edit(value))
     val scanCode = draft.barcode.takeIf { state.scanOutcome != null }
@@ -294,24 +354,7 @@ private fun FoodEditor(draft: FoodDraft, state: FoodUiState, onEvent: (FoodEvent
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (state.recipe == null) {
-                    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Meal.entries.filter { it != Meal.UNSPECIFIED }.forEach { meal ->
-                            val selected = draft.meal == meal
-                            val colors = MaterialTheme.colorScheme
-                            val accent = colors.onSurfaceVariant
-                            Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.small,
-                                color = if (selected) accent.copy(alpha = .24f) else Color.Transparent,
-                                border = BorderStroke(1.dp, if (selected) accent else colors.outlineVariant)) {
-                                Box(Modifier.selectable(selected = selected, role = Role.RadioButton,
-                                    onClick = { edit(draft.copy(meal = meal)) })
-                                    .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 6.dp),
-                                    contentAlignment = Alignment.Center) {
-                                    Text(meal.label, style = MaterialTheme.typography.labelMedium,
-                                        color = if (selected) colors.onSurface else colors.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
+                    FoodMealChips(draft.meal) { edit(draft.copy(meal = it)) }
                 }
                 if (scanCode != null && state.scanOutcome != null) {
                     val enterLabel: (() -> Unit)? = if (scanNeedsLabel) ({ labelOpen = true }) else null

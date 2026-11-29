@@ -1,6 +1,5 @@
 package app.calorietraining
 
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.assertEquals
@@ -72,7 +71,8 @@ class MealsScreenTest {
     private fun save(name: String, meal: Meal) {
         text("Сохранить").performClick()
         ui.awaitUntil(10_000) {
-            ui.onAllNodesWithContentDescription("Выбрать дату, ${day.caption()}").fetchSemanticsNodes().isNotEmpty()
+            ui.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty() &&
+                ui.onAllNodesWithContentDescription("Выбрать дату, ${day.caption()}").fetchSemanticsNodes().isNotEmpty()
         }
         ui.mealList().performScrollToNode(hasText(name))
         text(name).assertIsDisplayed()
@@ -116,10 +116,76 @@ class MealsScreenTest {
             text("Банан").fetchSemanticsNode().boundsInRoot.top)
         text("Овсянка").performClick()
         text("Завтрак").assertIsSelected()
-        for (value in listOf("Овсянка", "145", "5", "3", "22")) {
-            ui.onNode(SemanticsMatcher.expectValue(SemanticsProperties.EditableText,
-                androidx.compose.ui.text.AnnotatedString(value))).assertExists()
+        text("Порция").assertIsDisplayed()
+        assertPortionNutrition("Овсянка", "145", "5", "3", "22")
+        text("Вес порции, г").assertDoesNotExist()
+    }
+
+    private fun assertPortionNutrition(name: String, vararg amounts: String) {
+        text(name).assertIsDisplayed()
+        val nutrition = ui.onNode(hasText("ккал", substring = true) and !hasSetTextAction())
+        nutrition.assertIsDisplayed()
+        amounts.forEach { nutrition.assert(hasText(it, substring = true)) }
+        for (label in listOf("Название", "Ккал на порцию", "Ккал на 100 г", "Белки, г", "Жиры, г", "Углеводы, г")) {
+            text(label).assertDoesNotExist()
         }
+    }
+
+    @Test fun repeatDiaryPortionIntoLunch() {
+        val yesterday = day.minusDays(1)
+        val macros = Macros("4", "3", "8")
+        seed { save(yesterday, FoodDraft(name = "Кофе с молоком", energy = "75", macros = macros)) }
+        add(Meal.LUNCH)
+        text("Кофе с молоком").performClick()
+        text("Порция").assertIsDisplayed()
+        assertPortionNutrition("Кофе с молоком", "75", "4", "3", "8")
+        text("Вес порции, г").assertDoesNotExist()
+        save("Кофе с молоком", Meal.LUNCH)
+        FoodStore(ui.activity.application).use {
+            val original = it.entries(yesterday).single()
+            val repeat = it.entries(day).single()
+            assertEquals(original.calories, repeat.calories)
+            assertEquals(macros, repeat.macros)
+            assertEquals("", repeat.grams)
+        }
+    }
+
+    @Test fun repeatWeightedProductIntoYesterdayDinner() {
+        val yesterday = day.minusDays(1)
+        seed { saveMyProduct(MyProduct(name = "Творог", weighted = true, energy = "120")) }
+        add(Meal.LUNCH)
+        text("Мои продукты").performClick()
+        text("Творог").performClick()
+        text("Сохранить").assertIsNotEnabled()
+        text("Порция").assertIsDisplayed()
+        text("Вес порции, г").performTextInput("150")
+        text("Ужин").performClick()
+        text("Время еды").performTextReplacement("19:15")
+        ui.onNodeWithContentDescription("Предыдущий день").performClick()
+        text("Сохранить").performClick()
+        ui.awaitUntil(10_000) {
+            ui.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty() &&
+                ui.onAllNodesWithContentDescription("Выбрать дату, ${yesterday.caption()}").fetchSemanticsNodes().isNotEmpty()
+        }
+        ui.mealList().performScrollToNode(hasText("Творог"))
+        text("Творог").assertIsDisplayed()
+        FoodStore(ui.activity.application).use {
+            assertTrue(it.entries(day).isEmpty())
+            val entry = it.entries(yesterday).single()
+            assertEquals(Meal.DINNER, entry.meal)
+            assertEquals("150", entry.grams)
+            assertEquals("19:15", entry.mealTime)
+            assertEquals("180", entry.calories.display())
+        }
+    }
+
+    @Test fun incompleteSavedProductOpensFullEditor() {
+        seed { saveMyProduct(MyProduct(name = "Основа", weighted = true, energy = "")) }
+        add(Meal.LUNCH)
+        text("Мои продукты").performClick()
+        text("Основа").performClick()
+        text("Ккал на 100 г").assertExists()
+        text("Сохранить").assertIsNotEnabled()
     }
 
     @Test fun m4BarcodeFromDinner() {
@@ -141,11 +207,16 @@ class MealsScreenTest {
         }
         add(Meal.SNACK)
         text("Рецепты").performClick()
-        waitFor("Записать порцию")
-        text("Записать порцию").performClick()
+        waitFor("Рисовая каша")
+        text("Рисовая каша").performClick()
+        text("Порция").assertIsDisplayed()
         text("Перекус").assertIsSelected()
         text("Вес порции, г").performTextInput("150")
         save("Рисовая каша", Meal.SNACK)
+        FoodStore(ui.activity.application).use {
+            assertEquals("175", it.entries(day).single().calories.display())
+            assertTrue(it.myProducts().none { product -> product.name == "Рисовая каша" })
+        }
     }
 
     @Test fun m6MoveLunchEntryToDinner() {
@@ -181,7 +252,8 @@ class MealsScreenTest {
         add(Meal.LUNCH)
         text("Из дневника").assertIsSelected()
         text("Гречка").performClick()
-        text("Название").assertIsDisplayed()
+        text("Порция").assertIsDisplayed()
+        text("Гречка").assertIsDisplayed()
 
         ui.headerBack()
         text("Добавить · Обед").assertIsDisplayed()

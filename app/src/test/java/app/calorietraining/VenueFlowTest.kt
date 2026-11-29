@@ -70,8 +70,9 @@ class VenueFlowTest {
         ui.onAllNodesWithText("Шаурма").assertCountEquals(1)
         ui.onAllNodesWithText("Лаваш").assertCountEquals(1)
         node("Шаурма").performClick()
-        waitFor("Новая запись")
-        listOf("550", "32", "24", "51").forEach { node(it).assertExists() }
+        waitFor("Порция")
+        val nutrition = ui.onNode(hasText("ккал", substring = true) and !hasSetTextAction())
+        listOf("550", "32", "24", "51").forEach { nutrition.assert(hasText(it, substring = true)) }
     }
 
     @Test fun backupRetainsVenueLinkAndOmitsBothMediaPaths() {
@@ -156,6 +157,7 @@ class VenueFlowTest {
         saveDish("Шаурма", withPhoto = true)
         openVenue()
         node("Шаурма").performClick()
+        waitFor("Порция")
         saveEditor()
         FoodStore(context).use { store ->
             val paths = store.readableDatabase.values("SELECT photo_path FROM food ORDER BY id")
@@ -164,6 +166,8 @@ class VenueFlowTest {
             assertEquals(paths.first(), paths.last())
             val photo = photoFile(paths.first()!!)
             val (first, second) = store.entries(day)
+            assertEquals(first.venueName, second.venueName)
+            assertEquals(first.photoHash, second.photoHash)
             store.delete(day, first.id)
             assertTrue(photo.isFile)
             store.delete(day, second.id)
@@ -178,12 +182,38 @@ class VenueFlowTest {
         saveDish("Шаурма")
         openVenue()
         node("Шаурма").performClick()
-        waitFor("Новая запись")
+        waitFor("Порция")
         node("Chicken Dener").assertExists()
         ui.onNode(hasText("Обед") and isSelected()).assertExists()
         saveEditor()
         ui.mealList().performScrollToNode(hasText("Chicken Dener ·", substring = true))
         ui.onAllNodesWithText("Chicken Dener ·", substring = true).assertCountEquals(2)
+    }
+
+    @Test fun listThumbnailsAreLeftOfNames() {
+        openNutrition()
+        saveDish("Шаурма", withPhoto = true)
+        FoodStore(context).use { store ->
+            val dish = store.entries(day).single()
+            val logo = File(context.filesDir, "photos/test-logo.jpg")
+            photoFile(requireNotNull(dish.photoPath)).copyTo(logo)
+            store.writableDatabase.execSQL("UPDATE venue SET logo_path=?", arrayOf(logo.absolutePath))
+        }
+        ui.addInMeal(Meal.LUNCH)
+        node("Заведения").performClick()
+        assertThumbnailLeftOf("Логотип заведения", "Chicken Dener")
+        node("Chicken Dener").performClick()
+        assertThumbnailLeftOf("Фото блюда", "Шаурма")
+    }
+
+    private fun assertThumbnailLeftOf(description: String, name: String) {
+        ui.awaitUntil(10_000) {
+            ui.onAllNodesWithContentDescription(description, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        val image = ui.onNodeWithContentDescription(description, useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val title = ui.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(image.right <= title.left)
     }
 
     @Test fun capturesFourDarkScreensForReview() {
@@ -194,7 +224,7 @@ class VenueFlowTest {
         capture("meals-entry-photo-dark")
         openVenue(review = true)
         node("Шаурма").performClick()
-        waitFor("Новая запись")
+        waitFor("Порция")
         waitForPhotoThumbnail()
         capture("food-editor-venue-dark")
     }

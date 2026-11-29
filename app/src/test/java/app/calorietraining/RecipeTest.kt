@@ -78,7 +78,7 @@ class RecipeTest {
         compose.setContent { MaterialTheme {
             RecipeContent(FoodUiState(recipes=listOf(pilaf)), { selected = it })
         } }
-        compose.onNodeWithText("Записать порцию").performClick()
+        compose.onNodeWithText("Плов").performClick()
         assertEquals(FoodEvent.LogRecipe(pilaf), selected)
     }
 }

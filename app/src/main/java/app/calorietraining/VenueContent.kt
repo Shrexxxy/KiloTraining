@@ -84,34 +84,21 @@ internal fun VenueEditorFields(draft: FoodDraft, venues: List<Venue>, busy: Bool
 }
 
 @Composable
-internal fun VenuesList(venues: List<Venue>, accent: Color,
-    onChoose: (Venue) -> Unit, modifier: Modifier = Modifier) {
-    LazyColumn(modifier, contentPadding = PaddingValues(vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun VenuesList(venues: List<Venue>, onChoose: (Venue) -> Unit, modifier: Modifier = Modifier) {
+    LazyColumn(modifier, contentPadding = PaddingValues(vertical = 8.dp)) {
         if (venues.isEmpty()) item {
             Text("Укажите заведение в записи, и оно появится здесь.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items(venues, key = Venue::id) { venue ->
-            GlassCard(accent, Modifier.fillMaxWidth(), onClick = { onChoose(venue) }) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    VenueLogo(venue, 44.dp)
-                    Column(Modifier.weight(1f)) {
-                        Text(venue.name, style = MaterialTheme.typography.titleMedium)
-                        Text("Блюд: ${venue.dishCount}", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                    Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            FoodChoiceRow(venue.name, "Блюд: ${venue.dishCount}", onClick = { onChoose(venue) },
+                thumbnail = { VenueLogo(venue, 44.dp) })
         }
     }
 }
 
 @Composable
-internal fun VenueScreen(venue: Venue, meal: Meal, state: FoodUiState,
+internal fun VenueScreen(venue: Venue, state: FoodUiState,
     event: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
     fun back() = event(FoodEvent.BackFromVenue)
     BackHandler(onBack = ::back)
@@ -120,7 +107,6 @@ internal fun VenueScreen(venue: Venue, meal: Meal, state: FoodUiState,
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) event(FoodEvent.VenuePhoto(uri, venueId = venue.id))
     }
-    val accent = MaterialTheme.colorScheme.onSurfaceVariant
     Scaffold(modifier, containerColor = Color.Transparent) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 20.dp)) {
             ScreenHeader(venue.name, onBack = ::back, backEnabled = !state.busy)
@@ -131,26 +117,16 @@ internal fun VenueScreen(venue: Venue, meal: Meal, state: FoodUiState,
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Text("Блюда", Modifier.padding(top = 14.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge)
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
                 if (state.venueDishes.isEmpty()) item {
                     Text("Здесь пока нет записанных блюд.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(state.venueDishes, key = FoodDraft::name) { dish ->
-                    GlassCard(accent, Modifier.fillMaxWidth(), onClick = { event(FoodEvent.Edit(dish.copy(meal = meal))) },
-                        enabled = !state.busy) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            dish.photoPath?.let { VenueThumbnail(it, 48.dp, description = "Фото блюда") }
-                            Column(Modifier.weight(1f)) {
-                                Text(dish.name, style = MaterialTheme.typography.titleMedium)
-                                Text("${dish.calories?.display().orEmpty()} ккал · ${dish.portionMacros.label()}",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                    FoodChoiceRow(dish.name, "${dish.calories?.display().orEmpty()} ккал · ${dish.portionMacros.label()}",
+                        onClick = { event(FoodEvent.RepeatFood(dish)) }, enabled = !state.busy,
+                        thumbnail = dish.photoPath?.let { path ->
+                            { VenueThumbnail(path, 44.dp, description = "Фото блюда") }
+                        })
                 }
             }
         }
@@ -180,7 +156,7 @@ internal fun VenueScreen(venue: Venue, meal: Meal, state: FoodUiState,
 
 @Composable
 private fun VenueLogo(venue: Venue, size: Dp) {
-    VenueThumbnail(venue.logoPath, size, modifier = Modifier.clip(CircleShape), fallback = {
+    VenueThumbnail(venue.logoPath, size, modifier = Modifier.clip(CircleShape), description = "Логотип заведения", fallback = {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center) {
             Text(venue.name.take(1).uppercase(), color = MaterialTheme.colorScheme.onSecondaryContainer,
