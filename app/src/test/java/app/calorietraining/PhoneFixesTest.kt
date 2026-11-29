@@ -50,47 +50,8 @@ class PhoneFixesTest {
         }
     }
 
-    @Test fun latestHistoryWeekWins() {
-        val history = HistoryViewModel(app)
-        val firstWeek = history.uiState.value.monday.minusWeeks(1)
-        val secondWeek = firstWeek.plusWeeks(2)
-        ui.runOnIdle {
-            history.load(firstWeek)
-            history.load(secondWeek)
-            assertTrue(history.uiState.value.loading)
-        }
-        awaitHistory(history)
-        assertEquals(secondWeek, history.uiState.value.monday)
-        assertFalse(history.uiState.value.loading)
-    }
 
-    @Test fun latestHistoryExerciseWins() {
-        val history = HistoryViewModel(app)
-        val monday = history.uiState.value.monday
-        val first = "Жим штанги лёжа"
-        val second = "Приседания"
-        val session = FoodStore(app).use { store ->
-            store.newWorkout(monday).also {
-                store.saveSet(it, SetDraft(exercise = first, reps = "5"))
-                store.saveSet(it, SetDraft(exercise = second, reps = "8"))
-            }
-        }
-        ui.runOnIdle {
-            history.load(monday, first)
-            history.load(monday, second)
-        }
-        awaitHistory(history)
-        assertEquals(second, history.uiState.value.exercise)
-        assertEquals(session, history.uiState.value.sessions.single().id)
-        assertEquals("8", history.uiState.value.sessions.single().sets.single().reps)
-    }
 
-    private fun awaitHistory(history: HistoryViewModel) {
-        ui.awaitUntil(10_000) {
-            !history.uiState.value.loading
-        }
-        assertFalse(history.uiState.value.error)
-    }
 
     @Test fun ringsFollowCalorieCarbProteinFatOrder() {
         ui.setContent { FoodContent(FoodUiState(loaded = true, goals = DailyGoals(2200, MacroGoals(140,70,250))), {}) }

@@ -406,7 +406,7 @@ class WorkoutStatusTest {
         assertNull(model.uiState.value.editing)
     }
 
-    @Test fun tabTappedAgainReturnsFromWorkoutMusclesAndHistoryToFeed() {
+    @Test fun tabTappedAgainReturnsFromWorkoutAndMusclesToFeed() {
         completed()
         OnboardingSettings(app).skipped = true
         ui.setContent { MaterialTheme { DiaryApp(ThemeMode.DARK) {} } }
@@ -424,12 +424,6 @@ class WorkoutStatusTest {
         ui.onNode(tab).performClick()
         await("Записать тренировку")
 
-        ui.onNodeWithText("История").performClick()
-        await("Упражнения").performClick()
-        await("Готовая").performClick()
-        await("Редактировать")
-        ui.onNode(tab).performClick()
-        await("Записать тренировку")
         openFromFeed("Готовая")
         await("Редактировать")
         ui.onNodeWithContentDescription("Назад").performClick()

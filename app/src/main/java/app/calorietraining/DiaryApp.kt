@@ -1,6 +1,5 @@
 package app.calorietraining
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,7 +8,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import java.time.LocalDate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Modifier
@@ -26,6 +24,8 @@ import com.journeyapps.barcodescanner.ScanOptions
 @Composable
 fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     var tab by rememberSaveable { mutableStateOf("Главная") }
+    // Вкладки «История» больше нет: сохранённое значение с неё ведёт на Главную.
+    if (tab !in setOf("Главная", "Питание", "Тренировки", "Профиль")) tab = "Главная"
     val training = tab == "Тренировки"
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application
     val backup: BackupViewModel = viewModel { BackupViewModel(app) }
@@ -84,32 +84,15 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
         "Питание" -> foodState.draft != null || foodState.scanning || foodState.recipes != null || foodState.addingMeal != null
         else -> false
     }
-    var fromHistory by rememberSaveable { mutableStateOf(false) }
     var requestedDay by rememberSaveable { mutableStateOf<String?>(null) }
-    var requestedSession by rememberSaveable { mutableStateOf<Long?>(null) }
     // Питание пропускает события во время загрузки, поэтому запрос ждёт, пока оно освободится.
     var requestedAddFood by rememberSaveable { mutableStateOf<String?>(null) }
-    val historyHolder = rememberSaveableStateHolder()
     fun selectTab(title: String) {
-        fromHistory = false
         requestedDay = null
-        requestedSession = null
         tab = title
     }
-    fun openDiary(title: String, date: LocalDate, session: Long? = null) {
-        fromHistory = true
-        requestedDay = date.toString()
-        requestedSession = session
-        tab = title
-    }
-    BackHandler(enabled = fromHistory && !editing && !training) { selectTab("История") }
-    LaunchedEffect(requestedDay, requestedSession, requestedAddFood, tab, foodState.busy, workoutState.busy) {
-        val session = requestedSession
-        if (training && session != null && !workoutState.busy) {
-            workout.event(WorkoutEvent.Open(session))
-            requestedSession = null
-            requestedDay = null
-        } else if (tab == "Питание" && !foodState.busy) {
+    LaunchedEffect(requestedDay, requestedAddFood, tab, foodState.busy, workoutState.busy) {
+        if (tab == "Питание" && !foodState.busy) {
             requestedAddFood?.let { day ->
                 food.onEvent(FoodEvent.AddNextMeal(LocalDate.parse(day)))
                 requestedAddFood = null
@@ -129,25 +112,15 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
         }
         return
     }
-    val navScheme = if (training) trainingColorScheme(
-        MaterialTheme.colorScheme, diaryAccents(LocalDiaryDark.current, training = true), LocalDiaryDark.current,
-    ) else if (tab == "Питание") foodScheme(MaterialTheme.colorScheme, LocalDiaryDark.current) else MaterialTheme.colorScheme
+    val navScheme = navigationScheme(tab)
     DiaryBackground(training, food = tab == "Питание", home = tab == "Главная") {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) {
-                if (tab == "История") historyHolder.SaveableStateProvider("history") {
-                    HistoryScreen(viewModel { HistoryViewModel(app) },
-                        onFoodDay = { openDiary("Питание", it) },
-                        onWorkout = { openDiary("Тренировки", it.date, it.id) })
-                }
-                else if (training) {
+                if (training) {
                     LaunchedEffect(workout) {
                         if (workout.uiState.value.draft == null) workout.event(WorkoutEvent.Refresh)
                     }
-                    WorkoutContent(workoutState, { event ->
-                        workout.event(event)
-                        if (fromHistory && event == WorkoutEvent.BackToList) selectTab("История")
-                    })
+                    WorkoutContent(workoutState, workout::event)
                 }
                 else if (tab == "Профиль") ProfileScreen(
                     viewModel(key = "profile-$revision") { ProfileViewModel(app) }, { showingSettings = true },
@@ -175,27 +148,10 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
             }
             if (!editing) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .85f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    tonalElevation = 0.dp,
-                ) {
-                    listOf("Главная" to R.drawable.ic_nav_home, "Питание" to R.drawable.ic_nav_food, "Тренировки" to R.drawable.ic_nav_workout,
-                        "История" to R.drawable.ic_nav_history, "Профиль" to R.drawable.ic_nav_profile).forEach { (title, icon) ->
-                        NavigationBarItem(selected = tab == title, onClick = {
-                            val again = tab == title && title == "Тренировки"
-                            selectTab(title)
-                            if (again) workout.event(WorkoutEvent.BackToList)
-                        },
-                            icon = { Icon(painterResource(icon), contentDescription = null) },
-                            label = {
-                                Text(title, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp,
-                                    letterSpacing = 0.sp, maxLines = 1, softWrap = false)
-                            },
-                            colors = NavigationBarItemDefaults.colors(indicatorColor = navScheme.primaryContainer,
-                                selectedIconColor = navScheme.onPrimaryContainer,
-                                selectedTextColor = if (training) navScheme.primary else NavigationBarItemDefaults.colors().selectedTextColor))
-                    }
+                DiaryNavigationBar(tab, workoutState, navScheme) { title ->
+                    val again = tab == title && title == "Тренировки"
+                    selectTab(title)
+                    if (again) workout.event(WorkoutEvent.BackToList)
                 }
             }
         }
