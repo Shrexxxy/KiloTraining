@@ -35,7 +35,7 @@ class PhotoBackupTest {
         }
         FoodStore(app, name).use { store ->
             val db = store.readableDatabase
-            assertEquals(22, db.version)
+            assertEquals(23, db.version)
             db.rawQuery("SELECT food.name, venue.name, photo_hash, logo_hash, exercise_key FROM food JOIN venue ON venue.id = food.venue_id CROSS JOIN exercise_muscle", null).use {
                 assertTrue(it.moveToFirst())
                 assertEquals("Суп", it.getString(0))

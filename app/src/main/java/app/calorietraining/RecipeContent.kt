@@ -16,7 +16,7 @@ import java.math.RoundingMode
 internal fun RecipeContent(state: FoodUiState, event: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
     val recipe = state.recipe
     fun back() = event(if (recipe == null) FoodEvent.LeaveRecipes else FoodEvent.EditRecipe(null))
-    Column(modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
+    Column(modifier.fillMaxSize().windowInsetsPadding(ScaffoldDefaults.contentWindowInsets).imePadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
         ScreenHeader(if (recipe == null) "Мои рецепты" else "Рецепт", onBack = ::back)
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (recipe == null) {
@@ -49,6 +49,25 @@ internal fun RecipeContent(state: FoodUiState, event: (FoodEvent) -> Unit, modif
             Button(enabled = food != null, onClick = { event(FoodEvent.SaveRecipe) }) { Text("Сохранить рецепт") }
         }
     }
+}
+
+@Composable
+internal fun RecipeDraftDialog(name: String?, event: (FoodEvent) -> Unit) {
+    if (name == null) return
+    fun cancel() = event(FoodEvent.CancelRecipeDraft)
+    AlertDialog(
+        onDismissRequest = ::cancel,
+        title = { Text(if (name.isBlank()) "Есть несохранённый рецепт" else "Есть несохранённый рецепт «$name»") },
+        confirmButton = {
+            TextButton(onClick = { event(FoodEvent.UseRecipeDraft(true)) }) { Text("Продолжить черновик") }
+        },
+        dismissButton = {
+            Column {
+                TextButton(onClick = { event(FoodEvent.UseRecipeDraft(false)) }) { Text("Начать заново") }
+                TextButton(onClick = ::cancel) { Text("Отмена") }
+            }
+        },
+    )
 }
 
 @Composable

@@ -39,6 +39,20 @@ class ExerciseOrderTest {
     private val shown = mutableStateOf(true)
     private var selected: String? = null
 
+    @Test fun favoriteCustomExerciseKeepsItsStarWhenRenamed() {
+        val old = "Жим узкий"
+        val renamed = "Жим узким хватом"
+        FoodStore(app).use { store ->
+            val session = store.newWorkout(day)
+            store.saveSet(session, SetDraft(exercise = old, weight = "40", reps = "8"))
+            store.setExerciseFavorite(old, true)
+            val set = store.workouts(day).single().sets.single()
+            store.saveSet(session, set.copy(exercise = renamed))
+            assertEquals(setOf(renamed), store.exerciseHistory().favorites)
+        }
+        show()
+        awaitFirst(renamed)
+    }
     @Test fun frequentThenCatalogOrderWithPlannedSetsIgnored() {
         record(squat, 3)
         record(bench, 1)
@@ -107,10 +121,11 @@ class ExerciseOrderTest {
         FoodStore(app, name).use {
             it.save(day, FoodDraft(name = "Суп", energy = "100"))
             it.writableDatabase.execSQL("DROP TABLE IF EXISTS exercise_favorite")
+            it.writableDatabase.execSQL("DROP TABLE recipe_draft")
             it.writableDatabase.version = 21
         }
         FoodStore(app, name).use {
-            assertEquals(22, it.readableDatabase.version)
+            assertEquals(23, it.readableDatabase.version)
             it.readableDatabase.rawQuery("SELECT name FROM exercise_favorite", null).use { rows ->
                 assertFalse(rows.moveToFirst())
             }

@@ -95,7 +95,7 @@ class MyProductsTest {
             db.version = 13
         }
         FoodStore(context).use { store ->
-            assertEquals(22, store.readableDatabase.version)
+            assertEquals(23, store.readableDatabase.version)
             assertEquals(3, store.myProducts().size)
             assertEquals("openfoodfacts", store.myProductByBarcode(code)?.source)
             assertEquals("200", store.myProducts("творог 5%").single().energy)

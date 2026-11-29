@@ -25,7 +25,7 @@ class OnboardingStorageTest {
             db.version = 16
         }
         FoodStore(context, "onboarding-v16").use { store ->
-            assertEquals(22, store.readableDatabase.version)
+            assertEquals(23, store.readableDatabase.version)
             assertEquals(goals, store.goalsFor(day))
             store.readableDatabase.rawQuery("SELECT * FROM user_profile", null).use {
                 assertFalse(it.moveToFirst())

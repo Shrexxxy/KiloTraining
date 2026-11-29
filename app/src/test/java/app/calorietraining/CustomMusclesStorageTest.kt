@@ -36,7 +36,7 @@ class CustomMusclesStorageTest {
             db.version = 18
         }
         FoodStore(app, "muscles-v18").use { store ->
-            assertEquals(22, store.readableDatabase.version)
+            assertEquals(23, store.readableDatabase.version)
             store.readableDatabase.rawQuery("SELECT title FROM workout WHERE id = 7", null).use {
                 assertTrue(it.moveToFirst())
                 assertEquals("Моя тренировка", it.getString(0))

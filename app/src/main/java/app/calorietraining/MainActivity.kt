@@ -88,6 +88,7 @@ fun FoodContent(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier: Modi
     Box(modifier) {
         FoodBody(state, onEvent)
         DelayedProgress(state.busy)
+        RecipeDraftDialog(state.recipeDraftName, onEvent)
     }
 }
 
@@ -109,7 +110,8 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
             val barcode = draft.barcode.takeIf { state.scanOutcome != null }
             FoodLibrary(if (state.recipe == null && barcode == null) foods else foods.filter { it.weighted },
                 onChoose = { onEvent(FoodEvent.Edit(it.copy(meal = draft.meal, mealTime = draft.mealTime,
-                    barcode = barcode ?: it.barcode, venueName = draft.venueName, photoPath = draft.photoPath))) },
+                    barcode = barcode ?: it.barcode, venueName = draft.venueName, photoPath = draft.photoPath),
+                    fromProducts = it in foods)) },
                 onClose = { onEvent(FoodEvent.BackToEditor) }, modifier = modifier,
                 search = { onEvent(FoodEvent.FindFood(it)) }, online = state.online,
                 onManage = { onEvent(FoodEvent.ManageProducts) })

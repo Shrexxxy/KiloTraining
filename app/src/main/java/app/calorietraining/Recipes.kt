@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import java.math.BigDecimal
 import java.math.RoundingMode
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class Recipe(val id: Long? = null, val name: String = "", val cooked: String = "",
     val ingredients: List<FoodDraft> = emptyList()) {
@@ -69,4 +71,61 @@ fun FoodStore.saveRecipe(recipe: Recipe) {
             })
         }
     }
+}
+
+
+internal fun createRecipeDraftTable(db: SQLiteDatabase) {
+    db.execSQL("""CREATE TABLE recipe_draft(id INTEGER PRIMARY KEY CHECK(id=1),
+        recipe_id INTEGER, name TEXT NOT NULL, cooked TEXT NOT NULL, ingredients TEXT NOT NULL)""")
+}
+
+internal fun FoodStore.recipeDraft(): Recipe? =
+    readableDatabase.rawQuery("SELECT recipe_id,name,cooked,ingredients FROM recipe_draft", null).use { row ->
+        if (!row.moveToFirst()) return@use null
+        val ingredients = JSONArray(row.getString(3))
+        Recipe(if (row.isNull(0)) null else row.getLong(0), row.getString(1), row.getString(2),
+            List(ingredients.length()) { index ->
+                val item = ingredients.getJSONObject(index)
+                FoodDraft(name = item.getString("name"), grams = item.getString("grams"),
+                    energy = item.getString("energy"), weighted = item.getBoolean("weighted"),
+                    macros = Macros(item.getString("protein"), item.getString("fat"), item.getString("carbs")),
+                    barcode = item.optString("barcode").ifEmpty { null }, brand = item.optString("brand"))
+            })
+    }
+
+internal fun FoodStore.writeRecipeDraft(recipe: Recipe) {
+    val ingredients = JSONArray()
+    recipe.ingredients.forEach { food ->
+        ingredients.put(JSONObject().put("name", food.name).put("grams", food.grams)
+            .put("energy", food.energy).put("weighted", food.weighted)
+            .put("protein", food.macros.protein).put("fat", food.macros.fat).put("carbs", food.macros.carbs)
+            .put("barcode", food.barcode).put("brand", food.brand))
+    }
+    writableDatabase.insertWithOnConflict("recipe_draft", null, ContentValues().apply {
+        put("id", 1)
+        put("recipe_id", recipe.id)
+        put("name", recipe.name)
+        put("cooked", recipe.cooked)
+        put("ingredients", ingredients.toString())
+    }, SQLiteDatabase.CONFLICT_REPLACE).let {
+        if (it < 0) throw android.database.SQLException("Не удалось сохранить черновик")
+    }
+}
+
+internal fun FoodStore.clearRecipeDraft() {
+    writableDatabase.delete("recipe_draft", null, null)
+}
+
+internal fun FoodStore.saveIngredientProduct(food: FoodDraft): Boolean {
+    if (food.id != null || food.fromRecipe || food.name.isBlank() ||
+        listOf(food.energy, food.macros.protein, food.macros.fat, food.macros.carbs).any { it.amount() == null }) return false
+    val barcode = food.barcode?.takeIf(String::isNotBlank)
+    val exists = if (barcode != null) myProductByBarcode(barcode) != null else
+        myProducts(food.name).any {
+            it.barcode == null && it.name.searchableName() == food.name.searchableName() && it.weighted == food.weighted
+        }
+    if (exists) return false
+    writableDatabase.upsertCard(MyProduct(name = food.name, brand = food.brand, barcode = barcode,
+        weighted = food.weighted, energy = food.energy, macros = food.macros, source = food.origin?.source ?: "manual"))
+    return true
 }
