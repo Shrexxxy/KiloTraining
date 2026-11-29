@@ -35,9 +35,8 @@ private const val ImageWidth = 487f
 private const val ImageHeight = 978f
 private const val UpperEnd = 0.52f
 private const val LowerStart = 0.42f
-private val shoulderArea = Rect(95f, 165f, 180f, 275f)
-private val maxZoomHeight = 140.dp
-private const val ZoomFactor = 2.5f
+private val shoulderArea = Rect(82f, 158f, 205f, 292f)
+private val zoomHeight = 110.dp
 
 /** При `fitToMuscles` фигура обрезается: верх, если нет мышц ног; низ, если есть только они. */
 @Composable
@@ -74,7 +73,6 @@ internal fun MuscleDiagram(description: String, part: FigurePart = FigurePart.Wh
     }
     BoxWithConstraints {
         val column = (maxWidth - 8.dp) / 2
-        val scale = if (part == FigurePart.Whole) minOf(column / ImageWidth, figureHeight / ImageHeight) else column / ImageWidth
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 Modifier.fillMaxWidth().testTag(when (part) {
@@ -90,7 +88,7 @@ internal fun MuscleDiagram(description: String, part: FigurePart = FigurePart.Wh
                 Figure("Сзади", BodyView.Back, backFill, source, outline, canvas, FilterQuality.Low, showCaptions, Modifier.weight(1f))
             }
             if (withDeltoids) {
-                val zoom = minOf(maxZoomHeight, scale * shoulderArea.height * ZoomFactor)
+                val zoom = minOf(zoomHeight, column)
                 Row(Modifier.fillMaxWidth().testTag("muscle-shoulder-zoom"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val canvas = Modifier.fillMaxWidth().height(zoom)
                     Figure("Плечо спереди", BodyView.Front, frontFill, shoulderArea, outline, canvas, FilterQuality.High, showCaptions, Modifier.weight(1f))

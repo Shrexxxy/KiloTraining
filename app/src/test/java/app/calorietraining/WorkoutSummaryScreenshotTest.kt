@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,6 +57,14 @@ class WorkoutSummaryScreenshotTest {
             ui.awaitUntil(5_000) { ui.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithText(title).assertIsDisplayed()
             ui.onNodeWithText("Дальше").assertIsDisplayed()
+            if (page == 0) {
+                // Прокрутка до конца слайда: строка плеч целиком над закреплённой кнопкой.
+                ui.onNodeWithText("Вспомогательная").performScrollTo()
+                val zoom = ui.onAllNodesWithTag("muscle-shoulder-zoom").onLast().fetchSemanticsNode().boundsInWindow
+                val button = ui.onNodeWithText("Дальше").fetchSemanticsNode().boundsInWindow
+                assertTrue("плечи ${zoom.bottom} ниже кнопки ${button.top}", zoom.bottom <= button.top)
+                assertTrue("плечи ${zoom.top} выше экрана", zoom.top >= 0f)
+            }
             screen.captureScreen("summary-${page + 1}-$suffix", includeDialog = true)
             if (page < 2) ui.onNodeWithText("Дальше").performClick()
         }
