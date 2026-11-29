@@ -12,7 +12,15 @@ import java.time.LocalDate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -20,6 +28,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+
+private val NavigationFadeHeight = 24.dp
+
+private fun Modifier.navigationContentFade(navigationHeight: () -> Int): Modifier =
+    // Маска открывает фон текущей вкладки вместе с его градиентом.
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
+        val height = navigationHeight()
+        if (height == 0 || size.height == 0f) return@drawWithCache onDrawWithContent { drawContent() }
+
+        val panelTop = (size.height - height).coerceAtLeast(0f)
+        val fadeStart = panelTop - NavigationFadeHeight.toPx()
+        val fade = Brush.verticalGradient(
+            listOf(Color.Transparent, Color.Black), startY = fadeStart, endY = panelTop,
+        )
+        onDrawWithContent {
+            drawContent()
+            val top = fadeStart.coerceAtLeast(0f)
+            drawRect(fade, Offset(0f, top), Size(size.width, size.height - top), blendMode = BlendMode.DstOut)
+        }
+    }
 
 /** Показывает разделы дневника и открывает настройки из профиля. */
 @Composable
@@ -114,45 +142,51 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     }
     val home = remember(app, revision) { HomeData() }
     val navScheme = navigationScheme(tab)
+    var navigationHeight by remember { mutableIntStateOf(0) }
     DiaryBackground(training, food = tab == "Питание", home = tab == "Главная", profile = tab == "Профиль") {
         Box(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalDiaryNavigationClearance provides if (editing) 0.dp else DiaryNavigationClearance) {
-                if (training) {
-                    LaunchedEffect(workout) {
-                        if (workout.uiState.value.draft == null) workout.event(WorkoutEvent.Refresh)
-                    }
-                    WorkoutContent(workoutState, workout::event)
-                }
-                else if (tab == "Профиль") ProfileScreen(
-                    viewModel(key = "profile-$revision") { ProfileViewModel(app) }, { showingSettings = true },
-                    onboardingData.profile, onboardingData.measurement,
-                    onRecalculate = { measurement ->
-                        questionnaireWeight = measurement
-                        questionnaire = true
-                    }
-                )
-                else if (tab == "Главная") HomeScreen(app, workoutState, home = home,
-                    openNutrition = { day ->
-                        selectTab("Питание")
-                        requestedDay = day.toString()
-                    },
-                    addFood = { day, meal ->
-                        selectTab("Питание")
-                        requestedDay = day.toString()
-                        requestedMeal = meal
-                    },
-                    openWorkout = { active ->
-                        if (active == null) choosingWorkoutStart = true
-                        else {
-                            selectTab("Тренировки")
-                            workout.event(WorkoutEvent.Open(active.id))
+            Box(if (editing) Modifier else Modifier.navigationContentFade { navigationHeight }) {
+                CompositionLocalProvider(LocalDiaryNavigationClearance provides if (editing) 0.dp else DiaryNavigationClearance) {
+                    if (training) {
+                        LaunchedEffect(workout) {
+                            if (workout.uiState.value.draft == null) workout.event(WorkoutEvent.Refresh)
                         }
-                    },
-                )
-                else FoodContent(foodState, food::onEvent)
+                        WorkoutContent(workoutState, workout::event)
+                    }
+                    else if (tab == "Профиль") ProfileScreen(
+                        viewModel(key = "profile-$revision") { ProfileViewModel(app) }, { showingSettings = true },
+                        onboardingData.profile, onboardingData.measurement,
+                        onRecalculate = { measurement ->
+                            questionnaireWeight = measurement
+                            questionnaire = true
+                        }
+                    )
+                    else if (tab == "Главная") HomeScreen(app, workoutState, home = home,
+                        openNutrition = { day ->
+                            selectTab("Питание")
+                            requestedDay = day.toString()
+                        },
+                        addFood = { day, meal ->
+                            selectTab("Питание")
+                            requestedDay = day.toString()
+                            requestedMeal = meal
+                        },
+                        openWorkout = { active ->
+                            if (active == null) choosingWorkoutStart = true
+                            else {
+                                selectTab("Тренировки")
+                                workout.event(WorkoutEvent.Open(active.id))
+                            }
+                        },
+                    )
+                    else FoodContent(foodState, food::onEvent)
+                }
             }
             if (!editing) {
-                DiaryNavigationBar(tab, workoutState, navScheme, Modifier.align(Alignment.BottomCenter)) { title ->
+                DiaryNavigationBar(
+                    tab, workoutState, navScheme,
+                    Modifier.align(Alignment.BottomCenter).onSizeChanged { navigationHeight = it.height },
+                ) { title ->
                     val again = tab == title && title == "Тренировки"
                     selectTab(title)
                     if (again) workout.event(WorkoutEvent.BackToList)
