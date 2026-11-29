@@ -4,7 +4,9 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
+import org.robolectric.RuntimeEnvironment
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -18,6 +20,9 @@ import java.time.LocalDate
 class PolishHeadersTest {
     @get:Rule(order = 0) internal val skipOnboarding = SkipOnboardingRule()
     @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>()
+
+    // Масштаб шрифта из других тестов одного процесса не должен попадать в замеры.
+    @Before fun resetFontScale() = RuntimeEnvironment.setFontScale(1f)
 
     private fun open(tab: String) {
         ui.awaitUntil(10_000) { ui.onAllNodes(hasText(tab) and isSelectable()).fetchSemanticsNodes().isNotEmpty() }
@@ -38,7 +43,9 @@ class PolishHeadersTest {
     private val toToday get() = ui.onNode(hasText("К сегодня") and hasClickAction())
 
     private fun yesterday() {
-        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Завтрак").fetchSemanticsNodes().isNotEmpty() }
+        // Карточка колец появляется после загрузки дня; до этого смена дня может потеряться.
+        ui.awaitUntil(30_000) { ui.onAllNodesWithText("Задать дневную цель").fetchSemanticsNodes().isNotEmpty() }
+        ui.awaitUntil(10_000) { ui.onAllNodes(hasContentDescription("Предыдущий день") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithContentDescription("Предыдущий день").performClick()
         val label = LocalDate.now().minusDays(1).caption()
         ui.awaitUntil(10_000) { ui.onAllNodesWithContentDescription("Выбрать дату, $label").fetchSemanticsNodes().isNotEmpty() }
@@ -48,6 +55,19 @@ class PolishHeadersTest {
         val home = titleTop("Главная")
         val food = titleTop("Питание")
         val workout = titleTop("Тренировки")
+        val dp = ui.density.density
+        assertEquals("Главная и Питание", food, home, dp)
+        assertEquals("Тренировки и Питание", food, workout, dp)
+    }
+
+    @Test fun titlesOfThreeTabsShareLeft() {
+        fun left(tab: String): Float {
+            titleTop(tab)
+            return ui.onAllNodes(hasText(tab) and !isSelectable()).onFirst().fetchSemanticsNode().boundsInRoot.left
+        }
+        val home = left("Главная")
+        val food = left("Питание")
+        val workout = left("Тренировки")
         val dp = ui.density.density
         assertEquals("Главная и Питание", food, home, dp)
         assertEquals("Тренировки и Питание", food, workout, dp)

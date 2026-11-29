@@ -56,7 +56,7 @@ private fun WorkoutContentBody(state: WorkoutState, event: (WorkoutEvent) -> Uni
     val session = state.session
     val draft = state.draft
     Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
             DelayedProgress(state.busy)
             when {
                 session != null && draft != null ->

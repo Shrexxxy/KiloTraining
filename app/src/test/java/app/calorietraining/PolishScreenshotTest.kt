@@ -6,6 +6,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,12 +23,22 @@ class PolishScreenshotTest {
     @get:Rule(order = 0) internal val skipOnboarding = SkipOnboardingRule()
     @get:Rule(order = 1) val ui = createComposeRule()
 
+    @After fun resetFontScale() = RuntimeEnvironment.setFontScale(1f)
+
     @Test fun weightDialogWholeDark() = weight("polish-weight-82-dark.png", "82,0", ThemeMode.DARK, 1f)
     @Test fun weightDialogDecimalLightLargeFont() = weight("polish-weight-819-light-font2.png", "81,9", ThemeMode.LIGHT, 2f)
     @Test fun homeDark() = home("polish-home-dark.png", ThemeMode.DARK, 1f)
     @Test fun homeLightLargeFont() = home("polish-home-light-font2.png", ThemeMode.LIGHT, 2f)
     @Test fun foodYesterdayDark() = food("polish-food-yesterday-dark.png", ThemeMode.DARK, 1f)
     @Test fun foodYesterdayLightLargeFont() = food("polish-food-yesterday-light-font2.png", ThemeMode.LIGHT, 2f)
+
+    @Test fun workoutsLightLargeFont() {
+        val screen = show(ThemeMode.LIGHT, 2f)
+        ui.awaitUntil(10_000) { ui.onAllNodes(hasText("Тренировки") and isSelectable()).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNode(hasText("Тренировки") and isSelectable()).performClick()
+        ui.awaitUntil(10_000) { ui.onAllNodes(hasText("К дате")).fetchSemanticsNodes().isNotEmpty() }
+        screen.captureScreen("polish-workouts-light-font2.png").recycle()
+    }
 
     private fun show(mode: ThemeMode, fontScale: Float): ScreenCapture {
         RuntimeEnvironment.setFontScale(fontScale)
@@ -60,9 +71,16 @@ class PolishScreenshotTest {
         val screen = show(mode, fontScale)
         ui.awaitUntil(10_000) { ui.onAllNodes(hasText("Питание") and isSelectable()).fetchSemanticsNodes().isNotEmpty() }
         ui.onNode(hasText("Питание") and isSelectable()).performClick()
-        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Завтрак").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithContentDescription("Предыдущий день").performClick()
-        ui.awaitUntil(10_000) { ui.onAllNodes(hasText("К сегодня")).fetchSemanticsNodes().isNotEmpty() }
+        // Смена дня до окончания загрузки может потеряться: нажимаем снова, пока дата не сменилась.
+        val today = "Выбрать дату, ${LocalDate.now().caption()}"
+        ui.awaitUntil(30_000) {
+            if (ui.onAllNodes(hasText("К сегодня")).fetchSemanticsNodes().isEmpty() &&
+                ui.onAllNodesWithContentDescription(today).fetchSemanticsNodes().isNotEmpty()) {
+                ui.onAllNodes(hasContentDescription("Предыдущий день") and isEnabled()).fetchSemanticsNodes().firstOrNull()
+                    ?.let { ui.onNodeWithContentDescription("Предыдущий день").performClick() }
+            }
+            ui.onAllNodes(hasText("К сегодня")).fetchSemanticsNodes().isNotEmpty()
+        }
         val title = ui.onAllNodes(hasText("Питание") and !isSelectable()).onFirst().fetchSemanticsNode().boundsInRoot
         val button = ui.onNode(hasText("К сегодня") and hasClickAction()).fetchSemanticsNode().boundsInRoot
         assertTrue("Заголовок и кнопка не пересекаются", !title.overlaps(button))
