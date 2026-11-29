@@ -1,7 +1,10 @@
 package app.calorietraining
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
 import java.time.LocalDate
 import org.junit.Rule
 import org.junit.Test
@@ -61,14 +64,29 @@ class ProfileMusclesTest {
     @Config(qualifiers = "ru-rRU-w393dp-h1800dp")
     fun lightScreenshot() = capture("profile-muscles-light", ThemeMode.LIGHT)
 
-    private fun capture(filename: String, mode: ThemeMode) {
+    @Test
+    @Config(qualifiers = "ru-rRU-w393dp-h1800dp")
+    fun darkLargeScreenshot() = capture("profile-muscles-dark-large", ThemeMode.DARK, 2f)
+
+    @Test
+    @Config(qualifiers = "ru-rRU-w393dp-h1800dp")
+    fun lightLargeScreenshot() = capture("profile-muscles-light-large", ThemeMode.LIGHT, 2f)
+
+    private fun capture(filename: String, mode: ThemeMode, fontScale: Float = 1f) {
         seed("Жим штанги лёжа", 3)
-        val screen = ui.setScreenshotContent(mode) { DiaryApp(mode, {}) }
+        val screen = ui.setScreenshotContent(mode) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                DiaryApp(mode, {})
+            }
+        }
         loadProfile()
         scrollToMuscles()
         assertBenchLoad()
         val footer = ui.onNodeWithText("Подходы: основная мышца 1, дополнительная 0,5")
+        footer.performScrollTo()
         footer.assertIsDisplayed()
+        ui.onNodeWithText("Мышцы за неделю").assertIsDisplayed()
+        ui.onNodeWithTag("muscle-figure-full").assertIsDisplayed()
         val end = footer.fetchSemanticsNode().boundsInRoot.bottom
         val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
         screen.captureScreen("$filename.png", heightPx = (end + 24 * density).toInt())
