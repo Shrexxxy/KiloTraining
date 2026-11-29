@@ -113,7 +113,13 @@ private fun ScaleBody(text: String, onText: (String) -> Unit, enabled: Boolean, 
 }
 
 @Composable
-private fun StepButton(label: String, description: String, enabled: Boolean, onStep: () -> Unit) {
+internal fun StepButton(
+    label: String,
+    description: String,
+    enabled: Boolean,
+    stepOnRelease: Boolean = false,
+    onStep: () -> Unit,
+) {
     val accent = LocalDiaryAccents.current.workout
     val step by rememberUpdatedState(onStep)
     val scope = rememberCoroutineScope()
@@ -124,23 +130,26 @@ private fun StepButton(label: String, description: String, enabled: Boolean, onS
                 role = Role.Button
                 onClick { if (enabled) step(); enabled }
             }
-            .pointerInput(enabled) {
+            .pointerInput(enabled, stepOnRelease) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(onPress = {
-                    step()
-                    // Пауза перед повтором, чтобы короткое нажатие давало ровно один шаг.
+                    if (!stepOnRelease) step()
+                    var repeated = false
                     val repeat = scope.launch {
                         delay(450)
+                        repeated = true
                         while (true) {
                             step()
                             delay(90)
                         }
                     }
-                    try {
+                    val released = try {
                         tryAwaitRelease()
                     } finally {
                         repeat.cancel()
                     }
+                    // Отмена касания при прокрутке не считается нажатием.
+                    if (stepOnRelease && released && !repeated) step()
                 })
             },
         contentAlignment = Alignment.Center,

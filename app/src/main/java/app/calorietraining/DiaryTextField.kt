@@ -25,6 +25,7 @@ internal fun DiaryTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     singleLine: Boolean = false,
+    trailingIcon: @Composable (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val glass = if (LocalDiaryDark.current) DarkGlassStart.copy(alpha = .54f)
@@ -38,6 +39,7 @@ internal fun DiaryTextField(
         label = label,
         placeholder = placeholder,
         supportingText = supportingText,
+        trailingIcon = trailingIcon,
         isError = isError,
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,

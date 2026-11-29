@@ -54,13 +54,13 @@ class MvpScreenTest {
         waitText("Добавить упражнение")
         node("Добавить упражнение").performClick()
         node("Название упражнения").performTextInput("Жим лёжа")
-        node("Вес, кг").performTextInput("40")
-        node("Повторы").performTextInput("12")
-        node("Записать подход").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Вес, кг").performTextInput("40")
+        ui.onNodeWithContentDescription("Повторы").performTextInput("12")
+        node("Записать подход").assertIsDisplayed().performClick()
         waitText("40 кг × 12")
         node("40 кг × 12").performClick()
-        node("Повторы").performTextReplacement("9")
-        node("Сохранить изменения").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Повторы").performTextReplacement("9")
+        node("Сохранить изменения").assertIsDisplayed().performClick()
         waitText("40 кг × 9")
     }
 }
