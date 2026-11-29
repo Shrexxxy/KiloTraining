@@ -96,7 +96,8 @@ internal sealed class OffSubmission(IConfiguration configuration)
         }
 
         var nutrients = Field(existing, "nutriments");
-        if (HasNutrient(nutrients, "energy-kcal"))
+        // Энергия только в кДж (в том числе старое поле energy) тоже считается заполненной: наши ккал могли бы ей противоречить.
+        if (HasNutrient(nutrients, "energy-kcal") || HasNutrient(nutrients, "energy-kj") || HasNutrient(nutrients, "energy"))
             return Problem(409, AlreadyExists);
         var basis = Field(existing, "nutrition_data_per");
         if (Present(basis) && (basis.ValueKind != JsonValueKind.String || basis.GetString() != "100g"))
