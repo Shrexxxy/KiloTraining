@@ -82,6 +82,7 @@ class WorkoutFlowTest {
         show()
         ui.onNodeWithText("Записать тренировку").assertIsEnabled()
         ui.onNodeWithText("Начать тренировку").performClick()
+        ui.onNodeWithText("Без шаблона").performClick()
         await("Завершить тренировку")
         FoodStore(app).use { store ->
             assertEquals(listOf("2026-11-23", "2026-11-23T19:05", "1", null),

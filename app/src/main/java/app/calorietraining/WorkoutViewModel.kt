@@ -31,6 +31,7 @@ sealed interface WorkoutEvent {
     data class Rename(val session: Long, val title: String) : WorkoutEvent
     data class Move(val session: Long, val date: LocalDate) : WorkoutEvent
     data class StartTemplate(val id: Long) : WorkoutEvent
+    data class DeleteTemplate(val id: Long) : WorkoutEvent
     data class RenameTemplate(val id: Long, val title: String) : WorkoutEvent
     data class ReplaceTemplate(val id: Long, val session: Long) : WorkoutEvent
     data class SaveTemplate(val session: Long, val title: String) : WorkoutEvent
@@ -91,6 +92,7 @@ class WorkoutViewModel(app: Application, private val clock: Clock = Clock.system
         if (target != null && s.isLocked(target)) return
         when(event) {
             is WorkoutEvent.StartTemplate -> update(s.day, openCreated = true) { startTemplate(event.id, LocalDateTime.now(clock)) }
+            is WorkoutEvent.DeleteTemplate -> update(s.day) { deleteTemplate(event.id) }
             is WorkoutEvent.RenameTemplate -> if (event.title.isNotBlank()) update(s.day) { renameTemplate(event.id, event.title) }
             is WorkoutEvent.ReplaceTemplate -> update(s.day) { replaceTemplate(event.id, event.session) }
             is WorkoutEvent.SaveTemplate -> if (event.title.isNotBlank()) update(s.day) { saveTemplate(event.session, event.title) }

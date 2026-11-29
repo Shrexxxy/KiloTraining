@@ -51,6 +51,7 @@ class MvpScreenTest {
         val start = hasText("Начать тренировку") and isEnabled()
         ui.awaitUntil(10_000) { ui.onAllNodes(start).fetchSemanticsNodes().isNotEmpty() }
         node("Начать тренировку").performClick()
+        node("Без шаблона").performClick()
         waitText("Добавить упражнение")
         node("Добавить упражнение").performClick()
         node("Название упражнения").performTextInput("Жим лёжа")

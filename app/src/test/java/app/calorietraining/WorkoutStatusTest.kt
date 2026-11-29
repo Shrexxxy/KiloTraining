@@ -179,6 +179,7 @@ class WorkoutStatusTest {
     @Test fun finishingLiveWorkoutOpensViewingAtOnce() {
         show()
         ui.onNodeWithText("Начать тренировку").performClick()
+        ui.onNodeWithText("Без шаблона").performClick()
         addSet("Жим лёжа", "40", "12")
         await("Завершить тренировку").performClick()
         ui.onNodeWithText("Завершить").performClick()

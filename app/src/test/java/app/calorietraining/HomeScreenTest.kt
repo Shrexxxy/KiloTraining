@@ -126,6 +126,7 @@ class HomeScreenTest {
     @Test fun startsAndReopensLiveWorkout() {
         waitFor(hasText("Начать тренировку") and isEnabled())
         text("Начать тренировку").performScrollTo().performClick()
+        text("Без шаблона").performClick()
         trainingTab().assertIsSelected()
         waitFor(hasText("Завершить тренировку"))
         FoodStore(ui.activity.application).use { assertEquals(1, it.workouts(activeOnly = true).size) }
