@@ -2,7 +2,11 @@ package app.calorietraining
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -168,6 +172,23 @@ class ActiveWorkoutNavTest {
         assertSingleLine("1:02:05")
     }
 
+    @Test fun navTimerUsesWorkoutAccent() {
+        val screen = ui.setScreenshotContent(ThemeMode.DARK) {
+            DiaryNavigationBar("Главная", stateWith(live())) {}
+        }
+        ui.waitForIdle()
+        val bounds = tab("6:13").fetchSemanticsNode().boundsInRoot
+        val shot = screen.captureScreen("active-workout-timer-accent.png")
+        val accent = diaryAccents(true, training = true).workout
+        val near = (bounds.left.toInt() until bounds.right.toInt()).flatMap { x ->
+            ((bounds.bottom - 24).toInt() until (bounds.bottom - 4).toInt()).map { y -> shot.getPixel(x, y) }
+        }.count { px ->
+            listOf(accent.red to android.graphics.Color.red(px), accent.green to android.graphics.Color.green(px),
+                accent.blue to android.graphics.Color.blue(px)).all { (e, a) -> kotlin.math.abs(e * 255 - a) <= 8 }
+        }
+        assertTrue("Таймер должен быть цвета акцента тренировок", near > 0)
+    }
+
     private fun shots(name: String, mode: ThemeMode, fontScale: Float) {
         val content = homeContent({ stateWith(live()) }, withNav = true)
         val screen = ui.setScreenshotContent(mode) {
@@ -182,4 +203,34 @@ class ActiveWorkoutNavTest {
     @Test fun screenshotLight() = shots("light", ThemeMode.LIGHT, 1f)
     @Test fun screenshotDarkLargeFont() = shots("dark-font2", ThemeMode.DARK, 2f)
     @Test fun screenshotLightLargeFont() = shots("light-font2", ThemeMode.LIGHT, 2f)
+
+    @Suppress("UNCHECKED_CAST")
+    @Test fun savedHistoryTabOpensHome() {
+        OnboardingSettings(app).skipped = true
+        val shown = mutableStateOf(true)
+        var restored: Map<String, List<Any?>>? = null
+        lateinit var registry: SaveableStateRegistry
+        ui.setContent {
+            // Без key: у него другой хеш позиции, и сохранённые значения не найдутся.
+            if (shown.value) {
+                registry = SaveableStateRegistry(restored) { true }
+                CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                    MaterialTheme { DiaryApp(ThemeMode.DARK) {} }
+                }
+            }
+        }
+        // Так вкладка хранилась, пока «История» была в меню.
+        val saved = ui.runOnIdle { registry.performSave() }
+        // Вкладка первой в списке сохранённых значений DiaryApp; реестр хранит сами состояния.
+        val tabState = saved.values.map { it.firstOrNull() }.filterIsInstance<MutableState<*>>()
+            .single { it.value == "Главная" } as MutableState<Any?>
+        tabState.value = "История"
+        restored = saved
+        shown.value = false
+        ui.waitForIdle()
+        shown.value = true
+        ui.waitForIdle()
+        tab("Главная").assertIsSelected()
+        ui.onAllNodes(isSelectable()).assertCountEquals(4)
+    }
 }
