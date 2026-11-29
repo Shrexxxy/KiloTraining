@@ -3,8 +3,10 @@ package app.calorietraining
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -24,17 +26,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 
 @Composable
 internal fun VenueEditorFields(draft: FoodDraft, venues: List<Venue>, busy: Boolean, event: (FoodEvent) -> Unit) {
@@ -68,7 +75,7 @@ internal fun VenueEditorFields(draft: FoodDraft, venues: List<Venue>, busy: Bool
         OutlinedButton(onClick = camera, enabled = !busy) { Text("Фото блюда") }
     } else {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VenueThumbnail(photo, Modifier.size(width = 96.dp, height = 72.dp), "Фото блюда")
+            VenueThumbnail(photo, 96.dp, 72.dp, description = "Фото блюда")
             IconButton(onClick = { event(FoodEvent.Edit(draft.copy(photoPath = null, photoHash = null))) }, enabled = !busy) {
                 Icon(painterResource(R.drawable.ic_close), "Убрать фото", tint = MaterialTheme.colorScheme.error)
             }
@@ -89,7 +96,7 @@ internal fun VenuesList(venues: List<Venue>, accent: Color,
             GlassCard(accent, Modifier.fillMaxWidth(), onClick = { onChoose(venue) }) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    VenueLogo(venue, Modifier.size(44.dp))
+                    VenueLogo(venue, 44.dp)
                     Column(Modifier.weight(1f)) {
                         Text(venue.name, style = MaterialTheme.typography.titleMedium)
                         Text("Блюд: ${venue.dishCount}", color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -118,7 +125,7 @@ internal fun VenueScreen(venue: Venue, meal: Meal, state: FoodUiState,
         Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 20.dp)) {
             ScreenHeader(venue.name, onBack = ::back, backEnabled = !state.busy)
             TextButton(onClick = { pickingLogo = true }, enabled = !state.busy, contentPadding = PaddingValues(4.dp)) {
-                VenueLogo(venue, Modifier.size(64.dp))
+                VenueLogo(venue, 64.dp)
                 Spacer(Modifier.width(12.dp))
                 Text(if (venue.logoPath == null) "Добавить логотип" else "Изменить логотип")
             }
@@ -134,7 +141,7 @@ internal fun VenueScreen(venue: Venue, meal: Meal, state: FoodUiState,
                         enabled = !state.busy) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            dish.photoPath?.let { VenueThumbnail(it, Modifier.size(48.dp), "Фото блюда") }
+                            dish.photoPath?.let { VenueThumbnail(it, 48.dp, description = "Фото блюда") }
                             Column(Modifier.weight(1f)) {
                                 Text(dish.name, style = MaterialTheme.typography.titleMedium)
                                 Text("${dish.calories?.display().orEmpty()} ккал · ${dish.portionMacros.label()}",
@@ -172,8 +179,8 @@ internal fun VenueScreen(venue: Venue, meal: Meal, state: FoodUiState,
 }
 
 @Composable
-private fun VenueLogo(venue: Venue, modifier: Modifier) {
-    VenueThumbnail(venue.logoPath, modifier.clip(CircleShape), fallback = {
+private fun VenueLogo(venue: Venue, size: Dp) {
+    VenueThumbnail(venue.logoPath, size, modifier = Modifier.clip(CircleShape), fallback = {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center) {
             Text(venue.name.take(1).uppercase(), color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -182,23 +189,75 @@ private fun VenueLogo(venue: Venue, modifier: Modifier) {
     })
 }
 
-@Composable
-internal fun VenueThumbnail(path: String?, modifier: Modifier, description: String? = null,
-    fallback: @Composable () -> Unit = {}) {
-    val image by produceState<ImageBitmap?>(null, path) {
-        value = null
-        if (path != null) value = withContext(Dispatchers.IO) {
-            val options = BitmapFactory.Options().apply { inSampleSize = 4 }
-            try {
-                File(path).inputStream().use { BitmapFactory.decodeStream(it, null, options) }?.asImageBitmap()
-            } catch (e: java.io.IOException) {
-                null
-            }
-        }
+internal object VenuePhotoCache {
+    data class Key(val path: String, val width: Int, val height: Int)
+    private data class Photo(val bitmap: Bitmap, val modified: Long, val length: Long)
+
+    private val decodeCounter = AtomicInteger()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val decoder = Dispatchers.IO.limitedParallelism(1)
+    private val cache = object : LruCache<Key, Photo>((Runtime.getRuntime().maxMemory() / 16)
+        .coerceIn(1, Int.MAX_VALUE.toLong()).toInt()) {
+        override fun sizeOf(key: Key, value: Photo) = value.bitmap.allocationByteCount
     }
-    Box(modifier.clip(MaterialTheme.shapes.small)) {
-        val bitmap = image
-        if (bitmap != null) Image(bitmap, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+
+    val decodes: Int get() = decodeCounter.get()
+    val maxBytes: Int get() = cache.maxSize()
+    val usedBytes: Int get() = cache.size()
+
+    fun cached(key: Key): Bitmap? = cache.get(key)?.bitmap
+
+    suspend fun load(key: Key): Bitmap? = withContext(decoder) {
+        val file = File(key.path)
+        val modified = file.lastModified()
+        val length = file.length()
+        cache.get(key)?.let { entry ->
+            if (length == entry.length && modified == entry.modified) return@withContext entry.bitmap
+            cache.remove(key)
+        }
+        if (length == 0L) return@withContext null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        decode(file, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+        // Для Crop обе стороны должны покрывать миниатюру после уменьшения.
+        val ratio = minOf(bounds.outWidth / key.width, bounds.outHeight / key.height)
+        val options = BitmapFactory.Options().apply { inSampleSize = Integer.highestOneBit(ratio).coerceAtLeast(1) }
+        val bitmap = decode(file, options) ?: return@withContext null
+        decodeCounter.incrementAndGet()
+        cache.put(key, Photo(bitmap, modified, length))
+        bitmap
+    }
+
+    private fun decode(file: File, options: BitmapFactory.Options): Bitmap? = try {
+        // Поток NIO не блокирует удаление файла на Windows.
+        Files.newInputStream(file.toPath()).use { BitmapFactory.decodeStream(it, null, options) }
+    } catch (_: IOException) {
+        null
+    }
+}
+
+@Composable
+internal fun VenueThumbnail(
+    path: String?,
+    width: Dp,
+    height: Dp = width,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    fallback: @Composable () -> Unit = {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer))
+    },
+) {
+    val density = LocalDensity.current
+    val key = path?.let {
+        with(density) { VenuePhotoCache.Key(it, width.roundToPx().coerceAtLeast(1), height.roundToPx().coerceAtLeast(1)) }
+    }
+    var bitmap by remember(key) { mutableStateOf(key?.let(VenuePhotoCache::cached)) }
+    LaunchedEffect(key) {
+        if (key != null) bitmap = VenuePhotoCache.load(key)
+    }
+    Box(modifier.size(width, height).clip(MaterialTheme.shapes.small)) {
+        val loaded = bitmap
+        if (loaded != null) Image(loaded.asImageBitmap(), description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else fallback()
     }
 }
