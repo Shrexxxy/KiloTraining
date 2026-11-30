@@ -86,28 +86,15 @@ private fun ColumnScope.WorkoutFeed(
     state: WorkoutState, event: (WorkoutEvent) -> Unit, onRecord: () -> Unit,
     onStart: () -> Unit, onTemplates: () -> Unit,
 ) {
-    var jumping by rememberSaveable { mutableStateOf(false) }
-    val scroll = rememberLazyListState()
-    var jumped by rememberSaveable { mutableStateOf(false) }
     val accent = LocalDiaryAccents.current.workout
     val active = state.activeWorkout
     val now = workoutNow(state, active, event)
     ScreenTitleRow("Тренировки") {
         GlassButton(onTemplates, accent, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("Мои шаблоны") }
     }
-    TextButton(enabled = state.list.isNotEmpty(), onClick = { jumping = true },
-        modifier = Modifier.align(Alignment.End)) { Text("К дате") }
-    if (jumping) WorkoutCalendar(LocalDate.now(state.clock), { jumping = false }) { day ->
-        jumping = false
-        val index = state.list.indexOfFirst { it.day <= day }.takeIf { it >= 0 } ?: state.list.lastIndex
-        if (index >= 0) {
-            jumped = true
-            scroll.requestScrollToItem(index + 1)
-        }
-    }
     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     BoxWithConstraints(Modifier.weight(1f)) {
-        LazyColumn(Modifier.fillMaxSize(), state = scroll,
+        LazyColumn(Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 8.dp, bottom = 14.dp + LocalDiaryNavigationClearance.current),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item(key = "workout-controls") {
@@ -138,7 +125,6 @@ private fun ColumnScope.WorkoutFeed(
                     }
                 }
             }
-            if (jumped) item(key = "jump-space") { Spacer(Modifier.height(maxHeight)) }
         }
     }
 }

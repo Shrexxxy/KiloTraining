@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Rule
@@ -38,11 +39,14 @@ class PolishScreenshotTest {
     @Test fun foodYesterdayDark() = food("polish-food-yesterday-dark.png", ThemeMode.DARK, 1f)
     @Test fun foodYesterdayLightLargeFont() = food("polish-food-yesterday-light-font2.png", ThemeMode.LIGHT, 2f)
 
+    @Test fun foodScrolledLight() = foodScrolled("polish-food-scrolled-light.png", ThemeMode.LIGHT)
+    @Test fun foodScrolledDark() = foodScrolled("polish-food-scrolled-dark.png", ThemeMode.DARK)
+
     @Test fun workoutsLightLargeFont() {
         val screen = show(ThemeMode.LIGHT, 2f)
         ui.awaitUntil(10_000) { ui.onAllNodes(hasText("Тренировки") and isSelectable()).fetchSemanticsNodes().isNotEmpty() }
         ui.onNode(hasText("Тренировки") and isSelectable()).performClick()
-        ui.awaitUntil(10_000) { ui.onAllNodes(hasText("К дате")).fetchSemanticsNodes().isNotEmpty() }
+        ui.awaitUntil(10_000) { ui.onAllNodes(hasText("Мои шаблоны")).fetchSemanticsNodes().isNotEmpty() }
         screen.captureScreen("polish-workouts-light-font2.png").recycle()
     }
 
@@ -99,6 +103,23 @@ class PolishScreenshotTest {
         val title = ui.onAllNodes(hasText("Питание") and !isSelectable()).onFirst().fetchSemanticsNode().boundsInRoot
         val button = ui.onNode(hasText("К сегодня") and hasClickAction()).fetchSemanticsNode().boundsInRoot
         assertTrue("Заголовок и кнопка не пересекаются", !title.overlaps(button))
+        screen.captureScreen(filename).recycle()
+    }
+
+    private fun foodScrolled(filename: String, mode: ThemeMode) {
+        FoodStore(RuntimeEnvironment.getApplication()).use { store ->
+            Meal.entries.filter { it != Meal.UNSPECIFIED }.forEach { meal ->
+                repeat(4) { i -> store.save(LocalDate.now(), FoodDraft(name = "${meal.label} $i", energy = "100", meal = meal)) }
+            }
+        }
+        val screen = show(mode, 1f)
+        ui.awaitUntil(10_000) { ui.onAllNodes(hasText("Питание") and isSelectable()).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNode(hasText("Питание") and isSelectable()).performClick()
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Завтрак 0").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNode(hasScrollToIndexAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) {
+            it(0f, with(ui.density) { 300.dp.toPx() })
+        }
+        ui.waitForIdle()
         screen.captureScreen(filename).recycle()
     }
 }

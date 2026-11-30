@@ -22,6 +22,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
@@ -141,19 +152,15 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
         onEvent(FoodEvent.Goal(kcal, goals))
     }
     Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
-        Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp)) {
-            ScreenTitleRow("Питание") {
-                // Место под кнопку занято всегда: при смене дня блоки ниже не сдвигаются.
-                val shown = !today
-                Box(Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {})) {
-                    GlassTonalButton(onClick = { onEvent(FoodEvent.Day(LocalDate.now())) }, modifier = Modifier,
-                        contentPadding = ButtonDefaults.ContentPadding, enabled = shown) { Text("К сегодня") }
-                }
-            }
-            DiaryDaySelector(state.day, true, { onEvent(FoodEvent.Day(it)) })
-            Spacer(Modifier.height(16.dp))
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp),
+        var headerHeight by remember { mutableIntStateOf(0) }
+        Box(Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp)) {
+            LazyColumn(Modifier.fillMaxSize().underHeaderFade { headerHeight },
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = LocalDiaryNavigationClearance.current)) {
+                // Отступ под шапку первым элементом: смена contentPadding после замера сдвигала прокрутку.
+                item(key = "nutrition-header-space", contentType = "space") {
+                    Spacer(Modifier.height(with(LocalDensity.current) { headerHeight.toDp() } + 6.dp))
+                }
                 if (state.loaded) item(key = "nutrition-rings", contentType = "rings") {
                     GlassCard(LocalDiaryAccents.current.kcal) {
                         Box(Modifier.padding(16.dp)) {
@@ -172,11 +179,35 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
                     TextButton(onClick = { onEvent(FoodEvent.Day(state.day)) }) { Text("Повторить") }
                 }
             }
-
+            Column(Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height }
+                .pointerInput(Unit) { detectTapGestures { } }.testTag("nutrition-header")) {
+                ScreenTitleRow("Питание") {
+                    // Место под кнопку занято всегда: при смене дня блоки ниже не сдвигаются.
+                    val shown = !today
+                    Box(Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {})) {
+                        GlassTonalButton(onClick = { onEvent(FoodEvent.Day(LocalDate.now())) }, modifier = Modifier,
+                            contentPadding = ButtonDefaults.ContentPadding, enabled = shown) { Text("К сегодня") }
+                    }
+                }
+                DiaryDaySelector(state.day, true, { onEvent(FoodEvent.Day(it)) })
+            }
         }
     }
-
 }
+
+private val HeaderFadeHeight = 24.dp
+
+/** Скрывает список под шапкой и плавно открывает его в полосе под её нижним краем. */
+private fun Modifier.underHeaderFade(headerHeight: () -> Int): Modifier =
+    // Маска стирает содержимое, и под ним виден фон вкладки вместе с градиентом.
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
+        val top = headerHeight().toFloat()
+        val fade = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = top, endY = top + HeaderFadeHeight.toPx())
+        onDrawWithContent {
+            drawContent()
+            drawRect(fade, size = Size(size.width, top + HeaderFadeHeight.toPx()), blendMode = BlendMode.DstOut)
+        }
+    }
 
 @Composable
 private fun MealCard(day: LocalDate, meal: Meal, entries: List<FoodEntry>, total: BigDecimal, onEvent: (FoodEvent) -> Unit) {

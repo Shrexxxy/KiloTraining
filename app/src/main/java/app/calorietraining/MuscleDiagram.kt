@@ -30,8 +30,6 @@ import androidx.compose.ui.unit.dp
 
 private const val ImageWidth = 487f
 private const val ImageHeight = 978f
-private val shoulderArea = Rect(82f, 158f, 205f, 292f)
-private val zoomHeight = 110.dp
 
 @Composable
 internal fun MuscleDiagram(technique: ExerciseTechnique, primary: Color, secondary: Color) {
@@ -52,10 +50,8 @@ internal fun MuscleDiagram(description: String, figureHeight: Dp = 260.dp, showC
     val colors = Muscle.entries.map(fill)
     val frontFill = remember(colors) { MuscleMap.fillImage(context, BodyView.Front) { colors[it.ordinal] } }
     val backFill = remember(colors) { MuscleMap.fillImage(context, BodyView.Back) { colors[it.ordinal] } }
-    val withDeltoids = deltoids.any { colors[it.ordinal].alpha > 0f }
     val source = Rect(0f, 0f, ImageWidth, ImageHeight)
     BoxWithConstraints {
-        val column = (maxWidth - 8.dp) / 2
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 Modifier.fillMaxWidth().testTag("muscle-figure-full").semantics { contentDescription = description },
@@ -64,14 +60,6 @@ internal fun MuscleDiagram(description: String, figureHeight: Dp = 260.dp, showC
                 val canvas = Modifier.fillMaxWidth().height(figureHeight)
                 Figure("Спереди", BodyView.Front, frontFill, source, outline, canvas, FilterQuality.Low, showCaptions, Modifier.weight(1f))
                 Figure("Сзади", BodyView.Back, backFill, source, outline, canvas, FilterQuality.Low, showCaptions, Modifier.weight(1f))
-            }
-            if (withDeltoids) {
-                val zoom = minOf(zoomHeight, column)
-                Row(Modifier.fillMaxWidth().testTag("muscle-shoulder-zoom"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val canvas = Modifier.fillMaxWidth().height(zoom)
-                    Figure("Плечо спереди", BodyView.Front, frontFill, shoulderArea, outline, canvas, FilterQuality.High, showCaptions, Modifier.weight(1f))
-                    Figure("Плечо сзади", BodyView.Back, backFill, shoulderArea, outline, canvas, FilterQuality.High, showCaptions, Modifier.weight(1f))
-                }
             }
         }
     }
@@ -117,4 +105,3 @@ private fun Figure(
     }
 }
 
-private val deltoids = listOf(Muscle.FrontDelts, Muscle.SideDelts, Muscle.RearDelts)
