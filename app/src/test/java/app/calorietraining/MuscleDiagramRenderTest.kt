@@ -94,24 +94,16 @@ class MuscleDiagramRenderTest {
         }
     }
 
-    @Test fun shoulderZoomAppearsWithADeltoidAndShowsItInBothViews() {
-        fullFigure("zoom-side-delts") { if (it == Muscle.SideDelts) Color.Red else Color.Transparent }
-        val zoom = ui.onNodeWithTag("muscle-shoulder-zoom").fetchSemanticsNode().boundsInRoot
-        val image = lastScreen.captureScreen("muscle-zoom-side-delts.png")
-        val middle = ((zoom.left + zoom.right) / 2).toInt()
-        val rows = zoom.top.toInt() until zoom.bottom.toInt()
-        assertTrue("спереди", rows.any { y -> (zoom.left.toInt() until middle).any { Pixel.red(image.getPixel(it, y)) - Pixel.blue(image.getPixel(it, y)) > 100 } })
-        assertTrue("сзади", rows.any { y -> (middle until zoom.right.toInt()).any { Pixel.red(image.getPixel(it, y)) - Pixel.blue(image.getPixel(it, y)) > 100 } })
-    }
+    @Test fun noShoulderRowWithSideDeltoid() = assertNoShoulderRow(Muscle.SideDelts)
 
-    @Test fun everyDeltoidAloneBringsTheZoom() {
-        fullFigure("zoom-rear-delts") { if (it == Muscle.RearDelts) Color.Red else Color.Transparent }
-        ui.onNodeWithTag("muscle-shoulder-zoom").assertExists()
-    }
+    @Test fun noShoulderRowWithRearDeltoid() = assertNoShoulderRow(Muscle.RearDelts)
 
-    @Test fun noZoomWithoutDeltoids() {
-        fullFigure("zoom-none") { if (it == Muscle.Chest) Color.Red else Color.Transparent }
+    private fun assertNoShoulderRow(delt: Muscle) {
+        fullFigure("no-zoom-$delt") { if (it == delt) Color.Red else Color.Transparent }
+        ui.onNodeWithTag("muscle-figure-full").assertExists()
         ui.onNodeWithTag("muscle-shoulder-zoom").assertDoesNotExist()
+        ui.onNodeWithText("Плечо спереди").assertDoesNotExist()
+        ui.onNodeWithText("Плечо сзади").assertDoesNotExist()
     }
 
     @Test fun legsOnlyExerciseShowsTheWholeFigure() = assertWholeFigure(

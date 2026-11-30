@@ -100,7 +100,7 @@ class FoodPhotoLoadingTest {
         val state = foodState(photoFile(), 6)
         ui.setContent { DiaryTheme(ThemeMode.DARK) { FoodContent(state, {}) } }
         val heights = meals.mapIndexed { index, meal ->
-            ui.mealList().performScrollToIndex(index + 1)
+            ui.mealList().performScrollToIndex(index + 2)
             awaitPhoto(firstPhoto(meal))
             height(meal)
         }
@@ -108,7 +108,7 @@ class FoodPhotoLoadingTest {
         val before = VenuePhotoCache.decodes
         meals.indices.reversed().forEach { index ->
             val meal = meals[index]
-            ui.mealList().performScrollToIndex(index + 1)
+            ui.mealList().performScrollToIndex(index + 2)
             ui.onNode(firstPhoto(meal), useUnmergedTree = true).assertIsDisplayed()
             assertEquals(heights[index], height(meal))
         }

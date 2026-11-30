@@ -120,7 +120,7 @@ internal fun HomeScreen(
                         !workout.busy && workout.error == null -> Text("Тренировок пока нет")
                     }
                     workout.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    GlassButton(onClick = { openWorkout(null) }, accent = accents.workout, enabled = !workout.busy) {
+                    GlassButton(onClick = { openWorkout(null) }, accent = accents.workout, modifier = Modifier.fillMaxWidth(), enabled = !workout.busy) {
                         HomeButtonIcon("M8 5v14l11-7z", filled = true)
                         Text("Начать тренировку")
                     }
@@ -297,7 +297,7 @@ private fun WeightCard(today: LocalDate, recent: List<Measurement>, save: suspen
                 }
             }
             val accents = LocalDiaryAccents.current
-            GlassButton(onClick = { editing = true }, accent = accents.workout) {
+            GlassButton(onClick = { editing = true }, accent = accents.workout, modifier = Modifier.fillMaxWidth()) {
                 HomeButtonIcon("M4 20h16M7 20l2-12h6l2 12M10 12h4")
                 Text("Записать вес")
             }

@@ -217,15 +217,12 @@ class WorkoutFlowTest {
         }
     }
 
-    @Test fun jumpToDateUsesClosestEarlierWorkout() {
+    @Test fun feedHasNoJumpToDateButton() {
         fixtureList()
         show()
-        ui.onNodeWithText("К дате").performClick()
-        selectCalendarDay("22")
         ui.onNodeWithText("Записанная").assertIsDisplayed()
-        ui.onNodeWithText("Живая").assertIsNotDisplayed()
+        ui.onNodeWithText("К дате").assertDoesNotExist()
     }
-
 
     private fun loadedModel(): WorkoutViewModel = WorkoutViewModel(GatedApplication(app), clock).also(::awaitLoaded)
 
