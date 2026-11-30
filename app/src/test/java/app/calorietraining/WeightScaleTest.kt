@@ -1,5 +1,6 @@
 package app.calorietraining
 
+import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -221,5 +222,81 @@ class WeightScaleTest {
         ui.awaitUntil(10_000) { stored() != null }
         assertEquals("82", stored()!!.first)
         ui.awaitUntil(10_000) { ui.onAllNodesWithText("82 кг").fetchSemanticsNodes().isNotEmpty() }
+    }
+}
+
+/** Приложение, у которого чтение базы вне главного потока ждёт защёлку: имитирует медленную загрузку Главной. */
+class SlowReadApplication : android.app.Application() {
+    override fun getDatabasePath(name: String): java.io.File {
+        val gate = readGate
+        if (gate != null && Looper.myLooper() != Looper.getMainLooper()) {
+            check(gate.await(30, java.util.concurrent.TimeUnit.SECONDS))
+        }
+        return super.getDatabasePath(name)
+    }
+
+    companion object {
+        @Volatile var readGate: java.util.concurrent.CountDownLatch? = null
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "ru-rRU-w393dp-h850dp", application = SlowReadApplication::class)
+class WeightScaleSlowLoadTest {
+    private val today get() = LocalDate.now()
+
+    @get:Rule(order = 0)
+    val seed = object : TestWatcher() {
+        override fun starting(description: Description) {
+            SlowReadApplication.readGate = null
+            val app = RuntimeEnvironment.getApplication()
+            OnboardingSettings(app).skipped = true
+            FoodStore(app).use { store ->
+                store.saveMeasurement(Measurement(today.minusDays(2), "82"))
+                store.saveMeasurement(Measurement(today.minusDays(1), "82.4"))
+            }
+        }
+
+        override fun finished(description: Description) {
+            SlowReadApplication.readGate?.countDown()
+            SlowReadApplication.readGate = null
+        }
+    }
+
+    @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>()
+
+    private fun readoutShown() = ui.onAllNodesWithTag("weight-readout").fetchSemanticsNodes().isNotEmpty()
+
+    private fun recreateWhileLoadIsSlow(): java.util.concurrent.CountDownLatch {
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Записать вес").fetchSemanticsNodes().isNotEmpty() }
+        ui.onAllNodesWithText("Записать вес").onFirst().performScrollTo().performClick()
+        ui.awaitUntil(10_000) { readoutShown() }
+        repeat(2) { ui.onNodeWithContentDescription("Увеличить на 0,1").performClick() }
+        val gate = java.util.concurrent.CountDownLatch(1)
+        SlowReadApplication.readGate = gate
+        ui.activityRule.scenario.recreate()
+        assertTrue(!readoutShown())
+        return gate
+    }
+
+    @Test fun dialogAndInputSurviveRecreationWithSlowLoad() {
+        val gate = recreateWhileLoadIsSlow()
+        gate.countDown()
+        ui.awaitUntil(10_000) { readoutShown() }
+        assertEquals("82,6", ui.onNodeWithTag("weight-readout").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
+    @Test fun cancelAfterSlowRecreationClosesDialogAndWritesNothing() {
+        val gate = recreateWhileLoadIsSlow()
+        gate.countDown()
+        ui.awaitUntil(10_000) { readoutShown() }
+        ui.onNodeWithText("Отмена").performClick()
+        ui.onAllNodesWithTag("weight-readout").assertCountEquals(0)
+        FoodStore(ui.activity.application).use { store ->
+            store.readableDatabase.rawQuery("SELECT 1 FROM measurement WHERE day=?", arrayOf(today.toString())).use {
+                assertTrue(!it.moveToFirst())
+            }
+        }
     }
 }
