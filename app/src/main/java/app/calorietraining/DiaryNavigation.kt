@@ -57,7 +57,7 @@ internal fun DiaryNavigationBar(
     Box(modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = NavigationBottomMargin)) {
         Box(Modifier.matchParentSize().glassCapsuleShadow())
         NavigationBar(
-            modifier = Modifier.testTag("diary-navigation").then(glassCapsuleSurface(opacity = .60f)),
+            modifier = Modifier.testTag("diary-navigation").then(glassCapsuleSurface(opacity = .94f)),
             windowInsets = WindowInsets(0),
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,
