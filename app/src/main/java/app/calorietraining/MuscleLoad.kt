@@ -3,7 +3,10 @@ package app.calorietraining
 import java.math.BigDecimal
 import java.time.LocalDate
 
-internal data class MuscleLoad(val scores: Map<Muscle, BigDecimal>, val unknownSets: Int)
+internal data class MuscleLoad(val scores: Map<Muscle, BigDecimal>, val unknownSets: Int,
+    /** Мышцы, которые хотя бы раз были основными: только они закрашиваются в итогах тренировки. */
+    val primary: Set<Muscle> = emptySet(),
+)
 
 private val secondarySetScore = BigDecimal("0.5")
 internal const val MUSCLE_LOAD_DAYS = 7L
@@ -15,6 +18,7 @@ internal fun muscleLoad(
 ): MuscleLoad {
     val week = today.minusDays(MUSCLE_LOAD_DAYS - 1)..today
     val scores = mutableMapOf<Muscle, BigDecimal>()
+    val primary = mutableSetOf<Muscle>()
     var unknownSets = 0
     for (workout in workouts) {
         if (workout.day !in week) continue
@@ -25,6 +29,7 @@ internal fun muscleLoad(
                 unknownSets++
                 continue
             }
+            primary += muscles.primary
             for (muscle in muscles.primary) {
                 scores[muscle] = scores.getOrDefault(muscle, BigDecimal.ZERO) + BigDecimal.ONE
             }
@@ -33,5 +38,5 @@ internal fun muscleLoad(
             }
         }
     }
-    return MuscleLoad(scores, unknownSets)
+    return MuscleLoad(scores, unknownSets, primary)
 }

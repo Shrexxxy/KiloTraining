@@ -45,28 +45,16 @@ class DeltoidsUiTest {
         ui.onNodeWithContentDescription("Основные мышцы: задняя дельта", substring = true).assertExists()
     }
 
-    @Test fun cardWithoutLegsShowsOnlyUpperFigure() {
-        openCard("Отжимания на брусьях на грудь")
-        ui.onNode(upper).assertExists()
-        ui.onNode(full).assertDoesNotExist()
-    }
+    @Test fun cardWithoutLegsShowsWholeFigure() = assertWholeFigure("Отжимания на брусьях на грудь")
+    @Test fun cardWithAnyLegMuscleShowsWholeFigure() = assertWholeFigure("Гоблет-присед")
+    @Test fun cardWithOnlyLegMusclesShowsWholeFigure() = assertWholeFigure("Разгибание ног сидя")
+    @Test fun deltCardWithoutLegsShowsWholeFigure() = assertWholeFigure("Подъём гантелей в стороны")
 
-    @Test fun cardWithAnyLegMuscleShowsWholeFigure() {
-        openCard("Гоблет-присед")
+    private fun assertWholeFigure(title: String) {
+        openCard(title)
         ui.onNode(full).assertExists()
         ui.onNode(upper).assertDoesNotExist()
-    }
-
-    @Test fun cardWithOnlyLegMusclesShowsLowerFigure() {
-        openCard("Разгибание ног сидя")
-        ui.onNode(hasTestTag("muscle-figure-lower")).assertExists()
-        ui.onNode(upper).assertDoesNotExist()
-        ui.onNode(full).assertDoesNotExist()
-    }
-
-    @Test fun deltCardWithoutLegsIsUpperToo() {
-        openCard("Подъём гантелей в стороны")
-        ui.onNode(upper).assertExists()
+        ui.onNode(hasTestTag("muscle-figure-lower")).assertDoesNotExist()
     }
 
     private fun openCard(title: String) {
