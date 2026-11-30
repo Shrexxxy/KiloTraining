@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -187,6 +189,9 @@ internal fun GlassTonalButton(
 
 internal enum class GlassButtonStyle { Smoky, Liquid }
 
+/** Стиль стеклянной кнопки в дереве семантики: по нему тесты отличают «Жидкую» от дымчатой. */
+internal val GlassButtonStyleKey = SemanticsPropertyKey<GlassButtonStyle>("GlassButtonStyle")
+
 internal fun Modifier.glassCapsuleShadow(style: GlassButtonStyle = GlassButtonStyle.Smoky): Modifier {
     val liquid = style == GlassButtonStyle.Liquid
     return this
@@ -232,14 +237,17 @@ internal fun GlassButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     style: GlassButtonStyle = GlassButtonStyle.Smoky,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
     Box(propagateMinConstraints = true) {
         Box(Modifier.matchParentSize().glassCapsuleShadow(style))
         Button(
             onClick = onClick, enabled = enabled,
-            modifier = modifier.heightIn(min = 48.dp).then(glassCapsuleSurface(accent, style)),
+            modifier = modifier.heightIn(min = 48.dp).then(glassCapsuleSurface(accent, style))
+                .semantics { this[GlassButtonStyleKey] = style },
             shape = CircleShape,
+            contentPadding = contentPadding,
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color.Transparent, contentColor = accent,
                 disabledContainerColor = Color.Transparent, disabledContentColor = accent.copy(alpha = .55f),

@@ -298,8 +298,10 @@ private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
                 }
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
-            Button(onClick = { onEvent(FoodEvent.Save) }, enabled = draft.calories != null && !state.busy,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) { Text("Сохранить") }
+            GlassButton({ onEvent(FoodEvent.Save) }, LocalDiaryAccents.current.kcal,
+                Modifier.fillMaxWidth().padding(vertical = 12.dp), draft.calories != null && !state.busy, GlassButtonStyle.Liquid) {
+                Text("Сохранить")
+            }
         }
     }
 }
@@ -414,9 +416,11 @@ private fun FoodEditor(draft: FoodDraft, state: FoodUiState, onEvent: (FoodEvent
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
             }
-            Button(onClick = { onEvent(FoodEvent.Save) },
-                enabled = draft.calories != null && !state.confirmingDelete && !state.busy,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 52.dp)) { Text("Сохранить") }
+            GlassButton({ onEvent(FoodEvent.Save) }, LocalDiaryAccents.current.kcal,
+                Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 52.dp),
+                draft.calories != null && !state.confirmingDelete && !state.busy, GlassButtonStyle.Liquid) {
+                Text("Сохранить")
+            }
         }
     }
 }
