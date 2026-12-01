@@ -49,6 +49,16 @@ class AddMealTabsTest {
         }
     }
 
+    @Test fun barcodeEntryHasHeadingWithoutBasisChips() {
+        ui.setScreenshotContent {
+            FoodContent(FoodUiState(loaded = true, draft = FoodDraft(name = "Кефир",
+                barcode = "11111111", weighted = true, energy = "50")), {})
+        }
+        ui.onNodeWithText("КБЖУ на 100 г").assertExists()
+        ui.onNodeWithText("За порцию").assertDoesNotExist()
+        ui.onNodeWithText("На 100 г").assertDoesNotExist()
+    }
+
     @Test fun recipeIngredientHasHeadingWithoutBasisChips() {
         ui.setScreenshotContent {
             FoodContent(FoodUiState(loaded = true, recipe = Recipe(name = "Суп"),

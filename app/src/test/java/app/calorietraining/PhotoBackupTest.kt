@@ -48,7 +48,7 @@ class PhotoBackupTest {
         }
     }
 
-    @Test fun roundTripsHashesWithoutPathsAndAcceptsOldFormats() {
+    @Test fun format21RoundTripsPhotoHashesWithoutPathsAndAcceptsFormats16And17() {
         val jpeg = byteArrayOf(-1, -40, -1, 5)
         val hash = MessageDigest.getInstance("SHA-256").digest(jpeg).joinToString("") { "%02x".format(it) }
         val file = File(app.filesDir, "photos/local-only.jpg").apply { parentFile!!.mkdirs(); writeBytes(jpeg) }

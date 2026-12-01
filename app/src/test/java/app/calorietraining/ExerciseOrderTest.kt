@@ -134,7 +134,7 @@ class ExerciseOrderTest {
         }
     }
 
-    @Test fun format20RoundTripAndFormat19ClearsFavoritesPreservingDiary() {
+    @Test fun format21RoundTripAndFormat19ClearsFavoritesPreservingDiary() {
         FoodStore(app, "order-source.db").use { source ->
             source.save(day, FoodDraft(name = "Суп", energy = "100"))
             val modern = backup(source)

@@ -91,6 +91,58 @@ class FoodFavoritesTest {
         }
     }
 
+    @Test fun serverFavoriteWithShortBarcodeSurvivesBackupByName() {
+        val product = ServerProduct("Компот из базы", 59.0, barcode = "123")
+        val model = FoodViewModel(context, Dispatchers.IO, {
+            object : FakeProductServer() {
+                override suspend fun search(query: String, limit: Int) = listOf(product)
+            }
+        }) { emptyList() }
+        ui.setScreenshotContent { FoodContent(model.uiState.collectAsState().value, model::onEvent) }
+        ui.awaitUntil(5_000) { model.uiState.value.loaded }
+        openLunch()
+        search()
+        ui.awaitUntil(5_000) { ui.onAllNodesWithText(product.name).fetchSemanticsNodes().isNotEmpty() }
+        star(product.name, "Добавить в избранное").performClick()
+        ui.awaitUntil(5_000) { model.uiState.value.favorites.size == 1 }
+
+        val restored = restoreFavorite()
+        assertEquals(product.name, restored.food.name)
+        assertNull(restored.food.barcode)
+        assertFalse(restored.repeat)
+        star(product.name, "Убрать из избранного").performClick()
+        ui.awaitUntil(5_000) { model.uiState.value.favorites.isEmpty() }
+    }
+
+    @Test fun localFavoriteWithoutEnergySurvivesBackup() {
+        val product = MyProduct(name = "Домашний компот", energy = "", macros = Macros("0,3"))
+        FoodStore(context).use { it.saveMyProduct(product) }
+        val model = FoodViewModel(context, Dispatchers.IO, { null }) { emptyList() }
+        ui.setScreenshotContent { FoodContent(model.uiState.collectAsState().value, model::onEvent) }
+        ui.awaitUntil(5_000) { model.uiState.value.loaded }
+        openLunch()
+        ui.onNodeWithText("Мои продукты").performClick()
+        star(product.name, "Добавить в избранное").performClick()
+        ui.awaitUntil(5_000) { model.uiState.value.favorites.size == 1 }
+
+        val restored = restoreFavorite()
+        assertEquals(product.name, restored.food.name)
+        assertEquals("", restored.food.energy)
+        assertEquals(product.macros, restored.food.macros)
+        assertTrue(restored.repeat)
+    }
+
+    private fun restoreFavorite(): FavoriteFood {
+        val backup = FoodStore(context).use { source -> StringWriter().also(source::exportDiary).toString() }
+        return FoodStore(context, "favorite-review-staged").use { staged ->
+            staged.readBackup(backup.reader())
+            FoodStore(context, "favorite-review-restored").use { restored ->
+                restored.replaceFrom(staged)
+                restored.favoriteFoods().single()
+            }
+        }
+    }
+
     private fun openLunch() = ui.addInMeal(Meal.LUNCH)
 
     private fun search() = ui.onNodeWithText("Название продукта или блюда").performTextInput("компот")

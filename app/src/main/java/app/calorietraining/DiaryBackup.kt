@@ -81,6 +81,9 @@ fun FoodStore.exportDiary(output: Writer) {
 
 private fun validateRow(table: String, row: ContentValues) {
     fun field(name: String) = row.getAsString(name)
+    fun validNutrition() = listOf("energy", "protein", "fat", "carbs").all {
+        field(it).isEmpty() || field(it).amount() != null
+    }
     if ("id" in row.keySet()) require(field("id").toLong() > 0)
     if (table == "food" || table == "workout") LocalDate.parse(field("day"))
     if (table == "template_set" || table == "lifting") require(field("warmup") in setOf("0", "1"))
@@ -88,11 +91,10 @@ private fun validateRow(table: String, row: ContentValues) {
         "food_favorite" -> {
             val weighted = field("weighted")
             require(weighted in setOf("0", "1") && field("repeat_entry") in setOf("0", "1"))
-            require(field("name").isNotBlank() && field("energy").amount() != null)
+            require(field("name").isNotBlank() && validNutrition())
             field("barcode")?.let { require(validBarcode(it)) }
             require(field("favorite_key") == FoodDraft(name = field("name"), barcode = field("barcode"),
                 weighted = weighted == "1").favoriteKey())
-            require(Macros(field("protein"), field("fat"), field("carbs")).valid)
             require(field("grams").isEmpty() || field("grams").amount() != null)
             require(field("source") in setOf("", "manual", "openfoodfacts"))
         }
@@ -148,9 +150,7 @@ private fun validateRow(table: String, row: ContentValues) {
             require(field("weighted") in listOf("0", "1"))
             require(field("source") in listOf("manual", "openfoodfacts"))
             require(field("search_key") == field("name").searchableName())
-            require(listOf("energy", "protein", "fat", "carbs").all {
-                field(it).isEmpty() || field(it).amount() != null
-            })
+            require(validNutrition())
             java.time.Instant.parse(field("updated_at"))
         }
         "lifting" -> {

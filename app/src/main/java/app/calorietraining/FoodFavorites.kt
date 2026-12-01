@@ -5,9 +5,11 @@ import android.database.sqlite.SQLiteDatabase
 
 data class FavoriteFood(val food: FoodDraft, val repeat: Boolean)
 
+private fun FoodDraft.favoriteBarcode() = barcode?.takeIf(::validBarcode)
+
 internal fun FoodDraft.favoriteKey(): String {
     val (name, weighted) = foodSuggestionKey(name, weighted)
-    return barcode?.takeIf(String::isNotBlank)?.let { "barcode:$it" } ?: "name:$weighted:$name"
+    return favoriteBarcode()?.let { "barcode:$it" } ?: "name:$weighted:$name"
 }
 
 internal val favoriteFoodColumns = listOf("id", "favorite_key", "name", "brand", "barcode", "weighted",
@@ -55,7 +57,7 @@ internal fun FoodStore.toggleFavorite(favorite: FavoriteFood) {
                 put("favorite_key", key)
                 put("name", food.name)
                 put("brand", food.brand)
-                put("barcode", food.barcode)
+                put("barcode", food.favoriteBarcode())
                 put("weighted", if (food.weighted) 1 else 0)
                 put("energy", food.energy)
                 put("protein", food.macros.protein)
