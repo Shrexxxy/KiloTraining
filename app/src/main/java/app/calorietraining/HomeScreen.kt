@@ -40,6 +40,7 @@ internal data class HomeNutrition(val calories: BigDecimal, val macros: Macros, 
 
 internal class HomeData {
     var nutrition by mutableStateOf<HomeNutrition?>(null)
+    var history by mutableStateOf<DeficitHistory?>(null)
     var weights by mutableStateOf<List<Measurement>?>(null)
 }
 
@@ -61,6 +62,10 @@ internal fun HomeScreen(
     addFood: (LocalDate, Meal) -> Unit,
     openWorkout: (Workout?) -> Unit,
     home: HomeData = remember { HomeData() },
+    showingDeficit: Boolean = false,
+    openDeficit: () -> Unit = {},
+    closeDeficit: () -> Unit = {},
+    openQuestionnaire: () -> Unit = {},
 ) {
     val today = LocalDate.now(workout.clock)
     var choosingMeal by rememberSaveable { mutableStateOf(false) }
@@ -70,14 +75,15 @@ internal fun HomeScreen(
         loadError = false
         try {
             val previousWeights = home.weights
-            val (summary, recent) = withContext(Dispatchers.IO) {
+            val (summary, recent, history) = withContext(Dispatchers.IO) {
                 FoodStore(app).use { store ->
                     val entries = store.entries(today)
-                    HomeNutrition(entries.sumOf { it.calories }, entries.dailyMacros(), store.goalsFor(today)) to
-                        store.recentWeights(today)
+                    Triple(HomeNutrition(entries.sumOf { it.calories }, entries.dailyMacros(), store.goalsFor(today)),
+                        store.recentWeights(today), store.deficitHistory(today))
                 }
             }
             home.nutrition = summary
+            home.history = history
             // Сохранение веса могло завершиться после начала чтения.
             if (home.weights === previousWeights) home.weights = recent
         } catch (e: SQLException) {
@@ -85,10 +91,16 @@ internal fun HomeScreen(
         }
     }
 
+    val scroll = rememberScrollState()
+    if (showingDeficit) {
+        DeficitScreen(home.history, closeDeficit)
+        return
+    }
+
     val accents = LocalDiaryAccents.current
     Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
         Column(
-            Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp + LocalDiaryNavigationClearance.current),
+            Modifier.fillMaxSize().padding(insets).verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 16.dp + LocalDiaryNavigationClearance.current),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column {
@@ -108,8 +120,10 @@ internal fun HomeScreen(
                         }
                     }
                     home.weights = updated
+                    attempt++
                 }
             }
+            home.history?.let { WeekCard(it, openQuestionnaire, openDeficit) }
             DelayedProgress(!loadError && home.nutrition == null)
             if (active == null) GlassCard(accents.workout, Modifier.fillMaxWidth()) {
                 val last = workout.list.firstOrNull()
