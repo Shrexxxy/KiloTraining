@@ -76,6 +76,7 @@ class GoalHistoryTest {
             }
             db.execSQL("CREATE TABLE workout(id INTEGER PRIMARY KEY, day TEXT, title TEXT, minutes INTEGER)")
             db.execSQL("CREATE TABLE lifting(id INTEGER PRIMARY KEY, session INTEGER, exercise_group TEXT, exercise TEXT, weight TEXT, reps INTEGER, planned INTEGER, warmup INTEGER)")
+            db.execSQL("DROP TABLE IF EXISTS food_favorite")
             db.version = 12
         }
     }
@@ -114,7 +115,7 @@ class GoalHistoryTest {
             store.setGoals(third, DailyGoals(2000))
             store.backup()
         }
-        assertEquals("calorietraining/20", backup.getString("format"))
+        assertEquals("calorietraining/21", backup.getString("format"))
         FoodStore(context, "restored").use { store ->
             store.readBackup(backup.toString().reader())
             assertEquals(2, store.countGoals())

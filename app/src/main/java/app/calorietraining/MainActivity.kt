@@ -119,13 +119,18 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
     state.draft?.let { draft ->
         state.library?.let { foods ->
             val barcode = draft.barcode.takeIf { state.scanOutcome != null }
+            fun choose(food: FoodDraft, fromProducts: Boolean) {
+                onEvent(FoodEvent.Edit(food.copy(meal = draft.meal, mealTime = draft.mealTime,
+                    barcode = barcode ?: food.barcode, venueName = draft.venueName, photoPath = draft.photoPath),
+                    fromProducts = fromProducts))
+            }
             FoodLibrary(if (state.recipe == null && barcode == null) foods else foods.filter { it.weighted },
-                onChoose = { onEvent(FoodEvent.Edit(it.copy(meal = draft.meal, mealTime = draft.mealTime,
-                    barcode = barcode ?: it.barcode, venueName = draft.venueName, photoPath = draft.photoPath),
-                    fromProducts = it in foods)) },
+                onChoose = { choose(it, false) }, onChooseLocal = { choose(it, true) },
                 onClose = { onEvent(FoodEvent.BackToEditor) }, modifier = modifier,
                 search = { onEvent(FoodEvent.FindFood(it)) }, online = state.online,
-                onManage = { onEvent(FoodEvent.ManageProducts) })
+                onManage = { onEvent(FoodEvent.ManageProducts) }, favorites = state.favorites,
+                toggleFavorite = { onEvent(FoodEvent.ToggleFavorite(it)) },
+                onQueryChanged = { onEvent(FoodEvent.ClearFoodSearch) })
             return
         }
         val portionDay = state.portionDay
@@ -419,26 +424,27 @@ private fun FoodEditor(draft: FoodDraft, state: FoodUiState, onEvent: (FoodEvent
                     label = { Text("Название") }, singleLine = true)
                 if (state.recipe == null) VenueEditorFields(draft, state.venues, state.busy, onEvent)
                 if (scanCode == null && draft.barcode != null && state.hint.isNotBlank()) Text(state.hint, style = MaterialTheme.typography.bodySmall)
+                if (state.recipe == null) {
+                    DiaryTextField(draft.mealTime, { edit(draft.copy(mealTime = it)) }, Modifier.fillMaxWidth(),
+                        label = { Text("Время еды") }, placeholder = { Text("ЧЧ:ММ") }, singleLine = true,
+                        isError = !validMealTime(draft.mealTime), supportingText = { Text("Можно оставить пустым") })
+                }
+                Text(if (draft.weighted) "КБЖУ на 100 г" else "КБЖУ за порцию",
+                    style = MaterialTheme.typography.titleMedium)
                 if (draft.barcode == null && state.recipe == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DiaryFilterChip(selected = !draft.weighted, label = { Text("За порцию") },
                         onClick = { if (draft.weighted) edit(draft.copy(weighted = false, energy = "", macros = Macros())) })
                     DiaryFilterChip(selected = draft.weighted, label = { Text("На 100 г") },
                         onClick = { if (!draft.weighted) edit(draft.copy(weighted = true, energy = "", macros = Macros())) })
                 }
-                if (state.recipe == null) {
-                    DiaryTextField(draft.mealTime, { edit(draft.copy(mealTime = it)) }, Modifier.fillMaxWidth(),
-                        label = { Text("Время еды") }, placeholder = { Text("ЧЧ:ММ") }, singleLine = true,
-                        isError = !validMealTime(draft.mealTime), supportingText = { Text("Можно оставить пустым") })
-                }
                 if (draft.weighted) AmountField(if (state.recipe == null) "Вес порции, г" else "Вес ингредиента, г", draft.grams, true) { edit(draft.copy(grams = it)) }
                 if (draft.weighted && !scanNeedsLabel && state.recipe == null) {
                     TextButton(onClick = { labelOpen = true }, enabled = !state.busy) { Text("Ввести с этикетки") }
                 }
+                Text("Если значение неизвестно, оставьте поле пустым", style = MaterialTheme.typography.bodySmall)
                 AmountField(if (draft.weighted) "Ккал на 100 г" else "Ккал на порцию", draft.energy, true) {
                     edit(draft.copy(energy = it))
                 }
-                Text(if (draft.weighted) "БЖУ на 100 г" else "БЖУ за порцию", style = MaterialTheme.typography.titleMedium)
-                Text("Если значение неизвестно, оставьте поле пустым", style = MaterialTheme.typography.bodySmall)
                 AmountField("Белки, г", draft.macros.protein, true) { edit(draft.copy(macros = draft.macros.copy(protein = it))) }
                 AmountField("Жиры, г", draft.macros.fat, true) { edit(draft.copy(macros = draft.macros.copy(fat = it))) }
                 AmountField("Углеводы, г", draft.macros.carbs, true) { edit(draft.copy(macros = draft.macros.copy(carbs = it))) }

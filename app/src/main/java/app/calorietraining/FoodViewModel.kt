@@ -52,6 +52,7 @@ data class FoodUiState(
     val venueTab: Boolean = false,
     val openVenue: Venue? = null,
     val venueDishes: List<FoodDraft> = emptyList(),
+    val favorites: List<FavoriteFood> = emptyList(),
     val portionDay: LocalDate? = null
 )
 
@@ -60,6 +61,8 @@ sealed interface FoodEvent {
     data class RepeatFood(val food: FoodDraft) : FoodEvent
     data class PortionDay(val day: LocalDate) : FoodEvent
     data class Edit(val value: FoodDraft, val fromProducts: Boolean? = null) : FoodEvent
+    data object ClearFoodSearch : FoodEvent
+    data class ToggleFavorite(val favorite: FavoriteFood) : FoodEvent
     data class FindFood(val term: String) : FoodEvent
     data class AddInMeal(val meal: Meal, val day: LocalDate? = null) : FoodEvent
     data class AddNextMeal(val day: LocalDate) : FoodEvent
@@ -122,7 +125,7 @@ class FoodViewModel internal constructor(
 
     fun onEvent(event: FoodEvent) {
         val current = state.value
-        if (current.busy) {
+        if (current.busy && event !is FoodEvent.FindFood && event != FoodEvent.ClearFoodSearch) {
             if (event is FoodEvent.VenuePhoto) event.capture?.delete()
             return
         }
@@ -176,6 +179,11 @@ class FoodViewModel internal constructor(
                 state.value = current.copy(draft = draft, error = null, library = null,
                     ingredientFromProducts = event.fromProducts ?: current.ingredientFromProducts)
             }
+            FoodEvent.ClearFoodSearch -> {
+                searchJob?.cancel()
+                state.value = current.copy(online = CatalogSearch.Idle)
+            }
+            is FoodEvent.ToggleFavorite -> toggleFavorite(event.favorite)
             is FoodEvent.FindFood -> findFood(event.term.trim())
             FoodEvent.BackToEditor -> state.value = current.copy(library = null)
             FoodEvent.ManageProducts -> state.value = current.copy(managingProducts = true)
@@ -291,7 +299,7 @@ class FoodViewModel internal constructor(
                             draft = null, recipes = null, recipe = null)
                         base.copy(addingMeal = meal ?: nextMealToFill(base.rows.map { it.meal }),
                             frequent = store.frequentFoods(day), recent = store.foodSuggestions(day, 12),
-                            myProducts = store.myProducts(), venues = store.venues(),
+                            myProducts = store.myProducts(), venues = store.venues(), favorites = store.favoriteFoods(),
                             venueTab = false, openVenue = null, online = CatalogSearch.Idle, error = null)
                     }
                 }
@@ -392,6 +400,23 @@ class FoodViewModel internal constructor(
 
     private var searchJob: kotlinx.coroutines.Job? = null
 
+    private fun toggleFavorite(favorite: FavoriteFood) {
+        state.value = state.value.copy(busy = true, error = null)
+        viewModelScope.launch {
+            try {
+                val favorites = withContext(io) {
+                    FoodStore(getApplication()).use { store ->
+                        store.toggleFavorite(favorite)
+                        store.favoriteFoods()
+                    }
+                }
+                state.value = state.value.copy(favorites = favorites, busy = false)
+            } catch (_: SQLException) {
+                state.value = state.value.copy(busy = false, error = "Не удалось изменить избранное")
+            }
+        }
+    }
+
     private fun findFood(term: String) {
         if (term.length < 2 || (state.value.library == null && state.value.addingMeal == null)) return
         searchJob?.cancel()
@@ -469,7 +494,7 @@ class FoodViewModel internal constructor(
                 val snapshot = withContext(io) {
                     FoodStore(getApplication()).use { store ->
                         fun snapshot() = FoodUiState(day = day, rows = store.entries(day),
-                            goals = store.goalsFor(day), loaded = true, venues = store.venues(),
+                            goals = store.goalsFor(day), loaded = true, venues = store.venues(), favorites = store.favoriteFoods(),
                             recipes = if (showRecipes) store.recipes() else null,
                             addingMeal = current.addingMeal.takeIf { showRecipes },
                             myProducts = current.myProducts.takeIf { showRecipes }.orEmpty(),

@@ -50,9 +50,9 @@ private fun readCatalog(connection: HttpURLConnection): JSONObject? {
 
 internal fun JSONObject.asProduct(): Product {
     val nutrients = optJSONObject("nutriments")
-    fun nutrient(key: String) = nutrients?.optString(key)?.takeIf { it.amount() != null }.orEmpty()
+    fun nutrient(key: String, scale: Int) = nutrients?.optString(key)?.amount()?.roundedNutrition(scale).orEmpty()
     return Product(optString("product_name_ru").ifBlank { optString("product_name") },
-        nutrient("energy-kcal_100g"), Macros(nutrient("proteins_100g"), nutrient("fat_100g"), nutrient("carbohydrates_100g")), catalogBrand())
+        nutrient("energy-kcal_100g", 0), Macros(nutrient("proteins_100g", 1), nutrient("fat_100g", 1), nutrient("carbohydrates_100g", 1)), catalogBrand())
 }
 
 private fun productUrl(code: String): URL {

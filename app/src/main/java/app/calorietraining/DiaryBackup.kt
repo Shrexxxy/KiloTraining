@@ -25,6 +25,7 @@ private val tables = linkedMapOf(
     "user_profile" to listOf("id", "sex", "birth_year", "height_cm", "activity", "goal_kind", "updated_at"),
     "exercise_muscle" to listOf("exercise_key", "muscle", "is_primary"),
     "exercise_favorite" to listOf("name"),
+    "food_favorite" to favoriteFoodColumns,
 )
 
 private val legacyProductColumns = listOf("code", "name", "energy", "protein", "fat", "carbs")
@@ -40,8 +41,8 @@ private val workoutTimeFields = mapOf(
 )
 private val nullableTimeFields = setOf("started_at", "finished_at", "done_at")
 
-private const val FORMAT_VERSION = 20
-private val photoHashFields = mapOf("food" to "photo_hash", "venue" to "logo_hash")
+private const val FORMAT_VERSION = 21
+private val photoHashFields = mapOf("food" to "photo_hash", "venue" to "logo_hash", "food_favorite" to "photo_hash")
 private const val FORMAT = "calorietraining/$FORMAT_VERSION"
 
 internal inline fun SQLiteDatabase.atomic(block: () -> Unit) {
@@ -84,6 +85,17 @@ private fun validateRow(table: String, row: ContentValues) {
     if (table == "food" || table == "workout") LocalDate.parse(field("day"))
     if (table == "template_set" || table == "lifting") require(field("warmup") in setOf("0", "1"))
     when (table) {
+        "food_favorite" -> {
+            val weighted = field("weighted")
+            require(weighted in setOf("0", "1") && field("repeat_entry") in setOf("0", "1"))
+            require(field("name").isNotBlank() && field("energy").amount() != null)
+            field("barcode")?.let { require(validBarcode(it)) }
+            require(field("favorite_key") == FoodDraft(name = field("name"), barcode = field("barcode"),
+                weighted = weighted == "1").favoriteKey())
+            require(Macros(field("protein"), field("fat"), field("carbs")).valid)
+            require(field("grams").isEmpty() || field("grams").amount() != null)
+            require(field("source") in setOf("", "manual", "openfoodfacts"))
+        }
         "exercise_favorite" -> require(field("name").isNotBlank())
         "exercise_muscle" -> {
             require(field("exercise_key").isNotBlank())
@@ -196,7 +208,7 @@ fun FoodStore.readBackup(input: Reader): String {
                     while (json.hasNext()) {
                         val field = json.nextName()
                         require(field in columns && !row.containsKey(field))
-                        if ((key == "my_product" && field == "barcode" || key == "food" && field == "venue_id" || field in nullableTimeFields || field == photoHashFields[key]) &&
+                        if ((key in setOf("my_product", "food_favorite") && field == "barcode" || key == "food" && field == "venue_id" || field in nullableTimeFields || field == photoHashFields[key]) &&
                             json.peek() == JsonToken.NULL) {
                             json.nextNull()
                             row.putNull(field)
@@ -283,6 +295,7 @@ fun FoodStore.readBackup(input: Reader): String {
             }
             json.endObject()
             val expected = tables.keys.toMutableSet()
+            if (version < 21) expected.remove("food_favorite")
             if (version < 20) expected.remove("exercise_favorite")
             require(version >= 18 || !hasPhotoHash)
             if (version < 17) expected.remove("exercise_muscle")
@@ -340,7 +353,7 @@ fun FoodStore.readBackup(input: Reader): String {
 fun FoodStore.replaceFrom(staged: FoodStore) {
     val db = writableDatabase
     db.atomic {
-        db.rawQuery("SELECT photo_path FROM food UNION SELECT logo_path FROM venue", null).use {
+        db.rawQuery("SELECT photo_path FROM food UNION SELECT logo_path FROM venue UNION SELECT photo_path FROM food_favorite", null).use {
             while (it.moveToNext()) it.getString(0)?.let(unusedPhotos::add)
         }
         clearRecipeDraft()

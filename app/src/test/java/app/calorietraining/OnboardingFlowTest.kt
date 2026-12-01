@@ -27,6 +27,17 @@ class OnboardingFlowTest {
     private val instance = mutableIntStateOf(0)
     private lateinit var screen: ScreenCapture
 
+    @Test fun firstStepButtonsHaveVerticalSpacing() = checkFirstStep(ThemeMode.DARK)
+    @Test fun firstStepButtonsHaveVerticalSpacingLight() = checkFirstStep(ThemeMode.LIGHT)
+
+    private fun checkFirstStep(mode: ThemeMode) {
+        launch(mode)
+        val next = ui.onNodeWithText("Далее").getUnclippedBoundsInRoot()
+        val back = ui.onNodeWithText("Назад").getUnclippedBoundsInRoot()
+        assertTrue(back.top - next.bottom >= androidx.compose.ui.unit.Dp(12f))
+        screen.captureScreen("onboarding-spacing-${mode.name.lowercase()}.png").recycle()
+    }
+
     @Test fun savesCalculatedGoalAndTodaysMeasurement() {
         launch()
         screen.captureScreen("onboarding-goal-dark.png")

@@ -122,10 +122,11 @@ class ExerciseOrderTest {
             it.save(day, FoodDraft(name = "Суп", energy = "100"))
             it.writableDatabase.execSQL("DROP TABLE IF EXISTS exercise_favorite")
             it.writableDatabase.execSQL("DROP TABLE recipe_draft")
+            it.writableDatabase.execSQL("DROP TABLE IF EXISTS food_favorite")
             it.writableDatabase.version = 21
         }
         FoodStore(app, name).use {
-            assertEquals(23, it.readableDatabase.version)
+            assertEquals(24, it.readableDatabase.version)
             it.readableDatabase.rawQuery("SELECT name FROM exercise_favorite", null).use { rows ->
                 assertFalse(rows.moveToFirst())
             }
@@ -136,7 +137,7 @@ class ExerciseOrderTest {
     @Test fun format20RoundTripAndFormat19ClearsFavoritesPreservingDiary() {
         FoodStore(app, "order-source.db").use { source ->
             source.save(day, FoodDraft(name = "Суп", energy = "100"))
-            val modern = backup(source).put("format", "calorietraining/20")
+            val modern = backup(source)
                 .put("exercise_favorite", org.json.JSONArray().put(JSONObject().put("name", pullover)))
             FoodStore(app, "order-destination.db").use { destination ->
                 FoodStore(app, "order-import20.db").use { staging ->
@@ -144,9 +145,10 @@ class ExerciseOrderTest {
                     destination.replaceFrom(staging)
                 }
                 val restored = backup(destination)
-                assertEquals("calorietraining/20", restored.getString("format"))
+                assertEquals("calorietraining/21", restored.getString("format"))
                 assertEquals(listOf(pullover), favorites(restored))
                 restored.put("format", "calorietraining/19").remove("exercise_favorite")
+                restored.remove("food_favorite")
                 FoodStore(app, "order-import19.db").use { staging ->
                     staging.readBackup(restored.toString().reader())
                     destination.replaceFrom(staging)

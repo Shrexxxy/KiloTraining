@@ -97,7 +97,8 @@ internal fun FoodStore.cleanUnusedPhotos() {
         for (path in unusedPhotos) {
             val referenced = db.rawQuery(
                 """SELECT 1 FROM food WHERE photo_path = ?
-                   UNION ALL SELECT 1 FROM venue WHERE logo_path = ? LIMIT 1""", arrayOf(path, path)
+                   UNION ALL SELECT 1 FROM venue WHERE logo_path = ?
+                   UNION ALL SELECT 1 FROM food_favorite WHERE photo_path = ? LIMIT 1""", arrayOf(path, path, path)
             ).use { it.moveToFirst() }
             if (!referenced) {
                 val file = File(path).canonicalFile

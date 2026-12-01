@@ -31,10 +31,11 @@ class WorkoutListTest {
                 carbs TEXT NOT NULL, source TEXT NOT NULL, search_key TEXT NOT NULL, updated_at TEXT NOT NULL)""")
             db.execSQL("CREATE TABLE goal(start_day TEXT PRIMARY KEY, kcal INTEGER, protein INTEGER, fat INTEGER, carbs INTEGER)")
             db.createLegacyFoodTable()
+            db.execSQL("DROP TABLE IF EXISTS food_favorite")
             db.version = 14
         }
         FoodStore(app, "workout-v14").use { store ->
-            assertEquals(23, store.readableDatabase.version)
+            assertEquals(24, store.readableDatabase.version)
             assertEquals(listOf("2026-11-20", "Старая", "30", null, null, "0"),
                 store.row("SELECT day,title,minutes,started_at,finished_at,live FROM workout WHERE id=7"))
             assertEquals(listOf("7", "Жим", "40", "10", null),
@@ -44,7 +45,7 @@ class WorkoutListTest {
 
     @Test fun backup15RetainsWorkoutTimestamps() {
         FoodStore(app).use { source ->
-            assertEquals("calorietraining/20", JSONObject(source.backup()).getString("format"))
+            assertEquals("calorietraining/21", JSONObject(source.backup()).getString("format"))
             val id = source.fixture("Живая", "2026-11-23T19:05", live = true)
             source.writableDatabase.execSQL("UPDATE workout SET finished_at='2026-11-23T20:01',minutes=56 WHERE id=?", arrayOf(id))
             source.fixtureSet(id, "bench", "Жим", "60", "8", "2026-11-23T19:12:30")

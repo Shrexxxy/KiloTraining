@@ -92,10 +92,11 @@ class MyProductsTest {
             db.execSQL("CREATE TABLE workout(id INTEGER PRIMARY KEY, day TEXT, title TEXT, minutes INTEGER)")
             db.execSQL("CREATE TABLE lifting(id INTEGER PRIMARY KEY, session INTEGER, exercise_group TEXT, exercise TEXT, weight TEXT, reps INTEGER, planned INTEGER, warmup INTEGER)")
             db.execSQL("CREATE TABLE goal(start_day TEXT PRIMARY KEY, kcal INTEGER, protein INTEGER, fat INTEGER, carbs INTEGER)")
+            db.execSQL("DROP TABLE IF EXISTS food_favorite")
             db.version = 13
         }
         FoodStore(context).use { store ->
-            assertEquals(23, store.readableDatabase.version)
+            assertEquals(24, store.readableDatabase.version)
             assertEquals(3, store.myProducts().size)
             assertEquals("openfoodfacts", store.myProductByBarcode(code)?.source)
             assertEquals("200", store.myProducts("творог 5%").single().energy)
@@ -114,7 +115,7 @@ class MyProductsTest {
             store.exportDiary(output)
             store.myProducts()
         }
-        assertTrue(output.toString().contains("calorietraining/20"))
+        assertTrue(output.toString().contains("calorietraining/21"))
         FoodStore(context, "import13.db").use { store ->
             assertTrue(store.readBackup(StringReader(output.toString())).contains("Продуктов: 2"))
             assertEquals(saved, store.myProducts())
@@ -156,7 +157,7 @@ class MyProductsTest {
         assertEquals(listOf(coffee.name), store.myProducts().map { it.name })
     }
 
-    @Test fun foodSearchListsLocalCardsWithoutNetwork() = FoodStore(context).use { store ->
+    @Test fun foodSearchListsLocalCardsBeforeCatalogResults() = FoodStore(context).use { store ->
         val cards = seed(store)
         val state = mutableStateOf(FoodUiState(loaded = true))
         var selected: FoodDraft? = null
@@ -167,7 +168,6 @@ class MyProductsTest {
                         addingMeal = event.meal, myProducts = cards
                     )
                     is FoodEvent.RepeatFood -> selected = event.food
-                    is FoodEvent.FindFood -> error("Локальный поиск не обращается к сети")
                     else -> Unit
                 }
             })

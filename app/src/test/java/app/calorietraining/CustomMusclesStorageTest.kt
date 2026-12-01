@@ -33,10 +33,11 @@ class CustomMusclesStorageTest {
             db.execSQL("INSERT INTO workout VALUES(7,'Моя тренировка')")
             db.createLegacyFoodTable()
             db.createVenues()
+            db.execSQL("DROP TABLE IF EXISTS food_favorite")
             db.version = 18
         }
         FoodStore(app, "muscles-v18").use { store ->
-            assertEquals(23, store.readableDatabase.version)
+            assertEquals(24, store.readableDatabase.version)
             store.readableDatabase.rawQuery("SELECT title FROM workout WHERE id = 7", null).use {
                 assertTrue(it.moveToFirst())
                 assertEquals("Моя тренировка", it.getString(0))
@@ -48,13 +49,15 @@ class CustomMusclesStorageTest {
     @Test fun backup17RoundTripsAndBackup16ClearsSelection() {
         FoodStore(app).use { store ->
             val backup = store.emptyBackup()
-            assertEquals("calorietraining/20", backup.getString("format"))
+            assertEquals("calorietraining/21", backup.getString("format"))
             store.saveCustomMuscles("Мой жим", chestAndTriceps.primary, chestAndTriceps.secondary)
             val exported = store.emptyBackup()
             store.restore(backup)
             assertTrue(store.customMuscles().isEmpty())
             store.restore(exported)
             assertEquals(mapOf("мой жим" to chestAndTriceps), store.customMuscles())
+
+            backup.remove("food_favorite")
 
             backup.remove("exercise_favorite")
             backup.put("format", "calorietraining/16").remove("exercise_muscle")
