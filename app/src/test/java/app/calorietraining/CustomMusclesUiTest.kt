@@ -119,11 +119,11 @@ class CustomMusclesUiTest {
         SlowReadApplication.readGate = readGate
         try {
             ui.onNode(icon).performClick()
-            // Чтение задержано чуть дольше старого ожидания, но освобождается независимо от UI.
-            val release = timer.schedule({ readGate.countDown() }, 5_500, TimeUnit.MILLISECONDS)
             ui.awaitUntil(5000) { readEntered.count == 0L }
             awaitMusclesScreen()
             ui.onNodeWithText("Сохранить").assertDoesNotExist()
+            // Чтение задержано чуть дольше старого ожидания, но освобождается независимо от UI.
+            val release = timer.schedule({ readGate.countDown() }, 5_500, TimeUnit.MILLISECONDS)
             release.get(10, TimeUnit.SECONDS)
             awaitMusclesEditor()
         } finally {
