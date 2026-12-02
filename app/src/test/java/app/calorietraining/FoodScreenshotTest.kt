@@ -108,14 +108,30 @@ class FoodScreenshotTest {
         capture("portion")
     }
 
+    @Test fun favoritesDark() = favorites(ThemeMode.DARK)
+    @Test fun favoritesLight() = favorites(ThemeMode.LIGHT)
+
+    private fun favorites(mode: ThemeMode) = captureState(mode,
+        FoodUiState(loaded = true, addingMeal = Meal.LUNCH, favorites = listOf(
+            FavoriteFood(FoodDraft(name = "Компот", weighted = true, energy = "59"), repeat = false),
+            FavoriteFood(FoodDraft(name = "Овсяная каша", weighted = true, energy = "140"), repeat = true)
+        )), "favorites-${mode.name.lowercase()}.png")
+
     @Test fun mealsEditorDark() = captureEditor(ThemeMode.DARK, "meals-editor-dark.png")
 
     @Test fun mealsEditorLight() = captureEditor(ThemeMode.LIGHT, "meals-editor-light.png")
 
-    private fun captureEditor(mode: ThemeMode, filename: String) = captureState(mode,
-        FoodUiState(loaded = true, addingMeal = Meal.LUNCH,
+    private fun captureEditor(mode: ThemeMode, filename: String) {
+        val state = FoodUiState(loaded = true, addingMeal = Meal.LUNCH,
             draft = FoodDraft(name = "Гречка", weighted = true, energy = "110", grams = "150",
-                meal = Meal.LUNCH, mealTime = "13:00", macros = Macros("4", "1", "22"))), filename)
+                meal = Meal.LUNCH, mealTime = "13:00", macros = Macros("4", "1", "22")))
+        val screen = ui.setScreenshotContent(mode) {
+            DiaryBackground(food = true) { FoodContent(state, {}) }
+        }
+        screen.captureScreen(filename).recycle()
+        ui.onNodeWithText("В порции: 165 ккал").performScrollTo().assertIsDisplayed()
+        screen.captureScreen("meals-editor-nutrition-${mode.name.lowercase()}.png").recycle()
+    }
 
     private fun capture(mode: ThemeMode, filename: String, fontScale: Float = 1f) {
         fun food(id: Long, name: String, kcal: Int, protein: Int, meal: Meal, time: String) =

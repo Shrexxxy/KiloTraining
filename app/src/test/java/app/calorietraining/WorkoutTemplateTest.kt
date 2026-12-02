@@ -101,6 +101,7 @@ class WorkoutTemplateTest {
             db.execSQL("INSERT INTO workout VALUES(1,?,'')", arrayOf(day.toString()))
             db.execSQL("INSERT INTO lifting VALUES(1,1,'a','Жим лёжа','40',10,0)")
             db.createLegacyFoodTable()
+            db.execSQL("DROP TABLE IF EXISTS food_favorite")
             db.version = 8
         }
         FoodStore(context, "legacy").use { store ->

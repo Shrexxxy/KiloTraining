@@ -2,6 +2,7 @@ package app.calorietraining
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -34,6 +35,21 @@ class FoodScreenTest {
                 composeTestRule.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty()
         }
         text(value).assertIsDisplayed()
+    }
+
+    @Test fun nutritionHeadingChangesWithEntryBasis() {
+        text("Питание").performClick()
+        expectTotal("Обед")
+        composeTestRule.addInMeal(Meal.LUNCH)
+        text("Новый продукт").performClick()
+        text("КБЖУ за порцию").assertExists()
+        text("На 100 г").performClick()
+        text("КБЖУ на 100 г").assertExists()
+        text("Ккал на 100 г").assertExists()
+        val order = listOf("Время еды", "КБЖУ на 100 г", "На 100 г", "Вес порции, г", "Ввести с этикетки",
+            "Если значение неизвестно, оставьте поле пустым", "Ккал на 100 г", "Белки, г")
+            .map { text(it).getUnclippedBoundsInRoot().top }
+        org.junit.Assert.assertTrue(order.zipWithNext().all { (first, second) -> first < second })
     }
 
     @Test fun manualMealsSurviveReopeningAndBelongToSelectedDate() {

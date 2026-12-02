@@ -58,6 +58,7 @@ class RecipeTest {
             db.execSQL("INSERT INTO workout VALUES(1,'2026-11-01','Верх А')")
             db.execSQL("CREATE TABLE lifting(id INTEGER PRIMARY KEY, session INTEGER, exercise_group TEXT, exercise TEXT, weight TEXT, reps INTEGER, planned INTEGER, warmup INTEGER)")
             db.createLegacyFoodTable()
+            db.execSQL("DROP TABLE IF EXISTS food_favorite")
             db.version = 9
         }
         FoodStore(context, "beforeRecipes").use { store ->
@@ -87,10 +88,11 @@ class RecipeTest {
             store.saveMyProduct(MyProduct(name = "Рис", energy = "350"))
             store.setExerciseFavorite("Жим узкий", true)
             store.writableDatabase.execSQL("DROP TABLE IF EXISTS recipe_draft")
+            store.writableDatabase.execSQL("DROP TABLE IF EXISTS food_favorite")
             store.writableDatabase.version = 22
         }
         FoodStore(app).use { store ->
-            assertEquals(23, store.readableDatabase.version)
+            assertEquals(24, store.readableDatabase.version)
             assertEquals("Плов", store.recipes().single().name)
             assertEquals("Рис", store.myProducts().single().name)
             assertEquals(setOf("Жим узкий"), store.exerciseHistory().favorites)
@@ -104,7 +106,7 @@ class RecipeTest {
                 "INSERT INTO recipe_draft(id,name,cooked,ingredients) VALUES(1,'Черновик','200','[]')")
             val backup = StringWriter().also(store::exportDiary).toString()
             val json = org.json.JSONObject(backup)
-            assertEquals("calorietraining/20", json.getString("format"))
+            assertEquals("calorietraining/21", json.getString("format"))
             assertFalse(json.has("recipe_draft"))
             assertFalse(backup.contains("Черновик"))
             store.readBackup(backup.reader())

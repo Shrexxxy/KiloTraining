@@ -144,6 +144,7 @@ private fun OnboardingContent(
                     GlassButton(save, accents.kcal, Modifier.fillMaxWidth(), canContinue && !saving, GlassButtonStyle.Liquid) {
                         Text(if (saving) "Сохраняем…" else "Сохранить цель")
                     }
+                    Spacer(Modifier.height(8.dp))
                     OutlinedButton(edit, Modifier.fillMaxWidth(), enabled = canContinue && !saving,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.onSurface),
                         border = BorderStroke(1.dp, palette.outline)) {
@@ -152,6 +153,7 @@ private fun OnboardingContent(
                 } else {
                     GlassButton(next, accents.kcal, Modifier.fillMaxWidth(), canContinue, GlassButtonStyle.Liquid) { Text("Далее") }
                 }
+                Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     GlassButton(back, accents.kcal, enabled = !saving) { Text("Назад") }
                     TextButton(skip, enabled = !saving) { Text("Пропустить") }

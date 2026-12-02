@@ -45,7 +45,8 @@ internal fun Context.photoHash(path: String?) = localPhoto(path)?.photoHash()
 
 internal enum class PhotoColumn(val table: String, val path: String, val hash: String) {
     FOOD("food", "photo_path", "photo_hash"),
-    VENUE("venue", "logo_path", "logo_hash")
+    VENUE("venue", "logo_path", "logo_hash"),
+    FAVORITE("food_favorite", "photo_path", "photo_hash")
 }
 
 internal data class DiaryPhoto(val column: PhotoColumn, val id: Long, val path: String?, val hash: String?) {

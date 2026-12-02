@@ -14,6 +14,9 @@ private val decimalInput = Regex("""[0-9]+(?:[.,][0-9]+)?""")
 internal fun String.amount(): BigDecimal? =
     trim().takeIf(decimalInput::matches)?.replace(',', '.')?.toBigDecimalOrNull()
 
+internal fun BigDecimal.roundedNutrition(scale: Int): String =
+    setScale(scale, RoundingMode.HALF_UP).display()
+
 fun BigDecimal.display(): String = stripTrailingZeros().toPlainString().replace('.', ',')
 
 /** Число для табло веса: всегда одна цифра после запятой. */
@@ -119,7 +122,7 @@ internal fun SQLiteDatabase.importLegacyGoals(kcal: Int, protein: Int, fat: Int,
 
 class FoodStore(internal val context: Context, databaseName: String = "food.db",
     internal val clock: java.time.Clock = java.time.Clock.systemDefaultZone(),
-) : SQLiteOpenHelper(context, databaseName, null, 23) {
+) : SQLiteOpenHelper(context, databaseName, null, 24) {
     internal val unusedPhotos = mutableSetOf<String>()
     private fun createLegacyCalorieTable(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE daily_goal (id INTEGER PRIMARY KEY CHECK(id=1), kcal INTEGER NOT NULL CHECK(kcal>0))")
@@ -247,6 +250,7 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         db.addPhotoHashes()
         db.createExerciseFavorites()
         createRecipeDraftTable(db)
+        db.createFoodFavorites()
     }
 
     private fun createUserProfileAndZeroCarbs(db: SQLiteDatabase) {
@@ -296,6 +300,7 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         if (oldVersion < 21) db.splitShoulders()
         if (oldVersion < 22) db.createExerciseFavorites()
         if (oldVersion < 23) createRecipeDraftTable(db)
+        if (oldVersion < 24) db.createFoodFavorites()
     }
 
     fun entries(day: LocalDate): List<FoodEntry> = readableDatabase.rawQuery(

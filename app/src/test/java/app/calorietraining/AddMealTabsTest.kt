@@ -49,6 +49,27 @@ class AddMealTabsTest {
         }
     }
 
+    @Test fun barcodeEntryHasHeadingWithoutBasisChips() {
+        ui.setScreenshotContent {
+            FoodContent(FoodUiState(loaded = true, draft = FoodDraft(name = "Кефир",
+                barcode = "11111111", weighted = true, energy = "50")), {})
+        }
+        ui.onNodeWithText("КБЖУ на 100 г").assertExists()
+        ui.onNodeWithText("За порцию").assertDoesNotExist()
+        ui.onNodeWithText("На 100 г").assertDoesNotExist()
+    }
+
+    @Test fun recipeIngredientHasHeadingWithoutBasisChips() {
+        ui.setScreenshotContent {
+            FoodContent(FoodUiState(loaded = true, recipe = Recipe(name = "Суп"),
+                draft = FoodDraft(name = "Морковь", weighted = true, energy = "35")), {})
+        }
+        ui.onNodeWithText("КБЖУ на 100 г").assertExists()
+        ui.onNodeWithText("За порцию").assertDoesNotExist()
+        ui.onNodeWithText("На 100 г").assertDoesNotExist()
+        ui.onNodeWithText("Вес ингредиента, г").assertExists()
+    }
+
     private fun checkTabs(fontScale: Float) {
         val screen = ui.setScreenshotContent {
             val density = Density(LocalDensity.current.density, fontScale)
@@ -64,7 +85,10 @@ class AddMealTabsTest {
             }
         }
         ui.onNodeWithText("Добавить · Обед").assertIsDisplayed()
-        val labels = listOf("Из дневника", "Мои продукты", "Рецепты", "Заведения")
+        val labels = listOf("Избранное", "Из дневника", "Мои продукты", "Рецепты", "Заведения")
+        ui.onNodeWithText("Из дневника").assertIsSelected()
+        ui.onNodeWithText("Избранное").performClick()
+        ui.onNodeWithText("Отметьте продукт звёздочкой, и он появится здесь").assertIsDisplayed()
         val lineCounts = labels.associateWith { label ->
             val layouts = mutableListOf<TextLayoutResult>()
             ui.onNodeWithText(label, useUnmergedTree = true)

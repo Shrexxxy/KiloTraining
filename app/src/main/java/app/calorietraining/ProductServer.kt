@@ -34,9 +34,9 @@ internal data class ServerProduct(
     val source: String = "phone"
 ) {
     fun toDraft(): FoodDraft {
-        fun Double?.text() = this?.toBigDecimal()?.display().orEmpty()
-        return MyProduct(name = name, brand = brand, barcode = barcode, energy = kcal.text(),
-            macros = Macros(protein.text(), fat.text(), carbs.text()),
+        fun Double?.text(scale: Int) = this?.toBigDecimal()?.roundedNutrition(scale).orEmpty()
+        return MyProduct(name = name, brand = brand, barcode = barcode, energy = kcal.text(0),
+            macros = Macros(protein.text(1), fat.text(1), carbs.text(1)),
             source = if (source == "openfoodfacts") source else "manual").toDraft()
     }
 

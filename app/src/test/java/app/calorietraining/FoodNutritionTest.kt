@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.*
@@ -37,6 +38,24 @@ class FoodNutritionTest {
         }
     }
 
+    @Test fun upgradesVersion23WithoutChangingDiary() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "favorites-upgrade"
+        val day = LocalDate.now()
+        FoodStore(context, name).use { store ->
+            store.save(day, FoodDraft(name = "Компот", energy = "59"))
+            store.writableDatabase.execSQL("DROP TABLE IF EXISTS food_favorite")
+            store.writableDatabase.version = 23
+        }
+        FoodStore(context, name).use { store ->
+            assertEquals(24, store.readableDatabase.version)
+            assertEquals("Компот", store.entries(day).single().name)
+            store.readableDatabase.rawQuery("SELECT * FROM food_favorite", null).use {
+                assertEquals(0, it.count)
+            }
+        }
+    }
+
     @Test fun incompleteDayKeepsOnlyKnownTotals() {
         val a = FoodEntry(1,"A","80","",80.toBigDecimal(), macros = Macros("4","0","8"))
         val b = FoodEntry(2,"B","50","",50.toBigDecimal(), macros = Macros("2","","0"))
@@ -65,9 +84,66 @@ class FoodNutritionTest {
                 online = CatalogSearch.Results("кефир", listOf(FoodDraft(name="Кефир", weighted=true, energy="50"))))
         } }
         compose.onNodeWithText("Название продукта или блюда").performTextInput("кефир")
-        compose.onNodeWithText("Найти в интернете").performClick()
+        compose.onNodeWithText("Найти в интернете").assertDoesNotExist()
+        compose.awaitUntil(5_000) { request == "кефир" }
         assertEquals("кефир", request)
         compose.onNodeWithText("Кефир").performClick()
         assertEquals("50", chosen?.energy)
+    }
+    @Test fun serverNutritionUsesRoundedDisplayValues() {
+        val product = ServerProduct("Компот", 58.73899999999999, protein = 0.30000000000000004).toDraft()
+        assertEquals("59", product.energy)
+        assertEquals("0,3", product.macros.protein)
+        assertEquals("84", ServerProduct("Морс", 83.64).toDraft().energy)
+    }
+
+    @Test fun searchWaitsAfterLastEditAndIgnoresOneCharacter() {
+        val requests = mutableListOf<String>()
+        compose.mainClock.autoAdvance = false
+        compose.setContent { MaterialTheme {
+            FoodLibrary(emptyList(), {}, {}, search = { requests.add(it) }, online = CatalogSearch.Idle)
+        } }
+        val input = compose.onNodeWithText("Название продукта или блюда")
+        input.performTextInput("к")
+        compose.mainClock.advanceTimeBy(600)
+        assertTrue(requests.isEmpty())
+        input.performTextReplacement("ко")
+        compose.mainClock.advanceTimeBy(150)
+        input.performTextReplacement("ком")
+        compose.mainClock.advanceTimeBy(150)
+        input.performTextReplacement("комп")
+        compose.mainClock.advanceTimeBy(480)
+        assertTrue(requests.isEmpty())
+        compose.mainClock.advanceTimeBy(64)
+        compose.awaitUntil(5_000) { requests.isNotEmpty() }
+        assertEquals(listOf("комп"), requests)
+    }
+    @Test fun lateCatalogResultForPreviousQueryIsHidden() {
+        val online = androidx.compose.runtime.mutableStateOf<CatalogSearch>(CatalogSearch.Idle)
+        compose.setContent { MaterialTheme {
+            FoodLibrary(emptyList(), {}, {}, search = {}, online = online.value)
+        } }
+        val input = compose.onNodeWithText("Название продукта или блюда")
+        input.performTextInput("ком")
+        input.performTextReplacement("компот")
+        compose.runOnIdle {
+            online.value = CatalogSearch.Results("ком", listOf(FoodDraft(name = "Устаревший результат")))
+        }
+        compose.onNodeWithText("Устаревший результат").assertDoesNotExist()
+        compose.runOnIdle {
+            online.value = CatalogSearch.Results("компот", listOf(FoodDraft(name = "Компот")))
+        }
+        compose.onNodeWithText("Компот").assertExists()
+    }
+
+    @Test fun openFoodFactsRoundsWhileParsing() {
+        val response = org.json.JSONObject("""{
+            "product_name": "Компот",
+            "nutriments": {"energy-kcal_100g": 58.73899999999999, "proteins_100g": 0.30000000000000004,
+                           "fat_100g": 3.0}
+        }""")
+        val product = response.asProduct()
+        assertEquals("59", product.energy)
+        assertEquals(Macros("0,3", "3", ""), product.macros)
     }
 }
