@@ -110,7 +110,7 @@ class WeekDeficitScreenTest {
         visible("Записать вес").performClick()
         ui.onNode(hasSetTextAction()).performTextReplacement("82")
         ui.onNodeWithText("Сохранить").performClick()
-        visible("82 кг")
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("82 кг").fetchSemanticsNodes().isNotEmpty() }
         visible("Нужен вес за день записи еды или раньше")
         ui.runOnIdle { clock = clockAt(monday.plusDays(2)) }
         visible("−327 ккал")

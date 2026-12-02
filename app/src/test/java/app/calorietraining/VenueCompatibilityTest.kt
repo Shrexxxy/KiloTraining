@@ -24,10 +24,11 @@ class VenueCompatibilityTest {
             db.execSQL("INSERT INTO food VALUES (1, ?, 'Шаурма', '550', '', '550', 'LUNCH', '15:30', '32', '24', '51')",
                 arrayOf(day.toString()))
             db.execSQL("DROP TABLE IF EXISTS food_favorite")
+            db.createUserProfile()
             db.version = 17
         }
         FoodStore(context, name).use { store ->
-            assertEquals(24, store.readableDatabase.version)
+            assertEquals(25, store.readableDatabase.version)
             val entry = store.entries(day).single()
             assertEquals("Шаурма", entry.name)
             assertEquals(Meal.LUNCH, entry.meal)

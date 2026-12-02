@@ -25,7 +25,7 @@ class NoArrowsTest {
         ui.onNodeWithText("+0,4 кг").assertIsDisplayed()
         val arrows = hasText("↑", substring = true) or hasText("↓", substring = true)
         val arrowCount = ui.onAllNodes(arrows, useUnmergedTree = true).fetchSemanticsNodes().size
-        ui.onNodeWithContentDescription("Изменение с прошлого замера: +0,4 кг").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Изменение от стартового веса: +0,4 кг").assertIsDisplayed()
         assertEquals(0, arrowCount)
     }
 
@@ -37,7 +37,7 @@ class NoArrowsTest {
     @Test fun weightLossUsesMinusSign() {
         val screen = homeWithWeight("82.8", "82.4")
         ui.onNodeWithText("−0,4 кг").assertIsDisplayed()
-        ui.onNodeWithContentDescription("Изменение с прошлого замера: −0,4 кг").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Изменение от стартового веса: −0,4 кг").assertIsDisplayed()
         screen.captureScreen("home-weight-dark.png").recycle()
     }
 
@@ -106,7 +106,7 @@ class NoArrowsTest {
         val screen = launch(mode)
         val label = "${latest.replace('.', ',')} кг"
         waitForText(label)
-        ui.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+        ui.onAllNodesWithText(label).onLast().performScrollTo().assertIsDisplayed()
         return screen
     }
 

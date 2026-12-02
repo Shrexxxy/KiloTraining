@@ -78,8 +78,9 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     }
     var questionnaireWeight by remember { mutableStateOf<Measurement?>(null) }
     if (questionnaire) {
+        val formData = remember(revision) { FoodStore(app).use { it.onboardingData(LocalDate.now()) } }
         OnboardingScreen(
-            onboardingData.copy(measurement = questionnaireWeight ?: onboardingData.measurement),
+            formData.copy(measurement = questionnaireWeight ?: formData.measurement),
             save = { profile, measurement, goals ->
                 FoodStore(app).use { it.saveOnboarding(profile, measurement, goals) }
             },
@@ -115,6 +116,7 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
         "Питание" -> foodState.draft != null || foodState.scanning || foodState.recipes != null || foodState.addingMeal != null
         else -> showingDeficit
     }
+    var refreshWeightGoal by rememberSaveable { mutableStateOf(false) }
     var requestedDay by rememberSaveable { mutableStateOf<String?>(null) }
     // Питание пропускает события во время загрузки, поэтому запрос ждёт, пока оно освободится.
     var requestedMeal by rememberSaveable { mutableStateOf<Meal?>(null) }
@@ -123,9 +125,10 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
         requestedMeal = null
         tab = title
     }
-    LaunchedEffect(requestedDay, requestedMeal, tab, foodState.busy) {
+    LaunchedEffect(requestedDay, requestedMeal, tab, foodState.busy, refreshWeightGoal) {
         if (tab == "Питание" && !foodState.busy) {
-            val day = requestedDay?.let(LocalDate::parse) ?: return@LaunchedEffect
+            val day = requestedDay?.let(LocalDate::parse)
+                ?: foodState.day.takeIf { refreshWeightGoal } ?: return@LaunchedEffect
             val meal = requestedMeal
             food.onEvent(if (meal == null) FoodEvent.Day(day) else FoodEvent.AddInMeal(meal, day))
             requestedMeal = null
@@ -182,6 +185,7 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                     showingDeficit = showingDeficit,
                     openDeficit = { showingDeficit = true },
                     closeDeficit = { showingDeficit = false },
+                    onWeightGoalApplied = { refreshWeightGoal = true },
                     openNutrition = { day ->
                         selectTab("Питание")
                         requestedDay = day.toString()

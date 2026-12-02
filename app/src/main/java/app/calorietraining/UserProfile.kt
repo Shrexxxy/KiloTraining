@@ -11,6 +11,8 @@ internal data class UserProfile(
     val heightCm: Int,
     val activity: ActivityLevel,
     val kind: GoalKind,
+    val targetWeight: String? = null,
+    val lastWeightGoalAdjustmentDay: LocalDate? = null,
 )
 
 internal data class OnboardingData(
@@ -27,14 +29,24 @@ internal fun SQLiteDatabase.createUserProfile() {
     )""")
 }
 
+internal fun SQLiteDatabase.addWeightGoalColumns() {
+    execSQL("ALTER TABLE user_profile ADD COLUMN target_weight TEXT")
+    execSQL("ALTER TABLE user_profile ADD COLUMN last_weight_goal_adjustment_day TEXT")
+}
+
+internal fun FoodStore.userProfile(): UserProfile? = readableDatabase.rawQuery(
+    """SELECT sex,birth_year,height_cm,activity,goal_kind,target_weight,last_weight_goal_adjustment_day
+       FROM user_profile WHERE id=1""", null,
+).use { row ->
+    if (row.moveToFirst()) UserProfile(Sex.valueOf(row.getString(0)), row.getInt(1),
+        row.getInt(2), ActivityLevel.valueOf(row.getString(3)), GoalKind.valueOf(row.getString(4)),
+        row.getString(5), row.getString(6)?.let(LocalDate::parse))
+    else null
+}
+
 internal fun FoodStore.onboardingData(today: LocalDate): OnboardingData {
     val db = readableDatabase
-    val profile = db.rawQuery("SELECT sex,birth_year,height_cm,activity,goal_kind FROM user_profile WHERE id=1", null)
-        .use { row ->
-            if (row.moveToFirst()) UserProfile(Sex.valueOf(row.getString(0)), row.getInt(1),
-                row.getInt(2), ActivityLevel.valueOf(row.getString(3)), GoalKind.valueOf(row.getString(4)))
-            else null
-        }
+    val profile = userProfile()
     val measurement = db.rawQuery(
         "SELECT day,weight,fat FROM measurement WHERE day<=? AND weight!='' ORDER BY day DESC LIMIT 1",
         arrayOf(today.toString())
@@ -50,13 +62,21 @@ internal fun FoodStore.saveOnboarding(profile: UserProfile, measurement: Measure
     val db = writableDatabase
     db.atomic {
         db.execSQL("""INSERT OR REPLACE INTO user_profile
-            (id,sex,birth_year,height_cm,activity,goal_kind,updated_at) VALUES(1,?,?,?,?,?,?)""",
-            arrayOf<Any>(profile.sex.name, profile.birthYear, profile.heightCm, profile.activity.name,
-                profile.kind.name, Instant.now(clock).toString()))
+            (id,sex,birth_year,height_cm,activity,goal_kind,updated_at,target_weight,last_weight_goal_adjustment_day)
+            VALUES(1,?,?,?,?,?,?,?,(SELECT last_weight_goal_adjustment_day FROM user_profile WHERE id=1))""",
+            arrayOf(profile.sex.name, profile.birthYear, profile.heightCm, profile.activity.name,
+                profile.kind.name, Instant.now(clock).toString(), profile.targetWeight?.storedTargetWeight()))
         saveMeasurement(measurement)
         setGoals(measurement.day, goals)
     }
 }
+
+internal fun FoodStore.setTargetWeight(weight: String?) {
+    writableDatabase.execSQL("UPDATE user_profile SET target_weight=? WHERE id=1",
+        arrayOf(weight?.storedTargetWeight()))
+}
+
+private fun String.storedTargetWeight() = requireNotNull(targetWeightAmount()).stripTrailingZeros().toPlainString()
 
 internal class OnboardingSettings(context: Context) {
     private val preferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)

@@ -114,7 +114,7 @@ class OnboardingFlowTest {
             store.setGoals(today, goals)
             store.saveMeasurement(Measurement(today, "80", "15"))
             store.writableDatabase.execSQL(
-                "INSERT INTO user_profile VALUES (1,'MALE',?,180,'MODERATE','MAINTAIN','2026-11-23T10:15:00Z')",
+                "INSERT INTO user_profile (id,sex,birth_year,height_cm,activity,goal_kind,updated_at) VALUES (1,'MALE',?,180,'MODERATE','MAINTAIN','2026-11-23T10:15:00Z')",
                 arrayOf(birthYear)
             )
         }
@@ -167,6 +167,33 @@ class OnboardingFlowTest {
         launch(ThemeMode.LIGHT)
         ui.onNodeWithText("Ваша цель").assertIsDisplayed()
         screen.captureScreen("onboarding-goal-light.png")
+    }
+
+    @Test fun savesOptionalTargetInLightTheme() = checkOptionalTarget(ThemeMode.LIGHT)
+
+    @Test fun savesOptionalTargetInDarkTheme() = checkOptionalTarget(ThemeMode.DARK)
+
+    private fun checkOptionalTarget(mode: ThemeMode) {
+        launch(mode)
+        enterHeight("180")
+        click("Далее")
+        field("Вес, кг").performTextReplacement("82")
+        val target = field("Целевой вес, кг")
+        ui.awaitUntil(10_000) { target.isDisplayed() }
+        for (invalid in listOf("0", "NaN", "301")) {
+            target.performTextReplacement(invalid)
+            ui.onNodeWithText("Далее").assertIsNotEnabled()
+        }
+        target.performTextReplacement("81,5")
+        screen.captureScreen("weight-goal-onboarding-${mode.name.lowercase()}.png").recycle()
+        click("Далее")
+        click("3–5 тренировок")
+        click("Далее")
+        click("Сохранить цель")
+        ui.awaitUntil(10_000) { ui.onAllNodes(hasText("Главная") and isSelectable()).fetchSemanticsNodes().isNotEmpty() }
+        FoodStore(context).use { store ->
+            assertEquals("81.5", store.row("SELECT target_weight FROM user_profile").single())
+        }
     }
 
     private fun launch(mode: ThemeMode = ThemeMode.DARK) {

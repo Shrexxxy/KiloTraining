@@ -96,7 +96,7 @@ class MyProductsTest {
             db.version = 13
         }
         FoodStore(context).use { store ->
-            assertEquals(24, store.readableDatabase.version)
+            assertEquals(25, store.readableDatabase.version)
             assertEquals(3, store.myProducts().size)
             assertEquals("openfoodfacts", store.myProductByBarcode(code)?.source)
             assertEquals("200", store.myProducts("творог 5%").single().energy)
@@ -115,7 +115,7 @@ class MyProductsTest {
             store.exportDiary(output)
             store.myProducts()
         }
-        assertTrue(output.toString().contains("calorietraining/21"))
+        assertTrue(output.toString().contains("calorietraining/22"))
         FoodStore(context, "import13.db").use { store ->
             assertTrue(store.readBackup(StringReader(output.toString())).contains("Продуктов: 2"))
             assertEquals(saved, store.myProducts())

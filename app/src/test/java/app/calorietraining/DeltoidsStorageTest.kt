@@ -44,6 +44,7 @@ class DeltoidsStorageTest {
                 db.execSQL("DROP TABLE exercise_favorite")
                 db.execSQL("DROP TABLE recipe_draft")
                 db.execSQL("DROP TABLE IF EXISTS food_favorite")
+                db.dropWeightGoalColumns()
                 db.version = 20
             }
         }
@@ -52,7 +53,7 @@ class DeltoidsStorageTest {
     @Test fun database20SplitsShouldersKeepsRolesAndOtherData() {
         val before = seedVersion20("deltoids-v20")
         FoodStore(app, "deltoids-v20").use { store ->
-            assertEquals(24, store.readableDatabase.version)
+            assertEquals(25, store.readableDatabase.version)
             val after = store.snapshot()
             assertEquals(withoutMuscles(before).toString(), withoutMuscles(after).toString())
             assertEquals(
@@ -84,6 +85,7 @@ class DeltoidsStorageTest {
                 it.writableDatabase.execSQL("DROP TABLE exercise_favorite")
                 it.writableDatabase.execSQL("DROP TABLE recipe_draft")
                 it.writableDatabase.execSQL("DROP TABLE IF EXISTS food_favorite")
+                it.writableDatabase.dropWeightGoalColumns()
                 it.writableDatabase.version = 20
             }
         }
@@ -119,7 +121,7 @@ class DeltoidsStorageTest {
             store.save(day, FoodDraft(name = "Гречка", energy = "130", grams = "200"))
             store.saveCustomMuscles("Мой жим", listOf(Muscle.RearDelts), listOf(Muscle.SideDelts))
             val exported = store.snapshot()
-            assertEquals("calorietraining/21", exported.getString("format"))
+            assertEquals("calorietraining/22", exported.getString("format"))
             store.saveCustomMuscles("Мой жим", emptyList(), emptyList())
             restore(store, exported)
             assertEquals(exported.toString(), store.snapshot().toString())
