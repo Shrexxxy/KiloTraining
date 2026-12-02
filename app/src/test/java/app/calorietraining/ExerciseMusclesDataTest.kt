@@ -5,7 +5,7 @@ import org.junit.Test
 
 class ExerciseMusclesDataTest {
     @Test fun allCatalogExercisesHaveMusclesAndShortInstructions() {
-        assertEquals(80, exerciseCatalog.size)
+        assertEquals(81, exerciseCatalog.size)
         exerciseCatalog.forEach { exercise ->
             assertTrue(exercise.name, exercise.technique.primary.isNotEmpty())
             assertTrue(exercise.name, exercise.technique.steps.size in 3..4)

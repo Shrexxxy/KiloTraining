@@ -4,9 +4,11 @@
 
 Исходные рисунки и адаптированные `wg_*.xml` в `res/drawable/` и `wg_*.webp` в `res/drawable-nodpi/` распространяются на условиях [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). [Лицензия рисунков Workout Guide](https://github.com/bryllim/workout-guide/blob/aac599224bb9780305239607ef98540b7e0ce389/LICENSE-ASSETS).
 
-Для каждого уникального упражнения-источника взят `packages/workout-guide/assets/<slug>/frame-1.svg`. При конвертации в VectorDrawable один белый контур перенесён в `android:pathData` с сохранением viewport 512 × 512 и правила заливки `evenOdd`. Размер в приложении — 40 dp, цвет контура задаёт тема. APK включает 75 векторов и 4 растровых ресурса для 80 упражнений. Два варианта подъёма на бицепс используют общий `wg_bicep_curl.xml`.
+Для каждого уникального упражнения-источника взят `packages/workout-guide/assets/<slug>/frame-1.svg`. При конвертации в VectorDrawable один белый контур перенесён в `android:pathData` с сохранением viewport 512 × 512 и правила заливки `evenOdd`. Размер в приложении — 40 dp, цвет контура задаёт тема. Для истории используются 75 векторов и 5 растровых ресурсов для 81 упражнения. Два варианта подъёма на бицепс используют общий `wg_bicep_curl.xml`.
 
 В кадрах `hip-abduction-machine`, `machine-shoulder-press`, `pec-deck` и `wide-grip-lat-pulldown` длина контура превышает 32 767 байт. AAPT2 подставляет `STRING_TOO_LARGE` вместо такого контура. Эти SVG отрисованы в Chromium при исходных 512 × 512 пикселях и сохранены в прозрачный lossless WebP. После декодирования WebP все RGBA-пиксели совпадают с растром исходного SVG.
+
+Для «Отведения ноги назад в кроссовере» взяты два кадра [Cable Kickback](https://bryllim.github.io/workout-guide/exercises/cable-kickback/). Оба SVG отрисованы в Chromium при исходных 512 × 512 пикселях. Контур тонирован в `#76889B` для читаемости в обеих темах, прозрачность сохранена. `wg_cable_kickback.webp` (кадр 1) используется в карточке, просмотрщике и истории, `wg_cable_kickback_frame_2.webp` (кадр 2) — в карточке и просмотрщике. Оба файла сохранены в lossless WebP.
 
 ## Контрольные суммы исходных SVG (SHA-256)
 
@@ -20,6 +22,8 @@ a4fcfffb3d8a51946329cb086c345b98d4bd2614dcdf99f04c358bb2361be017  bulgarian-spli
 33fec92d74f97a2bdaa9c55b7de1ccf51cb260d9a8cf9b646b6a36cf35754ff8  cable-crunch/frame-1.svg
 ef3c1b0b5bafa4107a06d0aa1ac1f85fe7f703815e48434647e582d1cdca89b3  cable-curl/frame-1.svg
 5f875724f82e91a189cec02adc94cf2bc430818882119ca674fe59bf43eb5aa7  cable-fly/frame-1.svg
+75443d546ae3d0c5ef96f6d734fe12da0cd48b2d60bf8663222c703facec1754  cable-kickback/frame-1.svg
+da9c8b4266a64a222f40ccaba82a5309aa3b457afa5ffa4cef6c36aa57c32ecc  cable-kickback/frame-2.svg
 3303803e2b2b5a01496989e7e3cbf75e70c4324ef7e392ed9dbd4bebdbb071b0  cable-lateral-raise/frame-1.svg
 7d02dfae8c7ebecb29c533cc5070123b062de4073ad68386fb13e0e3a89c2de7  chest-dip/frame-1.svg
 b4eee733b57230566a0407ae737a5435f28758535424eecc87e1cd4e9b010e16  chest-supported-row/frame-1.svg

@@ -35,7 +35,7 @@ class ExerciseCatalogFiltersTest {
         ui.onNodeWithText("Выпады с гантелями").assertIsDisplayed()
         ui.onNodeWithText("Болгарские сплит-приседания").assertDoesNotExist()
         ui.onNodeWithText("Сбросить").performClick()
-        ui.onNodeWithText("Найдено: 80").assertExists()
+        ui.onNodeWithText("Найдено: 81").assertExists()
         ui.onNodeWithText("Сбросить").assertDoesNotExist()
     }
 
