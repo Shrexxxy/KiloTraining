@@ -56,10 +56,10 @@ class FoodNutritionTest {
         }
     }
 
-    @Test fun incompleteDayKeepsOnlyKnownTotals() {
+    @Test fun blankMacroOfEntryCountsAsZero() {
         val a = FoodEntry(1,"A","80","",80.toBigDecimal(), macros = Macros("4","0","8"))
         val b = FoodEntry(2,"B","50","",50.toBigDecimal(), macros = Macros("2","","0"))
-        assertEquals(Macros("6","","8"), listOf(a,b).dailyMacros())
+        assertEquals(Macros("6","0","8"), listOf(a,b).dailyMacros())
     }
 
     @Test fun failedAndEmptySearchKeepManualEntryAvailable() {

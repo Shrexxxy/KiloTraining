@@ -24,6 +24,7 @@ class GlassThemeTest {
     @Test fun darkMealAccents() = checkMealAccents(ThemeMode.DARK)
     @Test fun lightMealAccents() = checkMealAccents(ThemeMode.LIGHT)
 
+    @Config(sdk = [35], qualifiers = "ru-rRU-w360dp-h1000dp")
     @Test fun foodCards() {
         val rows = listOf(Meal.BREAKFAST, Meal.LUNCH).mapIndexed { index, meal ->
             FoodEntry(index.toLong() + 1, meal.label, "100", "", 100.toBigDecimal(), meal, "08:00", Macros())

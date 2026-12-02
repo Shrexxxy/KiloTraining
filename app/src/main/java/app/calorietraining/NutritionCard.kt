@@ -36,14 +36,14 @@ fun ringState(total: BigDecimal?, goal: Int?): RingState? {
     if (goal == null) return null
     if (total == null) return RingState(0f, null, false)
     val target = goal.toBigDecimal()
-    val excess = (total - target).takeIf { it.signum() > 0 }
+    // Превышение меньше грамма после округления не считается превышением
+    val excess = (total - target).setScale(0, RoundingMode.HALF_UP).takeIf { it.signum() > 0 }
     val fraction = if (goal == 0) {
         if (excess == null) 1f else 2f
     } else {
         total.divide(target, MathContext.DECIMAL64).toFloat().coerceIn(0f, 2f)
     }
-    return RingState(fraction,
-        excess?.setScale(0, RoundingMode.HALF_UP)?.min(Int.MAX_VALUE.toBigDecimal())?.toInt(), true)
+    return RingState(fraction, excess?.min(Int.MAX_VALUE.toBigDecimal())?.toInt(), true)
 }
 
 internal fun BigDecimal.ringNumber(grouped: Boolean = true): String {

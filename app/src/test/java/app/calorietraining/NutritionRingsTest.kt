@@ -83,8 +83,14 @@ class NutritionRingsTest {
         ui.onNodeWithText("Дневная цель").assertIsDisplayed()
     }
 
-    @Test fun incompleteProteinShowsDashAndExplanation() {
+    @Test fun blankProteinOfEntryCountsAsZero() {
         show(DailyGoals(macros = MacroGoals(protein = 140)), listOf(entry(520), entry(730, "")))
+        ui.onNodeWithText("98 / 140 г").assertIsDisplayed()
+        ui.onNodeWithText("Прочерк означает, что для итога не хватает данных").assertDoesNotExist()
+    }
+
+    @Test fun dayWithoutEntriesShowsDashAndExplanation() {
+        show(DailyGoals(macros = MacroGoals(protein = 140)), emptyList())
         ui.onNodeWithText("— / 140 г").assertIsDisplayed()
         ui.onNodeWithText("Прочерк означает, что для итога не хватает данных").assertIsDisplayed()
         ui.onNodeWithContentDescription("нет данных", substring = true).assertExists()
