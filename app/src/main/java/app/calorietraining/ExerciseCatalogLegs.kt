@@ -247,4 +247,16 @@ internal val legsCatalog = listOf(
             ),
         ),
     ),
+    80 to ExercisePhoto(
+        "Отведение ноги назад в кроссовере", "Ноги", "кикбэк",
+        R.drawable.wg_cable_kickback, R.drawable.wg_cable_kickback_frame_2,
+        Equipment.Cable, ExerciseTechnique(
+            listOf(Muscle.Glutes), listOf(Muscle.Hamstrings),
+            listOf(
+                "Закрепите манжету на щиколотке и встаньте лицом к нижнему блоку, держась за опору.",
+                "Перенесите вес на опорную ногу и отведите рабочую ногу назад, сохраняя таз ровным и не прогибая поясницу.",
+                "Плавно верните ногу в исходное положение, затем повторите другой ногой.",
+            ),
+        ),
+    ),
 )

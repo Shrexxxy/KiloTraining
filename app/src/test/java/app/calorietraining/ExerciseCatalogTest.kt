@@ -10,7 +10,7 @@ class ExerciseCatalogTest {
     private fun names(query: String) = searchExercises(query).map { it.name }.toSet()
 
     @Test fun catalogHasUniqueNamesAndTwoFramesEach() {
-        assertEquals(80, exerciseCatalog.size)
+        assertEquals(81, exerciseCatalog.size)
         val keys = exerciseCatalog.map { it.name.searchKey() }
         assertEquals(keys.size, keys.toSet().size)
         exerciseCatalog.forEach { assertNotEquals(it.name, it.first, it.second) }

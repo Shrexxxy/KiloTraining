@@ -51,14 +51,14 @@ class WorkoutExerciseIconTest {
 
     @Test fun allCanonicalExercisesResolveByNameToPackagedDrawables() {
         val app = RuntimeEnvironment.getApplication()
-        assertEquals(80, exerciseCatalog.size)
+        assertEquals(81, exerciseCatalog.size)
         val illustrations = exerciseCatalog.asReversed().map { exercise ->
             val resource = requireNotNull(workoutExerciseIconResource(exercise.name)) { exercise.name }
             assertEquals("drawable", app.resources.getResourceTypeName(resource))
             assertTrue(app.getDrawable(resource)!!.intrinsicWidth > 0)
             resource
         }
-        assertEquals(79, illustrations.toSet().size)
+        assertEquals(80, illustrations.toSet().size)
         for ((name, slug) in examples) {
             val resource = requireNotNull(workoutExerciseIconResource(name))
             assertEquals("wg_$slug", app.resources.getResourceEntryName(resource))

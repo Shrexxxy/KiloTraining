@@ -126,4 +126,5 @@ private val workoutGuideIcons = mapOf(
     "Сгибание запястий со штангой" to R.drawable.wg_wrist_curl,
     "Русские скручивания" to R.drawable.wg_russian_twist,
     "Подъём ног лёжа" to R.drawable.wg_lying_leg_raise,
+    "Отведение ноги назад в кроссовере" to R.drawable.wg_cable_kickback,
 )
