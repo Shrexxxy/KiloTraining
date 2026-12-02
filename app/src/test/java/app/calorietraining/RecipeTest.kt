@@ -37,7 +37,7 @@ class RecipeTest {
             val original = store.recipes().single()
             val portion = original.food()!!.copy(grams="280")
             assertEquals("420", portion.calories?.display())
-            assertEquals("", portion.portionMacros.protein)
+            assertEquals("8,17", portion.portionMacros.protein)
             assertEquals("0", portion.portionMacros.fat)
             store.save(day, portion)
             store.saveRecipe(original.copy(cooked="600"))

@@ -12,16 +12,19 @@ data class Recipe(val id: Long? = null, val name: String = "", val cooked: Strin
     fun food(): FoodDraft? {
         val yield = cooked.amount()?.takeIf { it.signum() > 0 } ?: return null
         if (name.isBlank() || ingredients.isEmpty() || ingredients.any { !it.weighted || it.calories == null }) return null
-        fun perHundred(value: (FoodDraft) -> String): String {
+        fun perHundred(value: (FoodDraft) -> String, blankIsZero: Boolean = false): String {
+            if (blankIsZero && ingredients.all { value(it).isBlank() }) return ""
             var sum = BigDecimal.ZERO
             for (item in ingredients) {
-                val nutrient = value(item).amount() ?: return ""
+                val nutrient = value(item).amount()
+                    ?: if (blankIsZero && value(item).isBlank()) BigDecimal.ZERO else return ""
                 sum += nutrient * requireNotNull(item.grams.amount())
             }
             return sum.divide(yield, 10, RoundingMode.HALF_UP).display()
         }
-        return FoodDraft(name = name.trim(), weighted = true, energy = perHundred { it.energy }, fromRecipe = true,
-            macros = Macros(perHundred { it.macros.protein }, perHundred { it.macros.fat }, perHundred { it.macros.carbs }))
+        return FoodDraft(name = name.trim(), weighted = true, energy = perHundred({ it.energy }), fromRecipe = true,
+            macros = Macros(perHundred({ it.macros.protein }, true), perHundred({ it.macros.fat }, true),
+                perHundred({ it.macros.carbs }, true)))
     }
 }
 

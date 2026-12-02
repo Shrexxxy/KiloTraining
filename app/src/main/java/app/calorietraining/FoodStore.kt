@@ -51,7 +51,7 @@ fun List<FoodEntry>.dailyMacros(): Macros {
     fun total(field: (Macros) -> String): String {
         if (portions.isEmpty()) return ""
         var sum = BigDecimal.ZERO
-        for (portion in portions) sum += field(portion).amount() ?: return ""
+        for (portion in portions) sum += field(portion).amount() ?: BigDecimal.ZERO
         return sum.display()
     }
     return Macros(total(Macros::protein), total(Macros::fat), total(Macros::carbs))

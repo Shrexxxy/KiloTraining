@@ -484,14 +484,3 @@ private fun DiaryPreview() {
         )), {})
     }
 }
-
-
-@Composable
-internal fun DailyNutrition(macros: Macros, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(macros.label(), style = MaterialTheme.typography.titleMedium)
-        if (listOf(macros.protein, macros.fat, macros.carbs).any(String::isEmpty)) {
-            Text("Прочерк означает, что для итога не хватает данных", style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
