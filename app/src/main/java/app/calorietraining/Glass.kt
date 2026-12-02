@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -43,8 +44,16 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.hypot
 
-/** Нейтральное оформление карточек на Главной, в Питании и в Профиле. */
-private val LocalUseNeutralGlassCards = staticCompositionLocalOf { false }
+/** Оформление карточек экрана: нейтральное (Главная, Питание, Профиль) или тонированное цветом раздела. */
+internal enum class GlassCardStyle { Tinted, Neutral }
+
+private val LocalGlassCardStyle = staticCompositionLocalOf { GlassCardStyle.Tinted }
+
+/** Задаёт оформление для всех [GlassCard] внутри [content]. */
+@Composable
+internal fun WithGlassCardStyle(style: GlassCardStyle, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalGlassCardStyle provides style, content = content)
+}
 
 @Composable
 internal fun DiaryBackground(
@@ -106,7 +115,7 @@ internal fun DiaryBackground(
     @Composable fun Palette(block: @Composable () -> Unit) {
         CompositionLocalProvider(
             LocalContentColor provides colors.onSurface,
-            LocalUseNeutralGlassCards provides (mintAndCobalt || food),
+            LocalGlassCardStyle provides if (mintAndCobalt || food) GlassCardStyle.Neutral else GlassCardStyle.Tinted,
         ) {
             if (home || food) FoodPalette(block) else block()
         }
@@ -142,8 +151,39 @@ internal fun glassFill(accent: Color, dark: Boolean, surfaceContainer: Color): C
     return lerp(accent.copy(alpha = .10f).compositeOver(start), end, .5f)
 }
 
+/** Карточка в оформлении экрана ([GlassCardStyle]); [accent] учитывается только в тонированном. */
 @Composable
 internal fun GlassCard(
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) = when (LocalGlassCardStyle.current) {
+    GlassCardStyle.Neutral -> NeutralGlassCard(modifier, onClick, enabled, content)
+    GlassCardStyle.Tinted -> TintedGlassCard(accent, modifier, onClick, enabled, content)
+}
+
+/** Нейтральная карточка: белое стекло с рамкой outlineVariant, от цвета раздела не зависит. */
+@Composable
+internal fun NeutralGlassCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val dark = LocalDiaryDark.current
+    val shape = MaterialTheme.shapes.large
+    val colors = MaterialTheme.colorScheme
+    val fill = (if (dark) Color(0xFF181C1C) else Color.White).copy(alpha = .82f)
+    GlassFrame(modifier, onClick, enabled, shape) {
+        Box(Modifier.background(fill).border(1.dp, colors.outlineVariant, shape)) { content() }
+    }
+}
+
+/** Тонированная карточка: заливка, блик и край окрашены [accent]. */
+@Composable
+internal fun TintedGlassCard(
     accent: Color,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
@@ -154,25 +194,33 @@ internal fun GlassCard(
     val shape = MaterialTheme.shapes.large
     val colors = MaterialTheme.colorScheme
     val white = if (dark) colors.onSurface else colors.surfaceContainer
-    val frame = Modifier.testTag("glass-card")
-    val neutral = LocalUseNeutralGlassCards.current
-    val fill = if (neutral) (if (dark) Color(0xFF181C1C) else Color.White).copy(alpha = .82f) else glassFill(accent, dark, colors.surfaceContainer)
+    val fill = glassFill(accent, dark, colors.surfaceContainer)
     val reflection = Brush.verticalGradient(
         0f to white.copy(alpha = if (dark) .06f else .60f),
         .40f to Color.Transparent,
     )
-    val inside = @Composable {
-        val finish = if (neutral) Modifier.border(1.dp, colors.outlineVariant, shape)
-        else {
-            val edge = accent.copy(alpha = .40f).compositeOver(white.copy(alpha = if (dark) .10f else .90f))
-            Modifier.background(reflection)
+    val edge = accent.copy(alpha = .40f).compositeOver(white.copy(alpha = if (dark) .10f else .90f))
+    GlassFrame(modifier, onClick, enabled, shape) {
+        Box(
+            Modifier.background(fill)
+                .background(reflection)
                 .border(1.dp, edge, shape)
-                .border(1.dp, Brush.verticalGradient(0f to white.copy(alpha = .12f), .22f to Color.Transparent), shape)
-        }
-        Box(Modifier.background(fill).then(finish)) {
-            content()
-        }
+                .border(1.dp, Brush.verticalGradient(0f to white.copy(alpha = .12f), .22f to Color.Transparent), shape),
+        ) { content() }
     }
+}
+
+/** Общая рамка карточки: тень, клик, disabled и тег; заливку и край рисует [inside]. */
+@Composable
+private fun GlassFrame(
+    modifier: Modifier,
+    onClick: (() -> Unit)?,
+    enabled: Boolean,
+    shape: Shape,
+    inside: @Composable () -> Unit,
+) {
+    val frame = Modifier.testTag("glass-card")
+    val contentColor = MaterialTheme.colorScheme.onSurface
     Box(modifier, propagateMinConstraints = true) {
         Box(Modifier.matchParentSize()
             .drawWithCache {
@@ -184,10 +232,10 @@ internal fun GlassCard(
             }
             .dropShadow(shape, Shadow(3.dp, Color.Black.copy(alpha = .24f), offset = DpOffset(0.dp, 2.dp))))
         if (onClick == null) {
-            Surface(frame, shape = shape, color = Color.Transparent, contentColor = colors.onSurface, content = inside)
+            Surface(frame, shape = shape, color = Color.Transparent, contentColor = contentColor, content = inside)
         } else {
             Surface(onClick, frame, enabled = enabled, shape = shape, color = Color.Transparent,
-                contentColor = colors.onSurface, content = inside)
+                contentColor = contentColor, content = inside)
         }
     }
 }
