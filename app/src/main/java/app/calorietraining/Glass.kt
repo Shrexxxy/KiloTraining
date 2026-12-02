@@ -62,7 +62,6 @@ internal fun DiaryBackground(
     val accents = LocalDiaryAccents.current
     val backgroundTop = if (dark) DarkDiaryBackgroundTop else colors.background
     val flat = trainingBackground(dark)
-    val foodBackdrop = if (food) rememberFrostedBackdrop() else null
     val background = Modifier.drawWithCache {
         if (training) {
             val (top, bottom) = trainingGlows(dark, accents)
@@ -99,8 +98,7 @@ internal fun DiaryBackground(
     @Composable fun Background() {
         val surface = Modifier.fillMaxSize().testTag("diary-background")
         val recording = backdrop?.recording ?: Modifier
-        Box(recording.then(surface).then(if (foodBackdrop == null) background else Modifier)) {
-            if (foodBackdrop != null) Box(foodBackdrop.recording.matchParentSize().then(background))
+        Box(recording.then(surface).then(background)) {
             content()
         }
     }
@@ -109,7 +107,6 @@ internal fun DiaryBackground(
         CompositionLocalProvider(
             LocalContentColor provides colors.onSurface,
             LocalUseNeutralGlassCards provides (mintAndCobalt || food),
-            LocalFoodBackdrop provides foodBackdrop,
         ) {
             if (home || food) FoodPalette(block) else block()
         }

@@ -8,14 +8,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.ObserverHandle
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
@@ -41,7 +38,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
 private val FrostRadius = 24.dp
-internal val LocalFoodBackdrop = staticCompositionLocalOf<FrostedBackdrop?> { null }
 
 internal fun frostOpacity(dark: Boolean): Float = if (dark) .60f else .54f
 
@@ -70,25 +66,17 @@ internal class FrostedBackdrop(private val source: GraphicsLayer, private val re
     }
 
     @Composable
-    fun glass(
-        shape: Shape,
-        background: FrostedBackdrop? = null,
-        fallback: Color = Color.Transparent,
-        sourceLayout: () -> Any? = { null },
-    ): Modifier {
+    fun glass(shape: Shape): Modifier {
         val blur = rememberGraphicsLayer()
         var position by remember { mutableStateOf(Offset.Unspecified) }
         val refresh = if (refreshAndroid12) Android12FrostRefresh else Modifier
         return refresh.onGloballyPositioned { position = it.positionInRoot() }.drawWithCache {
-            // Список может переместить свои слои, не перезаписывая слой-источник.
-            sourceLayout()
             val sourceOrigin = origin
             val glassOrigin = position
             if (sourceOrigin == Offset.Unspecified || glassOrigin == Offset.Unspecified) {
                 return@drawWithCache onDrawWithContent { drawContent() }
             }
             val offset = glassOrigin - sourceOrigin
-            val backgroundOrigin = background?.origin ?: Offset.Unspecified
             val radius = FrostRadius.toPx()
             // Запас нужен ядру размытия у края, но за контур стекла результат не выходит.
             val padding = 2 * radius
@@ -110,12 +98,6 @@ internal class FrostedBackdrop(private val source: GraphicsLayer, private val re
                         blur.renderEffect = effect
                     }
                     blur.record(size = sampleSize) {
-                        if (background != null && backgroundOrigin.isSpecified) {
-                            val shift = backgroundOrigin - sourceOrigin
-                            translate(shift.x - left, shift.y - top) { drawLayer(background.source) }
-                        } else if (fallback != Color.Transparent) {
-                            drawRect(fallback)
-                        }
                         translate(-left.toFloat(), -top.toFloat()) { drawLayer(source) }
                     }
                     clipPath(outline) {

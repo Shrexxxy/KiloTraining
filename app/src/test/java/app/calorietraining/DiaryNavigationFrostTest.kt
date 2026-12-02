@@ -131,8 +131,8 @@ class DiaryNavigationFrostTest {
     }
 
     @Config(sdk = [31, 35])
-    @Test fun darkFoodHeaderTransmitsCard() = checkFoodHeader(ThemeMode.DARK, legacy = false)
-    @Test fun lightFoodHeaderTransmitsCard() = checkFoodHeader(ThemeMode.LIGHT, legacy = false)
+    @Test fun darkFoodHeaderHidesCard() = checkFoodHeader(ThemeMode.DARK, legacy = false)
+    @Test fun lightFoodHeaderHidesCard() = checkFoodHeader(ThemeMode.LIGHT, legacy = false)
     @Config(sdk = [30])
     @Test fun legacyFoodHeaderHidesCard() = checkFoodHeader(ThemeMode.DARK, legacy = true)
 
@@ -142,30 +142,38 @@ class DiaryNavigationFrostTest {
             repeat(8) { store.save(day, FoodDraft(name = "Блюдо $it", energy = "100", meal = Meal.BREAKFAST)) }
             store.entries(day)
         }
+        val showFood = mutableStateOf(true)
         val screen = ui.setScreenshotContent(mode) {
-            DiaryBackground(food = true) { FoodContent(FoodUiState(day = day, rows = rows, loaded = true), {}) }
+            DiaryBackground(food = true) {
+                if (showFood.value) FoodContent(FoodUiState(day = day, rows = rows, loaded = true), {})
+            }
         }
         val header = ui.onNodeWithTag("nutrition-header").fetchSemanticsNode().boundsInRoot
         val name = "nav-glass-header-${mode.name}-${Build.VERSION.SDK_INT}"
         val x = (header.right - 100.dp.value * ui.density.density).toInt()
         val y = (header.bottom - 8.dp.value * ui.density.density).toInt()
-        val before = screen.captureScreen("$name-rest.png", hardware = !legacy)
+        val before = if (legacy) screen.captureScreen("$name-rest.png") else null
         val list = ui.onNode(hasScrollToIndexAction())
         fun scroll(dp: Int) = list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, dp * ui.density.density) }
         scroll(340)
         val after = screen.captureScreen("$name-scroll.png", hardware = !legacy)
-        val difference = channelDifference(before.getPixel(x, y), after.getPixel(x, y))
         val below = (header.bottom + 8.dp.value * ui.density.density).toInt()
         val shift = (24.dp.value * ui.density.density).toInt()
         scroll(-24)
         val reference = screen.captureScreen("$name-reference.png", hardware = !legacy)
         // Тот же участок карточки после сдвига находится вне прежней полосы затенения.
         val belowDifference = channelDifference(after.getPixel(x, below), reference.getPixel(x, below + shift))
-        before.recycle()
+        val background = before ?: run {
+            ui.runOnIdle { showFood.value = false }
+            screen.captureScreen("$name-background.png", hardware = true)
+        }
+        val difference = channelDifference(background.getPixel(x, y), after.getPixel(x, y))
+        background.recycle()
         after.recycle()
         reference.recycle()
-        assertTrue("Разница под шапкой: $difference", if (legacy) difference <= 3 else difference > 3)
-        assertTrue("Разница ниже шапки: $belowDifference", if (legacy) belowDifference > 7 else belowDifference <= 7)
+        val tolerance = if (legacy) 3 else (255 * .03f).toInt()
+        assertTrue("Разница под шапкой: $difference", difference <= tolerance)
+        assertTrue("Разница ниже шапки: $belowDifference", belowDifference > 7)
     }
 
     private fun checkCapsule(mode: ThemeMode, name: String) {

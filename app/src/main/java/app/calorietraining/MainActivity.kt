@@ -13,7 +13,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -24,15 +23,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -162,52 +158,35 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
     }
     Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
         var headerHeight by remember { mutableIntStateOf(0) }
-        val backdrop = rememberFrostedBackdrop()
-        val listState = rememberLazyListState()
-        val dark = LocalDiaryDark.current
-        val tint = colors.surface.copy(alpha = frostOpacity(dark))
-        val edge = Color.White.copy(alpha = if (dark) .11f else .50f)
-        val headerGlass = if (backdrop == null) Modifier else backdrop.glass(
-            RectangleShape, LocalFoodBackdrop.current, fallback = colors.background,
-        ) { listState.layoutInfo }
-            .background(tint)
-            .drawBehind {
-                val width = 1.dp.toPx()
-                drawRect(edge, Offset(0f, size.height - width), Size(size.width, width))
-            }
-        Box(Modifier.fillMaxSize().padding(insets)) {
-            Box(Modifier.fillMaxSize().then(backdrop?.recording ?: Modifier).padding(horizontal = 16.dp)) {
-                val fade = if (backdrop == null) Modifier.underHeaderFade { headerHeight } else Modifier
-                LazyColumn(
-                    Modifier.fillMaxSize().then(fade),
-                    state = listState,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = LocalDiaryNavigationClearance.current),
-                ) {
-                    // Отступ под шапку первым элементом: смена contentPadding после замера сдвигала прокрутку.
-                    item(key = "nutrition-header-space", contentType = "space") {
-                        Spacer(Modifier.height(with(LocalDensity.current) { headerHeight.toDp() } + 6.dp))
-                    }
-                    if (state.loaded) item(key = "nutrition-card", contentType = "nutrition-summary") {
-                        GlassCard(LocalDiaryAccents.current.kcal) {
-                            Box(Modifier.padding(16.dp)) {
-                                NutritionCard(total, macros, state.goals, state.rows.isNotEmpty(), today) { editingGoal = true }
-                            }
+        Box(Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp)) {
+            LazyColumn(
+                Modifier.fillMaxSize().underHeaderFade { headerHeight },
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = LocalDiaryNavigationClearance.current),
+            ) {
+                // Отступ под шапку первым элементом: смена contentPadding после замера сдвигала прокрутку.
+                item(key = "nutrition-header-space", contentType = "space") {
+                    Spacer(Modifier.height(with(LocalDensity.current) { headerHeight.toDp() } + 6.dp))
+                }
+                if (state.loaded) item(key = "nutrition-card", contentType = "nutrition-summary") {
+                    GlassCard(LocalDiaryAccents.current.kcal) {
+                        Box(Modifier.padding(16.dp)) {
+                            NutritionCard(total, macros, state.goals, state.rows.isNotEmpty(), today) { editingGoal = true }
                         }
-                    }
-                    Meal.entries.forEach { meal ->
-                        val entries = byMeal[meal].orEmpty()
-                        if (meal != Meal.UNSPECIFIED || entries.isNotEmpty()) {
-                            item(key = meal.name, contentType = "meal") { MealCard(state.day, meal, entries, total, onEvent) }
-                        }
-                    }
-                    if (state.error != null && state.draft == null) item(key = "nutrition-error", contentType = "error") {
-                        Text(state.error, color = colors.error)
-                        TextButton(onClick = { onEvent(FoodEvent.Day(state.day)) }) { Text("Повторить") }
                     }
                 }
+                Meal.entries.forEach { meal ->
+                    val entries = byMeal[meal].orEmpty()
+                    if (meal != Meal.UNSPECIFIED || entries.isNotEmpty()) {
+                        item(key = meal.name, contentType = "meal") { MealCard(state.day, meal, entries, total, onEvent) }
+                    }
+                }
+                if (state.error != null && state.draft == null) item(key = "nutrition-error", contentType = "error") {
+                    Text(state.error, color = colors.error)
+                    TextButton(onClick = { onEvent(FoodEvent.Day(state.day)) }) { Text("Повторить") }
+                }
             }
-            Column(Modifier.fillMaxWidth().then(headerGlass).padding(horizontal = 16.dp)
+            Column(Modifier.fillMaxWidth()
                 .onSizeChanged { headerHeight = it.height }
                 .pointerInput(Unit) { detectTapGestures { } }.testTag("nutrition-header")) {
                 ScreenTitleRow("Питание") {
