@@ -118,8 +118,8 @@ internal fun ScannedProductPage(draft: FoodDraft, state: FoodUiState, onEvent: (
                 state.error?.let { Text(it, color = colors.error) }
             }
             ScannedFooter(shown, state.busy, onSave = {
-                // Пустое БЖУ считается нулём и сохраняется нулём.
-                edit(shown.copy(macros = shown.macros.filledWithZero()))
+                // Вес по умолчанию попадает в черновик; пустое БЖУ в базе остаётся пустым.
+                edit(shown)
                 onEvent(FoodEvent.Save)
             })
         }

@@ -78,13 +78,12 @@ class ScannedProductPageTest {
         ui.onNodeWithTag("weight-chip-60").performClick().assertIsSelected()
         ui.onNodeWithText("147 ккал").assertIsDisplayed()
         ui.onNodeWithText("Б 4,2 · Ж 5,7 · У 0", substring = true).assertIsDisplayed()
-        ui.onNodeWithText("Б 4,2 · Ж 5,7 · У 0", substring = true).assertIsDisplayed()
         ui.onNodeWithText("Сохранить").assertIsEnabled().performClick()
         val entry = store.entries(LocalDate.now()).single()
         assertEquals("Йогурт", entry.name)
         assertEquals(0, java.math.BigDecimal("147").compareTo(entry.calories))
         assertEquals("60", entry.grams)
-        assertEquals(Macros("7", "9,5", "0"), entry.macros)
+        assertEquals(Macros("7", "9,5", ""), entry.macros)
         assertEquals(ScanOutcome.PHONE, store.lookup(code) { error("Товар должен быть на телефоне") }.outcome)
         store.close()
     }
@@ -116,12 +115,19 @@ class ScannedProductPageTest {
     }
 
     @Test fun mealSheetChangesMeal() {
-        show(scanned())
+        val store = FoodStore(app)
+        show(scanned()) { if (it == FoodEvent.Save) store.save(LocalDate.now(), requireNotNull(state.value.draft)) }
+        ui.onNode(nameField).performTextInput("Йогурт")
+        type("kcal", "245")
         ui.onNodeWithText("изменить").performClick()
         ui.onNodeWithText("Время еды").assertIsDisplayed()
         ui.onNodeWithText("Ужин").performClick()
         assertEquals(Meal.DINNER, state.value.draft?.meal)
         assertTrue(events.any { it is FoodEvent.Edit && it.value.meal == Meal.DINNER })
+        ui.onNodeWithText("Готово").performClick()
+        ui.onNodeWithText("Сохранить").performClick()
+        assertEquals(Meal.DINNER, store.entries(LocalDate.now()).single().meal)
+        store.close()
     }
 
     @Test fun recipeIngredientHasNoMealRow() {
