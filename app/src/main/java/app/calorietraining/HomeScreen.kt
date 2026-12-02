@@ -163,13 +163,14 @@ private fun TrainingCard(calendar: CalendarWeek, workout: WorkoutState, openWork
     val scheme = MaterialTheme.colorScheme
     val active = workout.activeWorkout
     // WorkoutViewModel загружает все сессии из хранилища.
-    val completed = remember(workout.list) { workout.list.filter(Workout::completed) }
+    val completed = remember(workout.list, calendar.today) {
+        workout.list.filter { it.completed && it.day <= calendar.today }
+    }
     val week = remember(calendar, completed) {
         completed.filter { it.day in calendar.dates }.groupingBy(Workout::day).eachCount()
     }
     val last = completed.maxOfOrNull { it.day }
-    val resume = active?.let { { openWorkout(it) } }
-    GlassCard(accent, Modifier.fillMaxWidth(), onClick = resume) {
+    GlassCard(accent, Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WeekHeading("Тренировка", calendar.dateRange())
             if (!workout.busy || completed.isNotEmpty()) {
@@ -190,7 +191,7 @@ private fun TrainingCard(calendar: CalendarWeek, workout: WorkoutState, openWork
                     else -> scheme.surfaceContainerHighest
                 }
                 val status = when {
-                    count == 0 && date > calendar.today -> "будущий день"
+                    date > calendar.today -> "будущий день"
                     count == 0 -> "тренировок нет"
                     count % 100 in 11..14 -> "$count тренировок"
                     count % 10 == 1 -> "$count тренировка"

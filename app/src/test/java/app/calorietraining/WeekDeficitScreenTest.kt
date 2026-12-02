@@ -52,6 +52,33 @@ class WeekDeficitScreenTest {
         ui.onNodeWithContentDescription("08.12, сегодня, тренировок нет").assertExists()
     }
 
+    @Test fun futureWorkoutsCountOnlyWhenTheirDateArrives() {
+        val today = LocalDate.now(clock)
+        val tomorrow = today.plusDays(1)
+        FoodStore(app).use {
+            it.completedWorkout(today.minusDays(40))
+            it.completedWorkout(today)
+            it.completedWorkout(tomorrow)
+            it.completedWorkout(tomorrow.plusWeeks(1))
+        }
+        val screen = show()
+        visible("всего 2")
+        visible("1")
+        ui.onNodeWithContentDescription("10.12, сегодня, 1 тренировка").assertExists()
+        val trainingCard = hasTestTag("glass-card") and hasAnyDescendant(hasText("Тренировка"))
+        ui.onNode(hasContentDescription("11.12, будущий день") and hasAnyAncestor(trainingCard),
+            useUnmergedTree = true).assertExists()
+        visible("Последняя тренировка: ${today.caption()}")
+        screen.captureScreen("home-week-future-workout-before.png").recycle()
+
+        ui.runOnIdle { clock = clockAt(tomorrow) }
+        visible("всего 3")
+        visible("2")
+        ui.onNodeWithContentDescription("11.12, сегодня, 1 тренировка").assertExists()
+        visible("Последняя тренировка: ${tomorrow.caption()}")
+        screen.captureScreen("home-week-future-workout-on-date.png").recycle()
+    }
+
     @Test fun noProfileExplainsUnknownDeficitAndOpensHistory() {
         FoodStore(app).use { it.meal(monday, 1400) }
         show()

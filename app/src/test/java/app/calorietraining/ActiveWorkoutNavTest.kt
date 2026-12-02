@@ -101,12 +101,13 @@ class ActiveWorkoutNavTest {
         ui.onNodeWithText("1 ч 05 мин").assertExists()
     }
 
-    @Test fun bannerAndButtonOpenLiveWorkout() {
+    @Test fun onlyContinueButtonOpensLiveWorkout() {
         val opened = mutableListOf<Workout?>()
         showHome(stateWith(live())) { opened += it }
-        ui.onNodeWithText("Продолжить").performScrollTo().performClick()
-        ui.onNodeWithText("Идёт тренировка").performScrollTo().performClick()
-        assertEquals(listOf(1L, 1L), opened.map { it?.id })
+        val announcement = ui.onNodeWithText("Идёт тренировка", useUnmergedTree = true)
+        announcement.assert(!hasClickAction() and !hasAnyAncestor(hasClickAction()))
+        ui.onNodeWithText("Продолжить").performScrollTo().assertHasClickAction().performClick()
+        assertEquals(listOf(1L), opened.map { it?.id })
     }
 
     private fun showNav(fontScale: Float = 1f, state: () -> WorkoutState) {
