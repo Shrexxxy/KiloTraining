@@ -49,6 +49,12 @@ class FoodRowCaloriesRoundingTest {
         assertEquals(2, ui.onAllNodesWithText("788 ккал").fetchSemanticsNodes().size)
     }
 
+    @Test fun k1_thousandsSeparatorInRow() {
+        show(listOf(dish(1, "Пицца", "1346,4")))
+        ui.onNodeWithText("1346,4 ккал").assertDoesNotExist()
+        assertEquals(2, ui.onAllNodesWithText("1 346 ккал").fetchSemanticsNodes().size)
+    }
+
     @Test fun k2_totalSumsOriginalValues() {
         val rows = listOf(dish(1, "Суп", "787,49"), dish(2, "Рис", "787,49"))
         show(rows)
