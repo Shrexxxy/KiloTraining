@@ -1,5 +1,6 @@
 package app.calorietraining
 
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -8,7 +9,7 @@ internal enum class Sex(val label: String) {
 }
 
 internal enum class GoalKind(val label: String, val energyFactor: Double, val proteinPerKg: Double) {
-    LOSE("Похудеть", 0.85, 2.0),
+    LOSE("Похудеть", 0.85, 1.7),
     MAINTAIN("Поддерживать вес", 1.0, 1.6),
     GAIN("Набрать массу", 1.10, 1.8)
 }
@@ -47,7 +48,7 @@ internal fun calculateGoals(input: GoalInput): GoalPlan {
         else target
     val kcal = (bounded / 10).roundToInt() * 10
     val protein = (weight * input.kind.proteinPerKg).roundToInt()
-    val fatGrams = maxOf(weight * 0.9, kcal * 0.2 / 9).roundToInt()
+    val fatGrams = maxOf((weight * 0.8).roundToInt(), ceil(kcal / 45.0).toInt())
     val carbs = floor((kcal - 4 * protein - 9 * fatGrams) / 4.0).toInt().coerceAtLeast(0)
     val formula = if (fat != null) "Кэтча–МакАрдла" else "Миффлина–Сан Жеора"
     return GoalPlan(DailyGoals(kcal, MacroGoals(protein, fatGrams, carbs)), bmr, expenditure, formula)

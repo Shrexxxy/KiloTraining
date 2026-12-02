@@ -23,7 +23,7 @@ class OnboardingFlowTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val today get() = LocalDate.now()
     private val birthYear get() = (today.year - 30).toString()
-    private val goals = DailyGoals(2760, MacroGoals(128, 72, 400))
+    private val goals = DailyGoals(2760, MacroGoals(128, 64, 418))
     private val instance = mutableIntStateOf(0)
     private lateinit var screen: ScreenCapture
 
@@ -102,7 +102,7 @@ class OnboardingFlowTest {
         click("Сохранить")
         ui.awaitUntil(10_000) { ui.onAllNodes(hasText("Главная") and isSelectable()).fetchSemanticsNodes().isNotEmpty() }
         FoodStore(context).use {
-            assertEquals(DailyGoals(2500, MacroGoals(128, 72, 400)), it.goalsFor(today))
+            assertEquals(DailyGoals(2500, MacroGoals(128, 64, 418)), it.goalsFor(today))
             val data = it.onboardingData(today)
             assertEquals(GoalKind.MAINTAIN, data.profile?.kind)
             assertEquals(Measurement(today, "80"), data.measurement)
