@@ -118,16 +118,19 @@ class ExercisePhotoLoadingTest {
 
             ui.awaitUntil(10_000) { requested.count == 0L }
             // Соседние фото могут загрузиться раньше, пока первая строка ещё показывает заглушку.
-            ui.awaitUntil(10_000) { loadedPhotos() > 0 }
+            ui.awaitUntil(10_000) { loadedPhotos() > 0 && placeholders() == 1 }
             ui.onNodeWithText(exercise.name).assertExists()
-            val placeholderBounds = placeholder.assertWidthIsEqualTo(84.dp).assertHeightIsEqualTo(66.dp)
-                .fetchSemanticsNode().boundsInRoot
+            // Сохраняем геометрию из одного снимка дерева до замены узла.
+            val pending = placeholder.fetchSemanticsNode()
+            assertEquals(width, pending.size.width)
+            assertEquals(height, pending.size.height)
+            val placeholderBounds = pending.boundsInRoot
             val neighborBounds = neighbor.fetchSemanticsNode().boundsInRoot
             photo.assertDoesNotExist()
             release.countDown()
 
             ui.awaitUntil(10_000) {
-                ui.onAllNodes(loaded, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                placeholders() == 0 && ui.onAllNodes(loaded, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
             }
             assertEquals(placeholderBounds, photo.assertWidthIsEqualTo(84.dp).assertHeightIsEqualTo(66.dp)
                 .fetchSemanticsNode().boundsInRoot)

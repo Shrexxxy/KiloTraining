@@ -6,6 +6,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -106,18 +108,29 @@ class CustomMusclesUiTest {
 
     private fun captureEditor(theme: ThemeMode, name: String) {
         val screen = showWorkout(theme)
-        val readGate = CountDownLatch(1)
+        val readEntered = CountDownLatch(1)
+        val readGate = object : CountDownLatch(1) {
+            override fun await(timeout: Long, unit: TimeUnit): Boolean {
+                readEntered.countDown()
+                return super.await(timeout, unit)
+            }
+        }
+        val timer = Executors.newSingleThreadScheduledExecutor()
         SlowReadApplication.readGate = readGate
         try {
-            enterMuscles()
-            ui.onNodeWithText("Мой жим").assertIsDisplayed()
-            ui.onNode(icon).assertDoesNotExist()
+            ui.onNode(icon).performClick()
+            // Чтение задержано чуть дольше старого ожидания, но освобождается независимо от UI.
+            val release = timer.schedule({ readGate.countDown() }, 5_500, TimeUnit.MILLISECONDS)
+            ui.awaitUntil(5000) { readEntered.count == 0L }
+            awaitMusclesScreen()
             ui.onNodeWithText("Сохранить").assertDoesNotExist()
+            release.get(10, TimeUnit.SECONDS)
+            awaitMusclesEditor()
         } finally {
             readGate.countDown()
             SlowReadApplication.readGate = null
+            timer.shutdownNow()
         }
-        awaitMusclesEditor()
         assertRole("грудь", "Не работает")
         select("грудь", 1)
         assertRole("грудь", "Основная")
@@ -136,12 +149,12 @@ class CustomMusclesUiTest {
     }
 
     private fun openMuscles() {
-        enterMuscles()
+        ui.onNode(icon).performClick()
+        awaitMusclesScreen()
         awaitMusclesEditor()
     }
 
-    private fun enterMuscles() {
-        ui.onNode(icon).performClick()
+    private fun awaitMusclesScreen() {
         ui.awaitUntil(5000) {
             ui.onAllNodes(icon).fetchSemanticsNodes().isEmpty() && ui.onNodeWithText("Мой жим").isDisplayed()
         }
