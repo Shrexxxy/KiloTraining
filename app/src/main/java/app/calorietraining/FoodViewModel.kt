@@ -429,8 +429,7 @@ class FoodViewModel internal constructor(
         val known = when (val online = state.value.online) {
             is CatalogSearch.Loading -> online.term
             is CatalogSearch.Results -> online.term
-            is CatalogSearch.Failed -> online.term
-            CatalogSearch.Idle -> null
+            is CatalogSearch.Failed, CatalogSearch.Idle -> null
         }
         if (known == term) return
         searchJob?.cancel()

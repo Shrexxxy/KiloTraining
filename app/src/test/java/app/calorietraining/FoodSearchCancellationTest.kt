@@ -137,6 +137,24 @@ class FoodSearchCancellationTest {
         assertEquals(listOf("сыр"), s.serverCalls)
     }
 
+    @Test fun sameTermAfterFailureIsAskedAgain() = withModel { model, s ->
+        model.search("сыр")
+        runCurrent()
+        s.server.getValue("сыр").complete(emptyList())
+        s.catalog.getValue("сыр").completeExceptionally(java.io.IOException())
+        runCurrent()
+        assertEquals(CatalogSearch.Failed("сыр", emptyList()), model.uiState.value.online)
+        s.catalog.remove("сыр")
+        s.server.remove("сыр")
+        model.search("сыр")
+        runCurrent()
+        s.catalog.getValue("сыр").complete(listOf(dish("Сыр")))
+        s.server.getValue("сыр").complete(emptyList())
+        runCurrent()
+        assertEquals(listOf("сыр", "сыр"), s.catalogCalls)
+        assertEquals(CatalogSearch.Results("сыр", listOf(dish("Сыр")), emptyList()), model.uiState.value.online)
+    }
+
     @Test fun editedAndRetypedTermIsAskedAgain() = withModel { model, s ->
         model.search("сыр")
         runCurrent()
