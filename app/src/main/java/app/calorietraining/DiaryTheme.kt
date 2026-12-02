@@ -38,6 +38,15 @@ data class DiaryAccents(
     val onWorkout: Color = Color.White,
 )
 
+internal data class NutrientColors(val kcal: Color, val protein: Color, val fat: Color, val carbs: Color)
+
+private val darkNutrientColors = NutrientColors(
+    Color(0xFFA6DCC8), Color(0xFFF2A0A0), Color(0xFFF2C46D), Color(0xFF8EC5F0))
+private val lightNutrientColors = NutrientColors(
+    Color(0xFF2B6E5C), Color(0xFFB5484A), Color(0xFF9A6A00), Color(0xFF2D6FA8))
+
+internal val LocalNutrientColors = staticCompositionLocalOf { lightNutrientColors }
+
 private val darkColors = darkColorScheme(
     background = Color(0xFF000000),
     surface = Color(0xFF000000),
@@ -226,7 +235,11 @@ fun DiaryTheme(mode: ThemeMode, content: @Composable () -> Unit) {
             previousDark = dark
         }
     }
-    CompositionLocalProvider(LocalDiaryDark provides dark, LocalDiaryAccents provides diaryAccents(dark)) {
+    CompositionLocalProvider(
+        LocalDiaryDark provides dark,
+        LocalDiaryAccents provides diaryAccents(dark),
+        LocalNutrientColors provides if (dark) darkNutrientColors else lightNutrientColors,
+    ) {
         MaterialTheme(colorScheme = colors, typography = diaryTypography, shapes = diaryShapes, content = content)
     }
 }

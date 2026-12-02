@@ -86,9 +86,9 @@ class GlassPolishTest {
         show { FoodContent(FoodUiState(rows = listOf(entry), goals = goals, loaded = true), {}) }
         screen.captureScreen("food-rings-over-dark.png")
         ui.onNodeWithText("сверх 300 ккал").assertIsDisplayed()
-        ui.onNodeWithText("+7 г").assertIsDisplayed()
+        ui.onNodeWithText("+7").assertIsDisplayed()
         ui.onAllNodes(hasText("+", substring = true) and !hasClickAction()).assertCountEquals(1)
-        ui.onNode(hasTestTag("nutrition-rings") and hasContentDescription("сверх 7 г", substring = true))
+        ui.onNode(hasTestTag("nutrition-macro-progress") and hasContentDescription("сверх 7 г", substring = true))
             .assertIsDisplayed()
     }
 

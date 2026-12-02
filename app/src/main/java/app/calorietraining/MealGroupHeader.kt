@@ -14,14 +14,14 @@ import java.time.LocalDate
 internal fun MealGroupHeader(source: LocalDate, meal: Meal, entries: List<FoodEntry>, enabled: Boolean,
     modifier: Modifier = Modifier, onCopy: (LocalDate) -> Unit) {
     var targetDay by rememberSaveable(source.toEpochDay(), meal.name) { mutableStateOf<Long?>(null) }
-    val total = entries.sumOf { it.calories }.display()
+    val total = entries.sumOf { it.calories }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(meal.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (entries.isNotEmpty()) TextButton(enabled = enabled, onClick = {
             val today = LocalDate.now()
             targetDay = (if (source == today) today.plusDays(1) else today).toEpochDay()
         }) { Text("Повторить", style = MaterialTheme.typography.labelMedium) }
-        Text("$total ккал", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("${total.ringNumber()} ккал", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
     targetDay?.let { epoch ->
         val destination = LocalDate.ofEpochDay(epoch)
@@ -30,7 +30,7 @@ internal fun MealGroupHeader(source: LocalDate, meal: Meal, entries: List<FoodEn
             title = { Text("Повторить приём пищи") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("${meal.label} · $total ккал", style = MaterialTheme.typography.titleMedium)
+                    Text("${meal.label} · ${total.display()} ккал", style = MaterialTheme.typography.titleMedium)
                     Text("Записей для добавления: ${entries.size}")
                     Text("Добавить на дату", style = MaterialTheme.typography.labelLarge)
                     DiaryDaySelector(destination, enabled, { targetDay = it.toEpochDay() })

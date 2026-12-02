@@ -32,6 +32,24 @@ class FoodScreenshotTest {
     @Test fun dark() = capture(ThemeMode.DARK, "food-dark.png")
     @Test fun light() = capture(ThemeMode.LIGHT, "food-light.png")
 
+    @Test fun pastelDark() = capturePastel(ThemeMode.DARK)
+    @Test fun pastelLight() = capturePastel(ThemeMode.LIGHT)
+
+    private fun capturePastel(mode: ThemeMode) {
+        val meal = FoodEntry(1, "Обед дня", "787,81", "", "787.81".toBigDecimal(),
+            Meal.LUNCH, "13:00", Macros("31", "31", "97"))
+        val breakfast = FoodEntry(2, "Завтрак дня", "574,19", "", "574.19".toBigDecimal(),
+            Meal.BREAKFAST, "08:00", Macros("20", "20", "78"))
+        val state = FoodUiState(rows = listOf(meal, breakfast), loaded = true,
+            goals = DailyGoals(1880, MacroGoals(130, 50, 300)))
+        ui.setScreenshotContent(mode) {
+            DiaryBackground(food = true) { FoodContent(state, {}) }
+        }.captureScreen("nutrition-pastel-${mode.name.lowercase()}.png").apply {
+            assertPastelNutrients(mode)
+            recycle()
+        }
+    }
+
     @Test fun mealsEmptyDark() = captureState(ThemeMode.DARK, FoodUiState(loaded = true), "meals-empty-dark.png")
 
     @Test fun mealsEmptyLight() = captureState(ThemeMode.LIGHT, FoodUiState(loaded = true), "meals-empty-light.png")
@@ -161,8 +179,8 @@ class FoodScreenshotTest {
         }.captureScreen(filename)
         if (fontScale == 2f && state.rows.isNotEmpty()) {
             val layout = mutableListOf<TextLayoutResult>()
-            ui.onNodeWithText("УГЛЕВОДЫ").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
-            assertEquals("Подпись кольца целиком", 1, layout.single().lineCount)
+            ui.onNodeWithText("Углеводы").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+            assertEquals("Подпись показателя целиком", 1, layout.single().lineCount)
         }
     }
 }

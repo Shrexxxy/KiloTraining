@@ -1,6 +1,11 @@
 package app.calorietraining
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Assert.*
 import org.junit.Rule
@@ -19,13 +24,15 @@ class NutritionRingsTest {
         FoodEntry(kcal.toLong(), "Блюдо $kcal", kcal.toString(), "", kcal.toBigDecimal(),
             meal = meal, macros = Macros(protein = protein))
 
-    private fun show(goals: DailyGoals, rows: List<FoodEntry> = listOf(entry(1536)), day: LocalDate = LocalDate.now()) {
+    private fun show(goals: DailyGoals, rows: List<FoodEntry> = listOf(entry(1536)), day: LocalDate = LocalDate.now(), fontScale: Float = 1f) {
         ui.setContent { DiaryTheme(ThemeMode.LIGHT) {
-            FoodContent(FoodUiState(day = day, rows = rows, goals = goals, loaded = true), {})
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                FoodContent(FoodUiState(day = day, rows = rows, goals = goals, loaded = true), {})
+            }
         } }
     }
 
-    @Test fun fractionsRespectMissingValuesAndCapAtOne() {
+    @Test fun fractionsRespectMissingValuesAndReportOverflow() {
         val partial = ringState(1536.toBigDecimal(), 2200)!!
         assertEquals(0.698f, partial.fraction, 0.001f)
         assertNull(partial.over)
@@ -48,7 +55,7 @@ class NutritionRingsTest {
 
     @Test fun todayShowsTotalsTargetsAndRemainingCalories() {
         show(DailyGoals(2200, MacroGoals(protein = 140)))
-        for (label in listOf("1\u00a0536", " / 2\u00a0200", "98", " / 140 г", "осталось 664 ккал", "Изменить цель")) {
+        for (label in listOf("1\u00a0536", " / 2\u00a0200", "98 / 140 г", "осталось 664 ккал", "Изменить цель")) {
             ui.onNodeWithText(label).assertIsDisplayed()
         }
         ui.onNodeWithContentDescription("Калории 1536 из 2200", substring = true).assertIsDisplayed()
@@ -57,7 +64,8 @@ class NutritionRingsTest {
     @Test fun pastDayShowsShortfallAndAllowsEditing() {
         show(DailyGoals(2200), day = LocalDate.now().minusDays(1))
         ui.onNodeWithText("недобор 664 ккал").assertIsDisplayed()
-        ui.onNodeWithText("Изменить цель").assertExists()
+        ui.onNodeWithText("Изменить цель").performClick()
+        ui.onNodeWithText("Дневная цель").assertIsDisplayed()
         ui.onNodeWithText("Задать дневную цель").assertDoesNotExist()
     }
 
@@ -68,16 +76,50 @@ class NutritionRingsTest {
 
     @Test fun withoutGoalsOnlyLegendAppears() {
         show(DailyGoals())
-        ui.onNodeWithTag("nutrition-rings").assertDoesNotExist()
+        ui.onNodeWithTag("nutrition-calorie-ring").assertDoesNotExist()
         ui.onNodeWithText("1\u00a0536").assertIsDisplayed()
-        ui.onNodeWithText("Задать дневную цель").assertIsDisplayed()
+        ui.onAllNodesWithTag("nutrition-macro-progress").assertCountEquals(0)
+        ui.onNodeWithText("Задать дневную цель").performClick()
+        ui.onNodeWithText("Дневная цель").assertIsDisplayed()
     }
 
     @Test fun incompleteProteinShowsDashAndExplanation() {
         show(DailyGoals(macros = MacroGoals(protein = 140)), listOf(entry(520), entry(730, "")))
-        ui.onNodeWithText("—").assertIsDisplayed()
+        ui.onNodeWithText("— / 140 г").assertIsDisplayed()
         ui.onNodeWithText("Прочерк означает, что для итога не хватает данных").assertIsDisplayed()
         ui.onNodeWithContentDescription("нет данных", substring = true).assertExists()
+    }
+
+    private val sample = entry(1362).copy(macros = Macros("51", "51", "175"))
+    private val sampleGoals = DailyGoals(1880, MacroGoals(130, 50, 300))
+
+    @Test fun caloriesHaveOneRingAndMacrosHaveBars() {
+        show(sampleGoals, listOf(sample))
+        ui.onAllNodesWithTag("nutrition-calorie-ring").assertCountEquals(1)
+        ui.onNodeWithTag("nutrition-calorie-ring")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo,
+                ProgressBarRangeInfo(1362f / 1880f, 0f..1f)))
+        ui.onAllNodesWithTag("nutrition-macro-progress").assertCountEquals(3)
+        for (text in listOf("1 362", " / 1 880", "осталось 518 ккал", "51 / 130 г", "+1", "175 / 300 г")) {
+            ui.onNodeWithText(text).assertIsDisplayed()
+        }
+    }
+
+    @Test fun largerFontStacksMacroLabelsWithoutClipping() {
+        show(sampleGoals, listOf(sample), fontScale = 1.5f)
+        val bounds = listOf("Белки", "Жиры", "Углеводы").map {
+            ui.onNodeWithText(it).assertIsDisplayed().getUnclippedBoundsInRoot()
+        }
+        assertEquals(1, bounds.map { it.left }.distinct().size)
+        assertTrue(bounds.zipWithNext().all { (first, next) -> first.bottom <= next.top })
+    }
+
+    @Test fun mealHeaderRoundsHalfUp() {
+        show(DailyGoals(), listOf(entry(788).copy(calories = "787.81".toBigDecimal()),
+            entry(789, meal = Meal.LUNCH).copy(calories = "788.50".toBigDecimal())))
+        for (total in listOf("788 ккал", "789 ккал")) {
+            ui.onNodeWithText(total).performScrollTo().assertIsDisplayed()
+        }
     }
 
     @Test fun bothMealsHaveTotalsAndCopyActions() {

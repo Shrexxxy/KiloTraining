@@ -85,7 +85,7 @@ class HomePolishLayoutTest {
     private fun openNutrition() {
         ui.onNode(hasText("Питание") and isSelectable()).performClick()
         waitFor(hasText("Завтрак 0"))
-        waitFor(hasTestTag("nutrition-rings"))
+        waitFor(hasTestTag("nutrition-card"))
         ui.waitForIdle()
     }
 
@@ -96,7 +96,7 @@ class HomePolishLayoutTest {
     @Test fun nutritionListStartsBelowTheHeaderBySixteen() {
         openNutrition()
         val headerBottom = header.fetchSemanticsNode().boundsInRoot.bottom
-        val card = ui.onNode(hasTestTag("glass-card") and hasAnyDescendant(hasTestTag("nutrition-rings")))
+        val card = ui.onNode(hasTestTag("glass-card") and hasAnyDescendant(hasTestTag("nutrition-card")))
             .fetchSemanticsNode().boundsInRoot
         assertEquals(16f, dp(card.top - headerBottom), 2f)
     }
