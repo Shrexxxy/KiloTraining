@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -154,10 +155,12 @@ class PolishHeadersTest {
 class PolishFoodHeaderLoadingTest {
     @get:Rule val ui = createComposeRule()
 
-    @Test fun goalLoadMovesBreakfastBelowTheNutritionCard() {
+    @Test fun returnToTodayDoesNotMeasureYesterdayWhileTodayIsLoading() {
         RuntimeEnvironment.setFontScale(1f)
         val app = RuntimeEnvironment.getApplication()
-        FoodStore(app).use { it.setGoals(LocalDate.now(), DailyGoals(2200)) }
+        val today = LocalDate.now()
+        val yesterday = today.minusDays(1)
+        FoodStore(app).use { it.setGoals(today, DailyGoals(2200)) }
         val io = StandardTestDispatcher()
         val screen = ui.setScreenshotContent(ThemeMode.LIGHT) {
             val model: FoodViewModel = viewModel { FoodViewModel(app, io, { null }) { emptyList() } }
@@ -166,33 +169,49 @@ class PolishFoodHeaderLoadingTest {
 
         val breakfast = ui.onNodeWithText("Завтрак")
         ui.awaitUntil(10_000) { breakfast.isDisplayed() }
-        val whileLoading = breakfast.fetchSemanticsNode().boundsInRoot.top
-        ui.onNodeWithTag("nutrition-card").assertDoesNotExist()
-        screen.captureScreen("food-header-goal-loading.png")
+        io.scheduler.runCurrent()
+        val todayTop = ui.awaitLoadedBreakfastTop(today)
+        ui.onNodeWithText("Изменить цель").assertIsDisplayed()
+
+        ui.onNodeWithContentDescription("Предыдущий день").performClick()
+        io.scheduler.runCurrent()
+        val yesterdayTop = ui.awaitLoadedBreakfastTop(yesterday)
+        assertTrue("Карточки цели занимают разную высоту", todayTop > yesterdayTop)
+
+        val toToday = ui.onNode(hasText("К сегодня") and hasClickAction())
+        toToday.performClick()
+        ui.onNodeWithContentDescription("Выбрать дату, ${yesterday.caption()}").assertIsDisplayed()
+        ui.onNodeWithText("Задать дневную цель").assertIsDisplayed()
+        assertEquals(yesterdayTop, breakfast.fetchSemanticsNode().boundsInRoot.top, 1f)
+        screen.captureScreen("food-header-return-pending.png")
+        assertNull("Пока загружается сегодня, выборка не должна брать завтрак вчера", ui.loadedBreakfastTopOrNull(today))
 
         io.scheduler.runCurrent()
-        val afterLoad = ui.awaitLoadedBreakfastTop(LocalDate.now())
+        assertEquals(todayTop, ui.awaitLoadedBreakfastTop(today), 1f)
         ui.onNodeWithText("Изменить цель").assertIsDisplayed()
-        assertTrue("Карточка цели сдвигает завтрак вниз: $whileLoading → $afterLoad", afterLoad > whileLoading)
-        screen.captureScreen("food-header-goal-loaded.png")
+        toToday.assertDoesNotExist()
+        screen.captureScreen("food-header-return-loaded.png")
     }
 }
 
 private fun ComposeContentTestRule.awaitLoadedBreakfastTop(day: LocalDate): Float {
-    val date = onNodeWithContentDescription("Выбрать дату, ${day.caption()}")
     var top: Float? = null
     awaitUntil(30_000) {
-        if (!date.isDisplayed()) return@awaitUntil false
-        val header = onAllNodesWithTag("nutrition-header").fetchSemanticsNodes().singleOrNull()?.boundsInRoot
-        val card = onAllNodesWithTag("nutrition-card").fetchSemanticsNodes().singleOrNull()?.boundsInRoot
-        val breakfast = onAllNodesWithText("Завтрак").fetchSemanticsNodes().singleOrNull()?.boundsInRoot
-        // Список успевает показать завтрак до загрузки итогов и до применения высоты шапки.
-        if (header != null && card != null && breakfast != null &&
-            card.top >= header.bottom && breakfast.top >= card.bottom
-        ) {
-            top = breakfast.top
-        }
+        top = loadedBreakfastTopOrNull(day)
         top != null
     }
     return requireNotNull(top)
+}
+
+private fun ComposeContentTestRule.loadedBreakfastTopOrNull(day: LocalDate): Float? {
+    // Пока читается новый день, в дереве остаются карточка и завтрак предыдущего дня.
+    if (!onNodeWithContentDescription("Выбрать дату, ${day.caption()}").isDisplayed()) return null
+    val header = onAllNodesWithTag("nutrition-header").fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+    val card = onAllNodesWithTag("nutrition-card").fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+    val breakfast = onAllNodesWithText("Завтрак").fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+    // При первой загрузке список может появиться раньше итогов и замера шапки.
+    if (header == null || card == null || breakfast == null ||
+        card.top < header.bottom || breakfast.top < card.bottom
+    ) return null
+    return breakfast.top
 }
