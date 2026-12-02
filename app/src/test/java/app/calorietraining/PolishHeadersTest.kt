@@ -101,12 +101,14 @@ class PolishHeadersTest {
         assertTrue(card.top >= title.bottom)
     }
 
+    @Config(sdk = [30, 35])
     @Test fun noTodayButtonOnToday() {
         open("Питание")
         ringsTop()
         toToday.assertDoesNotExist()
     }
 
+    @Config(sdk = [30, 35])
     @Test fun todayButtonSitsInTitleRowAndKeepsLayout() {
         open("Питание")
         val before = ringsTop()
@@ -119,6 +121,7 @@ class PolishHeadersTest {
         assertEquals(before, ringsTop(), 1f)
     }
 
+    @Config(sdk = [30, 35])
     @Test fun todayButtonReturnsToToday() {
         open("Питание")
         yesterday()

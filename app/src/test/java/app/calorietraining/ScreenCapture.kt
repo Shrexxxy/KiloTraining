@@ -2,6 +2,8 @@ package app.calorietraining
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.HardwareRenderer
+import android.graphics.RenderNode
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ internal class ScreenCapture(
         includeDialog: Boolean = false,
         heightPx: Int? = null,
         includePopups: Boolean = false,
+        hardware: Boolean = false,
     ): Bitmap {
         // Фото списков грузятся в фоне: снимок делаем после загрузки.
         ui.awaitUntil(10_000) { ui.onAllNodesWithTag("photoPlaceholder", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
@@ -48,6 +51,24 @@ internal class ScreenCapture(
         val bitmap = ui.runOnIdle {
             val root = view()
             val height = heightPx?.coerceIn(1, root.height) ?: root.height
+            if (hardware) {
+                require(!includeDialog && !includePopups)
+                val node = RenderNode("Screenshot").apply {
+                    setPosition(0, 0, root.width, height)
+                    val canvas = beginRecording()
+                    try {
+                        root.draw(canvas)
+                    } finally {
+                        endRecording()
+                    }
+                }
+                // Снимок для проверки RenderEffect должен пройти через аппаратный конвейер.
+                val capture = HardwareRenderer::class.java.getDeclaredMethod(
+                    "createHardwareBitmap", RenderNode::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+                )
+                val result = capture.invoke(null, node, root.width, height) as Bitmap
+                return@runOnIdle result.copy(Bitmap.Config.ARGB_8888, false).also { result.recycle() }
+            }
             Bitmap.createBitmap(root.width, height, Bitmap.Config.ARGB_8888).also {
                 val canvas = Canvas(it)
                 root.draw(canvas)

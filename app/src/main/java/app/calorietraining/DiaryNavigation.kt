@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,15 +50,18 @@ internal fun DiaryNavigationBar(
     workout: WorkoutState,
     navScheme: ColorScheme = navigationScheme(tab),
     modifier: Modifier = Modifier,
+    backdrop: FrostedBackdrop? = null,
     onSelect: (String) -> Unit,
 ) {
     val training = tab == "Тренировки"
     val active = workout.activeWorkout?.takeIf { it.startedAt != null }
     val accents = diaryAccents(LocalDiaryDark.current, training = true)
+    val glass = backdrop?.glass(CircleShape) ?: Modifier
+    val opacity = if (backdrop == null) .94f else frostOpacity(LocalDiaryDark.current)
     Box(modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = NavigationBottomMargin)) {
         Box(Modifier.matchParentSize().glassCapsuleShadow())
         NavigationBar(
-            modifier = Modifier.testTag("diary-navigation").then(glassCapsuleSurface(opacity = .94f)),
+            modifier = Modifier.testTag("diary-navigation").then(glass).then(glassCapsuleSurface(opacity = opacity)),
             windowInsets = WindowInsets(0),
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,
