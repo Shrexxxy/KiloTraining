@@ -166,10 +166,10 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
                 item(key = "nutrition-header-space", contentType = "space") {
                     Spacer(Modifier.height(with(LocalDensity.current) { headerHeight.toDp() } + 6.dp))
                 }
-                if (state.loaded) item(key = "nutrition-rings", contentType = "rings") {
+                if (state.loaded) item(key = "nutrition-card", contentType = "nutrition-summary") {
                     GlassCard(LocalDiaryAccents.current.kcal) {
                         Box(Modifier.padding(16.dp)) {
-                            NutritionRings(total, macros, state.goals, state.rows.isNotEmpty(), today) { editingGoal = true }
+                            NutritionCard(total, macros, state.goals, state.rows.isNotEmpty(), today) { editingGoal = true }
                         }
                     }
                 }
@@ -226,8 +226,9 @@ private fun MealCard(day: LocalDate, meal: Meal, entries: List<FoodEntry>, total
             }
             val fraction = if (total.signum() == 0) 0f else
                 entries.sumOf { it.calories }.divide(total, MathContext.DECIMAL64).toFloat().coerceIn(0f, 1f)
+            val calorieColor = LocalNutrientColors.current.kcal
             Box(Modifier.fillMaxWidth().height(5.dp).background(colors.outlineVariant, barShape)) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent, barShape))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(calorieColor, barShape))
             }
             entries.forEach { row ->
                 Row(Modifier.fillMaxWidth().clickable { onEvent(FoodEvent.Edit(row.edit())) }

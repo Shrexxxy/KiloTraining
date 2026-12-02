@@ -84,7 +84,7 @@ internal fun CaloriesChart(series: ProfileSeries, stats: PeriodStats, period: St
         return
     }
     val points = series.calories
-    val color = LocalDiaryAccents.current.kcal
+    val color = LocalNutrientColors.current.kcal
     val averageText = average.setScale(0, HALF_UP).display()
     val count = series.aboveGoalDays
     val dayWord = when {
@@ -111,7 +111,7 @@ internal fun MacrosChart(series: ProfileSeries) {
         Text("Добавь БЖУ к записям питания.")
         return
     }
-    val accents = LocalDiaryAccents.current
+    val accents = LocalNutrientColors.current
     val colors = listOf(accents.protein, accents.fat, accents.carbs)
     val labels = listOf("Белки", "Жиры", "Углеводы")
     val shares = series.macros.calorieShares

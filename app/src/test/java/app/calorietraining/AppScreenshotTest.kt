@@ -109,6 +109,9 @@ class AppScreenshotTest {
         if (tab == "Главная") {
             ui.awaitUntil(10_000) { ui.onAllNodesWithText("82,4 кг").fetchSemanticsNodes().isNotEmpty() }
         }
-        screen.captureScreen(filename)
+        screen.captureScreen(filename).apply {
+            if (tab == "Главная" && !live && fontScale == 1f) assertPastelNutrients(mode)
+            recycle()
+        }
     }
 }

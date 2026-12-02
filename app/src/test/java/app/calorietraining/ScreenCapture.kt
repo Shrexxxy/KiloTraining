@@ -84,3 +84,18 @@ internal class ScreenCapture(
         }
     }
 }
+
+/** Проверяет цвета индикаторов на отрисованном экране. */
+internal fun Bitmap.assertPastelNutrients(mode: ThemeMode) {
+    val colors = if (mode == ThemeMode.DARK) {
+        listOf("#A6DCC8", "#F2A0A0", "#F2C46D", "#8EC5F0")
+    } else {
+        listOf("#2B6E5C", "#B5484A", "#9A6A00", "#2D6FA8")
+    }
+    val pixels = IntArray(width * height)
+    getPixels(pixels, 0, width, 0, 0, width, height)
+    for (hex in colors) {
+        val color = android.graphics.Color.parseColor(hex)
+        org.junit.Assert.assertTrue("Цвет $hex отсутствует на снимке в теме $mode", pixels.count { it == color } >= 8)
+    }
+}

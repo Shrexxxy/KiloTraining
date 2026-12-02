@@ -47,7 +47,10 @@ class ProfileChartsScreenshotTest {
         // Высокое окно вмещает все карточки, снимок обрезается по нижней карточке.
         val end = ui.onNode(last).fetchSemanticsNode().boundsInRoot.bottom
         val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
-        screen.captureScreen("$name.png", heightPx = (end + 36 * density).roundToInt())
+        screen.captureScreen("$name.png", heightPx = (end + 36 * density).roundToInt()).apply {
+            if (!empty && period == "30 дней") assertPastelNutrients(mode)
+            recycle()
+        }
     }
 
     private fun seed() {

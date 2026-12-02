@@ -32,7 +32,7 @@ internal fun PeriodComparison(now: PeriodStats, before: PeriodStats, days: Int) 
     ComparisonMetric("Тренировки", "", before.workouts.toBigDecimal(), now.workouts.toBigDecimal(), accents.workout)
     ComparisonMetric("Средний рабочий жим", " кг", before.benchAverage, now.benchAverage, accents.workout,
         "подходов: ${before.benchSets} / ${now.benchSets}", scale = 1)
-    ComparisonMetric("Средние калории", " ккал", before.averageCalories, now.averageCalories, accents.kcal,
+    ComparisonMetric("Средние калории", " ккал", before.averageCalories, now.averageCalories, LocalNutrientColors.current.kcal,
         "дней с записями: ${before.foodDays} / ${now.foodDays}")
 }
 

@@ -204,6 +204,7 @@ internal fun elapsedCaption(minutes: Long): String =
 @Composable
 private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit, onAddMeal: () -> Unit) {
     val accents = LocalDiaryAccents.current
+    val nutrients = LocalNutrientColors.current
     val goal = summary.goals.kcal
     GlassCard(accents.kcal, Modifier.fillMaxWidth(), onClick = onClick) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -217,7 +218,7 @@ private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit, onAddMeal: ()
                     CircularProgressIndicator(
                         progress = { fraction.coerceAtMost(1f) },
                         modifier = Modifier.size(38.dp),
-                        color = accents.kcal,
+                        color = nutrients.kcal,
                         strokeWidth = 4.dp,
                     )
                     Column {
@@ -230,9 +231,9 @@ private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit, onAddMeal: ()
                     }
                 }
                 val bars: @Composable (Modifier) -> Unit = { modifier ->
-                    MacroBar("Б", summary.macros.protein, summary.goals.macros.protein, accents.protein, modifier)
-                    MacroBar("Ж", summary.macros.fat, summary.goals.macros.fat, accents.fat, modifier)
-                    MacroBar("У", summary.macros.carbs, summary.goals.macros.carbs, accents.carbs, modifier)
+                    MacroBar("Б", summary.macros.protein, summary.goals.macros.protein, nutrients.protein, modifier)
+                    MacroBar("Ж", summary.macros.fat, summary.goals.macros.fat, nutrients.fat, modifier)
+                    MacroBar("У", summary.macros.carbs, summary.goals.macros.carbs, nutrients.carbs, modifier)
                 }
                 if (LocalDensity.current.fontScale >= 1.5f) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { bars(Modifier.fillMaxWidth()) }

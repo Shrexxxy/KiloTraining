@@ -53,10 +53,14 @@ class PhoneFixesTest {
 
 
 
-    @Test fun ringsFollowCalorieCarbProteinFatOrder() {
+    @Test fun cardFollowsCalorieProteinFatCarbOrder() {
         ui.setContent { FoodContent(FoodUiState(loaded = true, goals = DailyGoals(2200, MacroGoals(140,70,250))), {}) }
-        val description = ui.onNodeWithTag("nutrition-rings").fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
-        assertEquals(listOf("Калории","Углеводы","Белки","Жиры"), description.split(", ").map { it.substringBefore(' ') })
+        assertTrue(ui.onNodeWithText("Калории").getUnclippedBoundsInRoot().top <
+            ui.onNodeWithText("Белки").getUnclippedBoundsInRoot().top)
+        val columns = listOf("Белки", "Жиры", "Углеводы").map {
+            ui.onNodeWithText(it).assertIsDisplayed().getUnclippedBoundsInRoot().left
+        }
+        assertTrue(columns.zipWithNext().all { (first, next) -> first < next })
     }
 
     @Test fun settingsOfferAuto() {

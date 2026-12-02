@@ -195,8 +195,8 @@ private fun OnboardingResult(plan: GoalPlan, activity: ActivityLevel, kind: Goal
     val style = MaterialTheme.typography
     val macros = plan.goals.macros
     val calories = NumberFormat.getIntegerInstance(Locale.forLanguageTag("ru-RU")).format(plan.goals.kcal)
-    Text("$calories ккал", style = style.displaySmall, color = text, fontWeight = FontWeight.ExtraBold)
-    val accents = LocalDiaryAccents.current
+    val accents = LocalNutrientColors.current
+    Text("$calories ккал", style = style.displaySmall, color = accents.kcal, fontWeight = FontWeight.ExtraBold)
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         for ((label, color) in listOf("Б ${macros.protein} г" to accents.protein,
             "Ж ${macros.fat} г" to accents.fat, "У ${macros.carbs} г" to accents.carbs)) {
