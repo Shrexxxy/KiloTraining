@@ -1,9 +1,13 @@
 package app.calorietraining
 
 import java.math.BigDecimal
+import java.time.DayOfWeek.MONDAY
 import java.time.Duration
 import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters.previousOrSame
 import kotlin.math.roundToInt
+
+private const val KCAL_PER_KILOGRAM_OF_FAT = 7700
 
 internal data class DeficitDay(
     val day: LocalDate,
@@ -25,8 +29,16 @@ internal data class DeficitTotals(
     val foodDays: Int,
 )
 
+internal data class CalendarWeek(val today: LocalDate) {
+    val monday: LocalDate = today.with(previousOrSame(MONDAY)).let {
+        if (it == today) it.minusWeeks(1) else it
+    }
+    val dates: List<LocalDate> = (0L..6L).map(monday::plusDays)
+}
+
 internal data class DeficitHistory(
-    val hasProfileAndWeight: Boolean,
+    val hasProfile: Boolean,
+    val calendar: CalendarWeek,
     val days: List<DeficitDay>,
     val week: DeficitTotals,
     val month: DeficitTotals,
@@ -62,8 +74,9 @@ internal fun calculateDeficitHistory(
         DeficitDay(day, eaten, maintenance, deficit, protein,
             goals[day]?.macros?.protein?.takeIf { eaten != null }, workoutCalories)
     }
-    return DeficitHistory(profile != null && measurements.any { it.first <= today },
-        days, days.take(7).totals(), days.totals())
+    val calendar = CalendarWeek(today)
+    return DeficitHistory(profile != null, calendar, days,
+        days.filter { it.day in calendar.dates }.totals(), days.totals())
 }
 
 internal fun finishedDays(today: LocalDate): List<LocalDate> = (1L..30L).map(today::minusDays)
@@ -79,7 +92,8 @@ private fun Workout.workCalories(weight: Double): Double {
 
 private fun List<DeficitDay>.totals(): DeficitTotals {
     val deficit = mapNotNull { it.deficit }.takeIf { it.isNotEmpty() }?.sumOf { it }
-    val fat = deficit?.takeIf { it.signum() > 0 }?.let { (it.toDouble() / 77).roundToInt() * 10 }
+    val fat = deficit?.takeIf { it.signum() != 0 }
+        ?.let { (it.abs().toDouble() * 100 / KCAL_PER_KILOGRAM_OF_FAT).roundToInt() * 10 * it.signum() }
     val workoutCalories = mapNotNull { it.workoutCalories }.takeIf { it.isNotEmpty() }
         ?.let { (it.sum() / 10).roundToInt() * 10 }
     return DeficitTotals(deficit, fat, sumOf { it.proteinGrams },

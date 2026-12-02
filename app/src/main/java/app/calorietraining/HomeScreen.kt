@@ -65,9 +65,18 @@ internal fun HomeScreen(
     showingDeficit: Boolean = false,
     openDeficit: () -> Unit = {},
     closeDeficit: () -> Unit = {},
-    openQuestionnaire: () -> Unit = {},
 ) {
-    val today = LocalDate.now(workout.clock)
+    val clock = workout.clock
+    val today = produceState(LocalDate.now(clock), clock) {
+        while (true) {
+            val now = clock.instant()
+            value = now.atZone(clock.zone).toLocalDate()
+            val nextDay = value.plusDays(1).atStartOfDay(clock.zone).toInstant()
+            delay(Duration.between(now, nextDay).toMillis().coerceAtLeast(1))
+        }
+    }.value
+    val calendar = remember(today) { CalendarWeek(today) }
+    val history = home.history?.takeIf { it.calendar == calendar }
     var choosingMeal by rememberSaveable { mutableStateOf(false) }
     var loadError by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -93,11 +102,10 @@ internal fun HomeScreen(
 
     val scroll = rememberScrollState()
     if (showingDeficit) {
-        DeficitScreen(home.history, closeDeficit)
+        DeficitScreen(history, closeDeficit)
         return
     }
 
-    val accents = LocalDiaryAccents.current
     Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
         Column(
             Modifier.fillMaxSize().padding(insets).verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 16.dp + LocalDiaryNavigationClearance.current),
@@ -107,8 +115,6 @@ internal fun HomeScreen(
                 ScreenTitleRow("Главная")
                 Text(today.caption(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            val active = workout.activeWorkout
-            if (active != null) ActiveWorkoutBanner(active, workout.clock) { openWorkout(active) }
             home.nutrition?.let { TodayCard(it, onClick = { openNutrition(today) }, onAddMeal = { choosingMeal = true }) }
             home.weights?.let { recent ->
                 WeightCard(today, recent) { weight ->
@@ -123,23 +129,9 @@ internal fun HomeScreen(
                     attempt++
                 }
             }
-            home.history?.let { WeekCard(it, openQuestionnaire, openDeficit) }
+            TrainingCard(calendar, workout, openWorkout)
+            history?.let { WeekCard(it, openDeficit) }
             DelayedProgress(!loadError && home.nutrition == null)
-            if (active == null) GlassCard(accents.workout, Modifier.fillMaxWidth()) {
-                val last = workout.list.firstOrNull()
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Тренировка", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    when {
-                        last != null -> Text("Последняя тренировка: ${last.day.caption()}")
-                        !workout.busy && workout.error == null -> Text("Тренировок пока нет")
-                    }
-                    workout.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    GlassButton(onClick = { openWorkout(null) }, accent = accents.workout, modifier = Modifier.fillMaxWidth(), enabled = !workout.busy) {
-                        HomeButtonIcon("M8 5v14l11-7z", filled = true)
-                        Text("Начать тренировку")
-                    }
-                }
-            }
             if (loadError) {
                 Text("Не удалось загрузить сводку", color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { attempt++ }) { Text("Повторить") }
@@ -165,10 +157,69 @@ internal fun HomeScreen(
     }
 }
 
-/** Плашка идущей тренировки: время с начала, подходы и переход к ней. */
 @Composable
-private fun ActiveWorkoutBanner(active: Workout, clock: Clock, onOpen: () -> Unit) {
-    val accents = LocalDiaryAccents.current
+private fun TrainingCard(calendar: CalendarWeek, workout: WorkoutState, openWorkout: (Workout?) -> Unit) {
+    val accent = diaryAccents(LocalDiaryDark.current, training = true).workout
+    val scheme = MaterialTheme.colorScheme
+    val active = workout.activeWorkout
+    // WorkoutViewModel загружает все сессии из хранилища.
+    val completed = remember(workout.list, calendar.today) {
+        workout.list.filter { it.completed && it.day <= calendar.today }
+    }
+    val week = remember(calendar, completed) {
+        completed.filter { it.day in calendar.dates }.groupingBy(Workout::day).eachCount()
+    }
+    val last = completed.maxOfOrNull { it.day }
+    GlassCard(accent, Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            WeekHeading("Тренировка", calendar.dateRange())
+            if (!workout.busy || completed.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(week.values.sum().toString(), style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold, color = accent)
+                    Column {
+                        Text("на этой неделе", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                        Text("всего ${completed.size}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                    }
+                }
+            }
+            WeekCalendar(calendar, height = 26.dp) { date ->
+                val count = week[date] ?: 0
+                val fill = when {
+                    count > 0 -> accent
+                    date >= calendar.today -> Color.Transparent
+                    else -> scheme.surfaceContainerHighest
+                }
+                val status = when {
+                    date > calendar.today -> "будущий день"
+                    count == 0 -> "тренировок нет"
+                    count % 100 in 11..14 -> "$count тренировок"
+                    count % 10 == 1 -> "$count тренировка"
+                    count % 10 in 2..4 -> "$count тренировки"
+                    else -> "$count тренировок"
+                }
+                WeekCalendarCell(status, fill)
+            }
+            if (last != null) {
+                Text("Последняя тренировка: ${last.caption()}", style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant)
+            }
+            workout.error?.let { Text(it, color = scheme.error) }
+            if (active != null) {
+                ActiveWorkoutDetails(active, workout.clock, accent) { openWorkout(active) }
+            } else {
+                GlassButton(onClick = { openWorkout(null) }, accent = accent, modifier = Modifier.fillMaxWidth(),
+                    enabled = !workout.busy) {
+                    HomeButtonIcon("M8 5v14l11-7z", filled = true)
+                    Text("Начать тренировку")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActiveWorkoutDetails(active: Workout, clock: Clock, accent: Color, onOpen: () -> Unit) {
     val minutes by produceState(0L, active.startedAt, clock) {
         val start = active.startedAt ?: return@produceState
         while (true) {
@@ -177,24 +228,21 @@ private fun ActiveWorkoutBanner(active: Workout, clock: Clock, onOpen: () -> Uni
             delay((60 - seconds % 60) * 1000)
         }
     }
-    GlassCard(accents.workout, Modifier.fillMaxWidth(), onClick = onOpen) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Идёт тренировка", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Column {
-                    Text(elapsedCaption(minutes), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("время", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Column {
-                    Text("${active.sets.count { !it.planned }}/${active.sets.size}",
-                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("подходы", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            GlassButton(onOpen, accents.workout, Modifier.fillMaxWidth(), style = GlassButtonStyle.Liquid) {
-                Text("Продолжить")
-            }
+    HorizontalDivider()
+    Text("Идёт тренировка", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Column {
+            Text(elapsedCaption(minutes), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("время", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Column {
+            Text("${active.sets.count { !it.planned }}/${active.sets.size}",
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("подходы", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    GlassButton(onOpen, accent, Modifier.fillMaxWidth(), style = GlassButtonStyle.Liquid) {
+        Text("Продолжить")
     }
 }
 

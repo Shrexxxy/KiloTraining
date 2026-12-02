@@ -63,7 +63,7 @@ class MvpScreenTest {
     }
 
     @Test fun savesAndEditsSet() {
-        node("Тренировки").performClick()
+        ui.onNode(hasText("Тренировки") and isSelectable()).performClick()
         val start = hasText("Начать тренировку") and isEnabled()
         ui.awaitUntil(10_000) { ui.onAllNodes(start).fetchSemanticsNodes().isNotEmpty() }
         node("Начать тренировку").performClick()
