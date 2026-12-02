@@ -246,7 +246,7 @@ private fun MealCard(day: LocalDate, meal: Meal, entries: List<FoodEntry>, total
                         Text(listOf(row.venueName, row.mealTime, portion).filter(String::isNotBlank).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
-                    Text("${row.calories.display()} ккал", Modifier.padding(start = 8.dp),
+                    Text("${row.calories.ringNumber(grouped = false)} ккал", Modifier.padding(start = 8.dp),
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }
             }
