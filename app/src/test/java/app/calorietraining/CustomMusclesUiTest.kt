@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import java.util.concurrent.CountDownLatch
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -92,7 +93,9 @@ class CustomMusclesUiTest {
         assertSaved()
     }
 
+    @Config(application = SlowReadApplication::class)
     @Test fun capturesCustomEditorDark() = captureEditor(ThemeMode.DARK, "custom-muscles-dark")
+    @Config(application = SlowReadApplication::class)
     @Test fun capturesCustomEditorLight() = captureEditor(ThemeMode.LIGHT, "custom-muscles-light")
 
     @Test fun capturesWorkoutIconDark() {
@@ -103,9 +106,22 @@ class CustomMusclesUiTest {
 
     private fun captureEditor(theme: ThemeMode, name: String) {
         val screen = showWorkout(theme)
-        openMuscles()
+        val readGate = CountDownLatch(1)
+        SlowReadApplication.readGate = readGate
+        try {
+            enterMuscles()
+            ui.onNodeWithText("Мой жим").assertIsDisplayed()
+            ui.onNode(icon).assertDoesNotExist()
+            ui.onNodeWithText("Сохранить").assertDoesNotExist()
+        } finally {
+            readGate.countDown()
+            SlowReadApplication.readGate = null
+        }
+        awaitMusclesEditor()
+        assertRole("грудь", "Не работает")
         select("грудь", 1)
-        screen.captureScreen("$name.png")
+        assertRole("грудь", "Основная")
+        screen.captureScreen("$name.png").recycle()
     }
 
     private fun showWorkout(theme: ThemeMode = ThemeMode.DARK) = ui.setScreenshotContent(theme) { Content() }
@@ -120,8 +136,24 @@ class CustomMusclesUiTest {
     }
 
     private fun openMuscles() {
+        enterMuscles()
+        awaitMusclesEditor()
+    }
+
+    private fun enterMuscles() {
         ui.onNode(icon).performClick()
-        ui.awaitUntil(5000) { ui.onAllNodes(hasText("Сохранить") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        ui.awaitUntil(5000) {
+            ui.onAllNodes(icon).fetchSemanticsNodes().isEmpty() && ui.onNodeWithText("Мой жим").isDisplayed()
+        }
+    }
+
+    private fun awaitMusclesEditor() {
+        val save = hasText("Сохранить") and isEnabled()
+        val role = hasText("грудь") and SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription)
+        ui.awaitUntil(5000) {
+            ui.onAllNodes(save).fetchSemanticsNodes().isNotEmpty() &&
+                ui.onAllNodes(role).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun select(muscle: String, times: Int) {

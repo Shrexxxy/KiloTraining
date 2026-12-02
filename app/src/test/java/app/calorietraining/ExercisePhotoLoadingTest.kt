@@ -1,16 +1,26 @@
 package app.calorietraining
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Resources
 import android.graphics.BitmapFactory
+import android.util.TypedValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
+import java.io.InputStream
 import java.time.LocalDateTime
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -35,6 +45,26 @@ class ExercisePhotoLoadingTest {
     private val density get() = context.resources.displayMetrics.density
 
     @Before fun clearCache() = ExercisePhotoCache.clear()
+
+    private class GatedPhotoContext(
+        base: Context,
+        resource: Int,
+        requested: CountDownLatch,
+        release: CountDownLatch,
+    ) : ContextWrapper(base) {
+        @Suppress("DEPRECATION")
+        private val gatedResources = object : Resources(base.assets, base.resources.displayMetrics, base.resources.configuration) {
+            override fun openRawResource(id: Int, value: TypedValue): InputStream {
+                if (id == resource) {
+                    requested.countDown()
+                    check(release.await(30, TimeUnit.SECONDS))
+                }
+                return base.resources.openRawResource(id, value)
+            }
+        }
+
+        override fun getResources(): Resources = gatedResources
+    }
 
     private fun bounds(resource: Int): Pair<Int, Int> {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -67,15 +97,46 @@ class ExercisePhotoLoadingTest {
     }
 
     @Test fun f3_catalogShowsFirstFrameWithSameSizePlaceholders() {
-        ui.setContent { DiaryTheme(ThemeMode.DARK) { ExercisePicker({}, {}) } }
-        ui.onNodeWithText(exerciseCatalog.first().name).assertExists()
-        // Размер берём из того же снимка дерева: заглушку может сменить фото между поиском и замером.
-        ui.onAllNodesWithTag("photoPlaceholder", useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.let {
-            assertEquals((84 * density).roundToInt(), it.size.width)
-            assertEquals((66 * density).roundToInt(), it.size.height)
+        val exercise = exerciseCatalog.first()
+        val neighbor = ui.onNodeWithText(exerciseCatalog[1].name, useUnmergedTree = true)
+        val row = hasParent(hasAnyDescendant(hasText(exercise.name)))
+        val placeholder = ui.onNode(row and hasTestTag("photoPlaceholder"), useUnmergedTree = true)
+        val loaded = row and hasTestTag("exercisePhoto")
+        val photo = ui.onNode(loaded, useUnmergedTree = true)
+        val requested = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val width = (84 * density).roundToInt()
+        val height = (66 * density).roundToInt()
+        assertNull(ExercisePhotoCache.cached(exercise.second, width, height))
+
+        try {
+            val screen = ui.setScreenshotContent(ThemeMode.DARK, training = true) {
+                val base = LocalContext.current
+                val gated = remember(base) { GatedPhotoContext(base, exercise.second, requested, release) }
+                CompositionLocalProvider(LocalContext provides gated) { ExercisePicker({}, {}) }
+            }
+
+            ui.awaitUntil(10_000) { requested.count == 0L }
+            // Соседние фото могут загрузиться раньше, пока первая строка ещё показывает заглушку.
+            ui.awaitUntil(10_000) { loadedPhotos() > 0 }
+            ui.onNodeWithText(exercise.name).assertExists()
+            val placeholderBounds = placeholder.assertWidthIsEqualTo(84.dp).assertHeightIsEqualTo(66.dp)
+                .fetchSemanticsNode().boundsInRoot
+            val neighborBounds = neighbor.fetchSemanticsNode().boundsInRoot
+            photo.assertDoesNotExist()
+            release.countDown()
+
+            ui.awaitUntil(10_000) {
+                ui.onAllNodes(loaded, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(placeholderBounds, photo.assertWidthIsEqualTo(84.dp).assertHeightIsEqualTo(66.dp)
+                .fetchSemanticsNode().boundsInRoot)
+            assertEquals(neighborBounds, neighbor.fetchSemanticsNode().boundsInRoot)
+            placeholder.assertDoesNotExist()
+            screen.captureScreen("catalog-first-photo-loaded.png").recycle()
+        } finally {
+            release.countDown()
         }
-        ui.awaitUntil(10_000) { loadedPhotos() > 0 }
-        ui.onAllNodesWithTag("exercisePhoto", useUnmergedTree = true)[0].assertWidthIsEqualTo(84.dp).assertHeightIsEqualTo(66.dp)
     }
 
     @Test fun f4_scrollToEndAndBackLoadsVisiblePhotos() {
