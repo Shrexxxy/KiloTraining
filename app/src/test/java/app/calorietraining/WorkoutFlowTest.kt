@@ -182,7 +182,7 @@ class WorkoutFlowTest {
         ui.onNodeWithText("Удалить подход").assertExists()
         ui.onNodeWithText("Сохранить изменения").assertExists()
         ui.headerBack()
-        reveal("+ Подход").performClick()
+        reveal("+ записать").performClick()
         ui.onNodeWithText("Новый подход · Жим штанги лёжа").assertIsDisplayed()
         ui.onNode(hasSetTextAction() and hasText("60")).assertExists()
         ui.onNode(hasSetTextAction() and hasText("8")).assertExists()

@@ -84,7 +84,7 @@ class WorkoutScreenTest {
         ui.onNodeWithContentDescription("Вес, кг").performTextReplacement("62,5")
         ui.onNodeWithText("Засчитать").performClick()
         ui.awaitUntil(10_000) { ui.onAllNodesWithTag("set-complete").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNode(hasText("65 кг × 8") and !hasClickAction()).assertIsDisplayed()
+        ui.onAllNodes(hasText("65 кг × 8") and !hasClickAction()).onFirst().assertIsDisplayed()
         FoodStore(RuntimeEnvironment.getApplication()).use { store ->
             val (first, second) = store.workouts(session).single().sets
             assertNotNull(first.doneAt)

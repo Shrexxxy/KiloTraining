@@ -213,14 +213,14 @@ class SetEntryFormTest {
         val id = setup()
         weight.performTextReplacement("50")
         save.performClick()
-        ui.awaitUntil(10_000) { ui.onAllNodesWithText("+ Подход").fetchSemanticsNodes().isNotEmpty() }
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("+ записать").fetchSemanticsNodes().isNotEmpty() }
         val recorded = stored(id).single()
         assertEquals("50", recorded.weight)
         assertEquals("8", recorded.reps)
         assertFalse(recorded.planned)
         val list = ui.onNode(hasScrollToIndexAction())
-        list.performScrollToNode(hasText("+ Подход"))
-        ui.onNodeWithText("+ Подход").performClick()
+        list.performScrollToNode(hasText("+ записать"))
+        ui.onNodeWithText("+ записать").performClick()
         reps.performTextReplacement("9")
         plan.performClick()
         ui.awaitUntil(10_000) { stored(id).size == 2 }

@@ -43,7 +43,7 @@ internal fun Workout.exerciseCards(): List<List<SetDraft>> {
     return cards.reversed()
 }
 
-/** Группа, в которую «+ Подход» дописывает подход: самая новая из склеенных. */
+/** Группа, в которую «+ записать» дописывает подход: самая новая из склеенных. */
 internal fun List<SetDraft>.newestGroup(): String =
     groupBy { it.group }.maxBy { (_, group) -> group.minOf { it.id ?: 0L } }.key
 
@@ -101,6 +101,7 @@ internal fun ExerciseCard(
     rests: Map<Long?, Duration>,
     onMuscles: (String) -> Unit,
     readOnly: Boolean = false,
+    previous: PreviousExercise? = null,
     edit: (SetDraft) -> Unit,
 ) {
     val exercise = sets.first().exercise
@@ -109,27 +110,23 @@ internal fun ExerciseCard(
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 photo?.let { ExerciseListPhoto(it.second, 48.dp, 48.dp) }
-                Text(
-                    exercise, Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(exercise, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    previous?.let {
+                        Text("прошлый раз ${it.day.caption()}", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 if (exercise.isNotBlank()) {
                     ExerciseMusclesButton(if (photo == null) "Мышцы упражнения" else "Мышцы и техника") {
                         onMuscles(exercise)
                     }
                 }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                sets.forEachIndexed { index, set ->
-                    WorkoutSetTile(set.weight, set.reps, set.warmup, set.planned, index + 1,
-                        caption = rests[set.id]?.let { "отдых ${formatRestElapsed(it.seconds)}" },
-                        onClick = if (readOnly) null else ({ edit(set) }))
-                }
-            }
-            if (!readOnly) TextButton(onClick = { edit(sets.filter { it.group == sets.newestGroup() }.maxBy { it.id ?: 0L }
-                .copy(id = null, planned = false, doneAt = null)) }) {
-                Text("+ Подход")
-            }
+            SetComparisonTable(sets, previous, rests, readOnly, onEdit = edit, onAdd = {
+                edit(sets.filter { it.group == sets.newestGroup() }.maxBy { it.id ?: 0L }
+                    .copy(id = null, planned = false, doneAt = null))
+            })
         }
     }
 }

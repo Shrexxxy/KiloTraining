@@ -18,7 +18,7 @@ data class WorkoutState(val day:LocalDate=LocalDate.now(), val list:List<Workout
     val session:Long?=null, val draft:SetDraft?=null, val busy:Boolean=false,val error:String?=null,
     val previous: PreviousExercise? = null, val templates: List<WorkoutTemplate> = emptyList(),
     val opened: Long? = null, val editing: Long? = null, val clock: Clock = Clock.systemDefaultZone(),
-    val editingToComplete: Boolean = false) {
+    val editingToComplete: Boolean = false, val history: WorkoutHistory? = null) {
     val activeWorkout get() = list.firstOrNull { it.active }
 
     /** Подходы завершённой тренировки вне режима правки только читаются. */
@@ -52,10 +52,16 @@ sealed interface WorkoutEvent {
     data object DeleteSet : WorkoutEvent
 }
 
-class WorkoutViewModel(app: Application, private val clock: Clock = Clock.systemDefaultZone()) : AndroidViewModel(app) {
+class WorkoutViewModel(
+    app: Application,
+    private val clock: Clock = Clock.systemDefaultZone(),
+    /** Подмена выборки прошлых подходов; по умолчанию читает базу. */
+    private val historyLoader: (suspend (LocalDate, Long, List<String>) -> Map<String, PreviousExercise>)? = null,
+) : AndroidViewModel(app) {
     private val state = MutableStateFlow(WorkoutState(day = LocalDate.now(clock), clock = clock))
     val uiState=state.asStateFlow()
     private var historyLookup: Job? = null
+    private var screenHistory: Job? = null
     private var navigatedDuringUpdate = false
     init { update(state.value.day) }
     fun event(event:WorkoutEvent) {
@@ -65,7 +71,7 @@ class WorkoutViewModel(app: Application, private val clock: Clock = Clock.system
             val editing = opened?.takeIf { id -> s.list.any { it.id == id && !it.completed } }
             navigatedDuringUpdate = s.busy
             state.value = s.copy(opened = opened, editing = editing, draft = null, session = null, editingToComplete = false)
-            if (!s.busy && event == WorkoutEvent.BackToList) update(s.day)
+            if (!s.busy && event == WorkoutEvent.BackToList) update(s.day) else loadHistory()
             return
         }
         if (event is WorkoutEvent.StartEdit) {
@@ -137,6 +143,32 @@ class WorkoutViewModel(app: Application, private val clock: Clock = Clock.system
             }
         }
     }
+    /** Одна выборка на состояние экрана: все упражнения открытой тренировки сразу, вне главного потока. */
+    private fun loadHistory() {
+        screenHistory?.cancel()
+        val s = state.value
+        val workout = s.list.firstOrNull { it.id == s.opened } ?: return
+        val names = workout.exerciseNames()
+        val session = workout.id
+        val day = workout.day
+        screenHistory = viewModelScope.launch {
+            val found = try {
+                historyLoader?.invoke(day, session, names) ?: withContext(Dispatchers.IO) {
+                    FoodStore(getApplication(), clock = clock).use { store ->
+                        names.mapNotNull { name -> store.previousExercise(day, session, name)?.let { name to it } }.toMap()
+                    }
+                }
+            } catch (e: SQLException) { emptyMap() }
+            val current = state.value
+            val actual = current.list.firstOrNull { it.id == current.opened }
+            if (actual != null && actual.id == session && actual.day == day && actual.exerciseNames() == names) {
+                state.value = current.copy(history = WorkoutHistory(session, day, found))
+            }
+        }
+    }
+
+    private fun Workout.exerciseNames() = sets.map { it.exercise.trim() }.filter { it.isNotEmpty() }.distinct()
+
     private fun loadPrevious(day: LocalDate, session: Long, draft: SetDraft) {
         historyLookup?.cancel()
         if ((!draft.planned && draft.id != null) || draft.exercise.isBlank()) return
@@ -183,7 +215,8 @@ class WorkoutViewModel(app: Application, private val clock: Clock = Clock.system
                 val selected = if (navigatedDuringUpdate) state.value.opened else rows.opened
                 val keptEditing = if (navigatedDuringUpdate) state.value.editing else rows.editing
                 state.value = rows.copy(opened = selected?.takeIf { id -> rows.list.any { it.id == id } },
-                    editing = keptEditing?.takeIf { it == selected })
+                    editing = keptEditing?.takeIf { it == selected }, history = state.value.history)
+                loadHistory()
             } catch(e:SQLException) {state.value=state.value.copy(busy=false,error="Не удалось открыть или сохранить тренировку")}
         }
     }
