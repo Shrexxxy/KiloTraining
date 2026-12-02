@@ -425,6 +425,14 @@ class FoodViewModel internal constructor(
 
     private fun findFood(term: String) {
         if (term.length < 2 || (state.value.library == null && state.value.addingMeal == null)) return
+        // Экран пересоздан при том же ViewModel и повторил тот же текст: запрос уже идёт или завершён.
+        val known = when (val online = state.value.online) {
+            is CatalogSearch.Loading -> online.term
+            is CatalogSearch.Results -> online.term
+            is CatalogSearch.Failed -> online.term
+            CatalogSearch.Idle -> null
+        }
+        if (known == term) return
         searchJob?.cancel()
         state.value = state.value.copy(online = CatalogSearch.Loading(term))
         var published = state.value.online
