@@ -22,7 +22,7 @@ class GlassWorkoutsTest {
         SetDraft(2, "pullups", "Подтягивания", "", "10")
     ), "Верх тела", 52, day = start.toLocalDate(), startedAt = start)
 
-    @Test fun feedAndDetailsUseGlassCards() {
+    @Test fun historyUsesMatteRowsAndDetailsKeepGlassCards() {
         val state = mutableStateOf(WorkoutState(list = listOf(workout, workout.copy(
             id = 2, title = "Силовая", sets = emptyList(), day = start.toLocalDate().minusDays(1)
         ))))
@@ -33,7 +33,7 @@ class GlassWorkoutsTest {
                 })
             } }
         }
-        ui.onAllNodesWithTag("glass-card").assertCountEquals(2)
+        ui.onAllNodesWithTag("glass-card").assertCountEquals(0)
         ui.onNodeWithText("Верх тела").performClick()
         ui.onNodeWithText("Подтягивания").assertIsDisplayed()
         ui.onAllNodesWithTag("glass-card").assertCountEquals(4)

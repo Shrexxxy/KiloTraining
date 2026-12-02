@@ -1,11 +1,14 @@
 package app.calorietraining
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -18,26 +21,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 private val workoutTimeFormat = DateTimeFormatter.ofPattern("HH:mm")
@@ -86,49 +96,178 @@ private fun ColumnScope.WorkoutFeed(
     state: WorkoutState, event: (WorkoutEvent) -> Unit, onRecord: () -> Unit,
     onStart: () -> Unit, onTemplates: () -> Unit,
 ) {
-    val accent = LocalDiaryAccents.current.workout
+    val colors = MaterialTheme.colorScheme
     val active = state.activeWorkout
     val now = workoutNow(state, active, event)
+    val history = state.list.filterNot { it.id == active?.id }
     ScreenTitleRow("Тренировки") {
-        GlassButton(onTemplates, accent, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("Мои шаблоны") }
+        OutlinedButton(onTemplates, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            border = BorderStroke(1.dp, colors.outlineVariant)) {
+            Text("Мои шаблоны")
+        }
     }
-    state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    BoxWithConstraints(Modifier.weight(1f)) {
-        LazyColumn(Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 14.dp + LocalDiaryNavigationClearance.current),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item(key = "workout-controls") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (active == null) GlassButton(onStart, accent, Modifier.fillMaxWidth(), !state.busy, GlassButtonStyle.Liquid) {
-                        Text("Начать тренировку")
-                    }
-                    else GlassCard(accent, Modifier.fillMaxWidth(), onClick = { event(WorkoutEvent.Open(active.id)) }) {
-                        Text("Идёт тренировка · ${formatRestElapsed(Duration.between(active.startedAt ?: now, now).seconds.coerceAtLeast(0))}",
-                            Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
-                    }
-                    GlassButton(onRecord, accent, Modifier.fillMaxWidth(), !state.busy) {
-                        Text("Записать тренировку")
-                    }
+    state.error?.let { Text(it, color = colors.error) }
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 14.dp + LocalDiaryNavigationClearance.current)) {
+        item(key = "workout-controls") {
+            if (active == null) {
+                WorkoutStartActions(!state.busy, onStart, onRecord)
+            } else {
+                ActiveWorkoutCard(active, now) { event(WorkoutEvent.Open(active.id)) }
+            }
+        }
+        item(key = "workout-history-heading") {
+            Text("История", Modifier.padding(top = 16.dp, bottom = 4.dp),
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        if (history.isEmpty() && !state.busy && state.error == null) {
+            item(key = "workout-history-empty") {
+                Text("Тренировок пока нет", Modifier.padding(vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+        }
+        items(history, key = { it.id }) { workout ->
+            WorkoutHistoryRow(workout, now.year) { event(WorkoutEvent.Open(workout.id)) }
+        }
+    }
+}
+
+@Composable
+private fun WorkoutStartActions(enabled: Boolean, onStart: () -> Unit, onRecord: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Button(
+            onClick = onStart, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Начать тренировку", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("С нуля или по шаблону", style = MaterialTheme.typography.bodySmall)
+            }
+            Box(Modifier.padding(start = 8.dp).size(40.dp)
+                .background(colors.onPrimary.copy(alpha = .14f), CircleShape).clearAndSetSemantics {},
+                contentAlignment = Alignment.Center) {
+                Text("▶", style = MaterialTheme.typography.titleSmall)
+            }
+        }
+        TextButton(onClick = onRecord, enabled = enabled) {
+            Text("Добавить прошедшую тренировку", textAlign = TextAlign.Center,
+                textDecoration = TextDecoration.Underline)
+        }
+    }
+}
+
+@Composable
+private fun ActiveWorkoutCard(workout: Workout, now: LocalDateTime, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val styles = MaterialTheme.typography
+    val green = diaryAccents(LocalDiaryDark.current).protein
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = green.copy(alpha = .12f).compositeOver(colors.surfaceContainer),
+        border = BorderStroke(1.dp, green.copy(alpha = .55f)),
+    ) {
+        Column(Modifier.padding(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(7.dp).background(green, CircleShape))
+                Text("Идёт тренировка", style = styles.labelLarge, color = green)
+            }
+            FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(workout.title.ifBlank { "Тренировка" }, Modifier.weight(1f).padding(end = 8.dp),
+                    style = styles.titleMedium, fontWeight = FontWeight.Bold)
+                workout.startedAt?.let { start ->
+                    Text(formatRestElapsed(Duration.between(start, now).seconds.coerceAtLeast(0)),
+                        style = styles.headlineSmall, fontWeight = FontWeight.Bold, color = green)
                 }
             }
-            items(state.list, key = { it.id }) { workout ->
-                GlassCard(accent, Modifier.fillMaxWidth(), onClick = { event(WorkoutEvent.Open(workout.id)) }) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(workout.captionWithStatus(),
-                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(workout.title.ifBlank { "Тренировка" }, style = MaterialTheme.typography.titleLarge)
-                        WorkoutMetrics(workout, workout.elapsedMinutes(now))
-                        val exercises = workout.sets.map { it.exercise }.distinct()
-                        if (exercises.isNotEmpty()) Text(
-                            exercises.take(3).joinToString() + if (exercises.size > 3) " и ещё ${exercises.size - 3}" else "",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                    }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(workout.completedSetsCaption(), Modifier.weight(1f),
+                    style = styles.bodySmall, color = colors.onSurfaceVariant)
+                TextButton(onClick = onOpen, colors = ButtonDefaults.textButtonColors(contentColor = green),
+                    contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("Продолжить")
+                    Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(16.dp))
                 }
             }
         }
     }
 }
 
+private val historyDateFormat = DateTimeFormatter.ofPattern("LLL, EEE", Locale.forLanguageTag("ru"))
+
+@Composable
+private fun WorkoutHistoryRow(workout: Workout, currentYear: Int, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val styles = MaterialTheme.typography
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.width(58.dp).clearAndSetSemantics { contentDescription = workout.captionWithStatus() },
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(workout.day.dayOfMonth.toString(), style = styles.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(workout.day.format(historyDateFormat), style = styles.labelSmall, color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center)
+            if (workout.day.year != currentYear) {
+                Text(workout.day.year.toString(), style = styles.labelSmall, color = colors.onSurfaceVariant)
+            }
+            workout.startedAt?.let {
+                Text(it.format(workoutTimeFormat), style = styles.labelSmall, color = colors.onSurfaceVariant)
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(workout.title.ifBlank { "Тренировка" }, style = styles.titleMedium, fontWeight = FontWeight.Bold)
+                if (workout.status == WorkoutStatus.Plan) {
+                    Text(WorkoutStatus.Plan.label, style = styles.labelSmall, color = colors.onSurfaceVariant)
+                }
+            }
+            val exercises = workout.sets.map { it.exercise }.distinct()
+            if (exercises.isNotEmpty()) WorkoutHistoryIcons(exercises)
+            Text(workout.historyMetrics(), style = styles.bodySmall, color = colors.onSurfaceVariant)
+        }
+    }
+    HorizontalDivider(color = colors.outlineVariant)
+}
+
+@Composable
+private fun WorkoutHistoryIcons(exercises: List<String>) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val size = 40.dp
+        val spacing = 4.dp
+        val slots = ((maxWidth + spacing) / (size + spacing)).toInt()
+        if (slots == 0) return@BoxWithConstraints
+        val count = if (exercises.size > slots) slots - 1 else exercises.size
+        val more = exercises.size - count
+        Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
+            exercises.take(count).forEach { WorkoutExerciseIcon(it) }
+            if (more > 0) {
+                val ending = workoutCountWord(more, "упражнение", "упражнения", "упражнений")
+                Box(Modifier.size(size).clearAndSetSemantics { contentDescription = "Ещё $more $ending" },
+                    contentAlignment = Alignment.Center) {
+                    Text("+$more", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+private fun Workout.completedSetsCaption(): String {
+    val count = sets.count { !it.planned }
+    return "$count ${workoutCountWord(count, "подход", "подхода", "подходов")}"
+}
+
+private fun Workout.historyMetrics() = buildList {
+    add(completedSetsCaption())
+    minutes?.let { add("$it мин") }
+    if (sets.any { !it.planned && it.weight.amount() != null }) {
+        val kg = volume()
+        add(if (kg >= BigDecimal(1000)) "${kg.movePointLeft(3).setScale(1, RoundingMode.HALF_UP).display()} т"
+            else "${kg.groupedNumber()} кг")
+    }
+}.joinToString(" · ")
 private fun Workout.elapsedMinutes(now: LocalDateTime): Long? =
     if (active) startedAt?.let { Duration.between(it, now).toMinutes().coerceAtLeast(0) }
     else minutes?.toLong()

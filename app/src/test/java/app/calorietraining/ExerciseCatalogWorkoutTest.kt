@@ -27,13 +27,13 @@ class ExerciseCatalogWorkoutTest {
         }
         ui.setContent { DiaryTheme(ThemeMode.DARK) { DiaryApp(ThemeMode.DARK, {}) } }
         ui.onNode(hasText("Тренировки") and isSelectable()).performClick()
-        await("Записать тренировку")
+        await("Добавить прошедшую тренировку")
         val list = ui.onNode(hasScrollToIndexAction())
         val workoutCaption = LocalDate.now().caption()
-        // Кнопка «Записать тренировку» видна до загрузки списка, поэтому ждём саму тренировку.
-        ui.awaitUntil(10_000) { ui.onAllNodesWithText(workoutCaption, substring = true).fetchSemanticsNodes().isNotEmpty() }
-        list.performScrollToNode(hasText(workoutCaption, substring = true))
-        ui.onAllNodesWithText(workoutCaption, substring = true).onFirst().performClick()
+        // Ссылка «Добавить прошедшую тренировку» видна до загрузки списка, поэтому ждём саму тренировку.
+        ui.awaitUntil(10_000) { ui.onAllNodesWithContentDescription(workoutCaption, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        list.performScrollToNode(hasContentDescription(workoutCaption, substring = true))
+        ui.onAllNodesWithContentDescription(workoutCaption, substring = true).onFirst().performClick()
         await("Редактировать")
         ui.onNodeWithText("Редактировать").performClick()
         list.performScrollToNode(hasText("Добавить упражнение"))

@@ -67,12 +67,12 @@ class LiquidButtonsTest {
         onlyLiquid()
     }
 
-    @Test fun workoutFeedHasLiquidStartAndSmokyOthers() {
+    @Test fun workoutFeedActionsHaveNoGlassStyles() {
         showTraining(WorkoutState(list = listOf(past), clock = clock))
-        liquid("Начать тренировку")
-        smoky("Мои шаблоны")
-        smoky("Записать тренировку")
-        onlyLiquid()
+        listOf("Начать тренировку", "Мои шаблоны", "Добавить прошедшую тренировку").forEach {
+            ui.onNode(glass(it)).assertIsDisplayed().assertIsEnabled()
+        }
+        ui.onAllNodes(style(GlassButtonStyle.Liquid) or style(GlassButtonStyle.Smoky)).assertCountEquals(0)
     }
 
     @Test fun homeWithLiveWorkoutHasLiquidContinue() {

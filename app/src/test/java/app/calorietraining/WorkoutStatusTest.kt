@@ -99,10 +99,11 @@ class WorkoutStatusTest {
             store.fixture("Пустая", "2026-11-18T18:00")
         }
         show()
-        reveal("Пустая")
-        assertEquals(1, ui.onAllNodesWithText("· Идёт", substring = true).fetchSemanticsNodes().size)
-        assertEquals(1, ui.onAllNodesWithText("· Завершена", substring = true).fetchSemanticsNodes().size)
-        assertEquals(1, ui.onAllNodesWithText("· План", substring = true).fetchSemanticsNodes().size)
+        await("Идёт тренировка").assertIsDisplayed()
+        ui.onAllNodesWithText("Идущая").assertCountEquals(1)
+        reveal("Готовая").assert(hasContentDescription("· Завершена", substring = true))
+        reveal("Плановая").assert(hasText("План")).assert(hasContentDescription("· План", substring = true))
+        reveal("Пустая").assertIsDisplayed()
     }
 
     @Test fun completedWorkoutOpensForViewingAndEditsOnRequest() {
@@ -210,7 +211,7 @@ class WorkoutStatusTest {
 
     @Test fun recordedWorkoutStaysInEditAfterFirstSetAndOpensViewingLater() {
         show()
-        ui.onNodeWithText("Записать тренировку").performClick()
+        ui.onNodeWithText("Добавить прошедшую тренировку").performClick()
         ui.onNodeWithText("Дата").performClick()
         ui.onNodeWithText(", 21 ноября 2026", substring = true).performClick()
         ui.onNodeWithText("Выбрать").performClick()
@@ -279,7 +280,7 @@ class WorkoutStatusTest {
         assertEquals("1", FoodStore(app).use { it.row("SELECT count(*) FROM workout WHERE id=$id")[0] })
         openDeleteDialog()
         ui.onNodeWithText("Удалить").performClick()
-        await("Записать тренировку")
+        await("Добавить прошедшую тренировку")
         ui.onNodeWithText("Готовая").assertDoesNotExist()
         FoodStore(app).use {
             assertEquals(listOf("0", "0"), it.row("SELECT (SELECT count(*) FROM workout), (SELECT count(*) FROM lifting)"))
@@ -386,7 +387,7 @@ class WorkoutStatusTest {
         ui.onNodeWithText("Удалить тренировку?").assertIsDisplayed()
         ui.awaitUntil(5_000) { runCatching { ui.onNodeWithText("Удалить").assertIsEnabled() }.isSuccess }
         ui.onNodeWithText("Удалить").performClick()
-        await("Записать тренировку")
+        await("Добавить прошедшую тренировку")
         assertEquals("0", FoodStore(app).use { it.row("SELECT count(*) FROM workout")[0] })
     }
 
@@ -433,19 +434,19 @@ class WorkoutStatusTest {
         openFromFeed("Готовая")
         await("Редактировать")
         ui.onNode(tab).performClick()
-        await("Записать тренировку")
+        await("Добавить прошедшую тренировку")
 
         openFromFeed("Готовая")
         await("Редактировать")
         reveal("Жим штанги лёжа")
         ui.onNodeWithContentDescription("Мышцы и техника").performClick()
         ui.onNode(tab).performClick()
-        await("Записать тренировку")
+        await("Добавить прошедшую тренировку")
 
         openFromFeed("Готовая")
         await("Редактировать")
         ui.onNodeWithContentDescription("Назад").performClick()
-        await("Записать тренировку")
+        await("Добавить прошедшую тренировку")
         ui.onNodeWithText("Упражнения").assertDoesNotExist()
     }
 
@@ -483,7 +484,7 @@ class WorkoutStatusTest {
             gate.countDown()
         }
         awaitLoaded(model)
-        await("Записать тренировку")
+        await("Добавить прошедшую тренировку")
         assertNull(model.uiState.value.opened)
     }
 
