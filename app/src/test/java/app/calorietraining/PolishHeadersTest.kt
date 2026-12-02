@@ -1,9 +1,14 @@
 package app.calorietraining
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -36,23 +41,13 @@ class PolishHeadersTest {
         return ui.onAllNodes(hasText(tab) and !isSelectable()).onFirst().fetchSemanticsNode().boundsInRoot.top
     }
 
-    private fun ringsTop(): Float {
-        // Приёмы пищи рисуются раньше строки цели и потом сдвигаются вниз: мерить только загруженный день.
-        val loaded = hasText("Задать дневную цель") or hasText("Изменить цель")
-        ui.awaitUntil(30_000) { ui.onAllNodes(loaded).fetchSemanticsNodes().isNotEmpty() }
-        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Завтрак").fetchSemanticsNodes().isNotEmpty() }
-        return ui.onAllNodesWithText("Завтрак").onFirst().fetchSemanticsNode().boundsInRoot.top
-    }
-
     private val toToday get() = ui.onNode(hasText("К сегодня") and hasClickAction())
 
-    private fun yesterday() {
-        // Карточка колец появляется после загрузки дня; до этого смена дня может потеряться.
-        ui.awaitUntil(30_000) { ui.onAllNodesWithText("Задать дневную цель").fetchSemanticsNodes().isNotEmpty() }
-        ui.awaitUntil(10_000) { ui.onAllNodes(hasContentDescription("Предыдущий день") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithContentDescription("Предыдущий день").performClick()
-        val label = LocalDate.now().minusDays(1).caption()
-        ui.awaitUntil(10_000) { ui.onAllNodesWithContentDescription("Выбрать дату, $label").fetchSemanticsNodes().isNotEmpty() }
+    private fun yesterday(): Float {
+        val today = LocalDate.now()
+        ui.awaitLoadedBreakfastTop(today)
+        ui.onNodeWithContentDescription("Предыдущий день").assertIsEnabled().performClick()
+        return ui.awaitLoadedBreakfastTop(today.minusDays(1))
     }
 
     @Test fun titlesOfFourTabsShareTop() {
@@ -104,21 +99,44 @@ class PolishHeadersTest {
     @Config(sdk = [30, 35])
     @Test fun noTodayButtonOnToday() {
         open("Питание")
-        ringsTop()
+        ui.awaitLoadedBreakfastTop(LocalDate.now())
         toToday.assertDoesNotExist()
     }
 
     @Config(sdk = [30, 35])
     @Test fun todayButtonSitsInTitleRowAndKeepsLayout() {
         open("Питание")
-        val before = ringsTop()
-        val title = ui.onAllNodes(hasText("Питание") and !isSelectable()).onFirst().fetchSemanticsNode().boundsInRoot
+        checkTodayButtonLayoutAndReturn()
+    }
+
+    @Config(sdk = [30, 35])
+    @Test fun todayButtonKeepsLayoutAndReturnsWithDailyGoal() {
+        open("Питание")
         yesterday()
+        ui.onNodeWithText("Задать дневную цель").performClick()
+        ui.onNodeWithText("Ккал в день").performTextReplacement("2200")
+        ui.onNodeWithText("Сохранить").performClick()
+        ui.awaitUntil(10_000) { ui.onNodeWithText("Изменить цель").isDisplayed() }
+
+        toToday.performClick()
+        ui.awaitLoadedBreakfastTop(LocalDate.now())
+        ui.onNodeWithText("Изменить цель").assertIsDisplayed()
+        checkTodayButtonLayoutAndReturn()
+    }
+
+    private fun checkTodayButtonLayoutAndReturn() {
+        val today = LocalDate.now()
+        val before = ui.awaitLoadedBreakfastTop(today)
+        val title = ui.onAllNodes(hasText("Питание") and !isSelectable()).onFirst().fetchSemanticsNode().boundsInRoot
+        val beforeReturning = yesterday()
         toToday.assertIsDisplayed()
         val button = toToday.fetchSemanticsNode().boundsInRoot
         assertEquals("Кнопка в строке заголовка", title.center.y, button.center.y, 24.dp.value * ui.density.density)
         assertEquals("Кнопка справа", true, button.left > title.right)
-        assertEquals(before, ringsTop(), 1f)
+        assertEquals("Положение завтрака на предыдущем дне", before, beforeReturning, 1f)
+        toToday.performClick()
+        assertEquals("Положение завтрака после возврата", before, ui.awaitLoadedBreakfastTop(today), 1f)
+        toToday.assertDoesNotExist()
     }
 
     @Config(sdk = [30, 35])
@@ -126,8 +144,74 @@ class PolishHeadersTest {
         open("Питание")
         yesterday()
         toToday.performClick()
-        val label = LocalDate.now().caption()
-        ui.awaitUntil(10_000) { ui.onAllNodesWithContentDescription("Выбрать дату, $label").fetchSemanticsNodes().isNotEmpty() }
+        ui.awaitLoadedBreakfastTop(LocalDate.now())
         toToday.assertDoesNotExist()
     }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [30, 35], qualifiers = "ru-rRU-w393dp-h850dp")
+class PolishFoodHeaderLoadingTest {
+    @get:Rule val ui = createComposeRule()
+
+    @Test fun returnToTodayDoesNotMeasureYesterdayWhileTodayIsLoading() {
+        RuntimeEnvironment.setFontScale(1f)
+        val app = RuntimeEnvironment.getApplication()
+        val today = LocalDate.now()
+        val yesterday = today.minusDays(1)
+        FoodStore(app).use { it.setGoals(today, DailyGoals(2200)) }
+        val io = StandardTestDispatcher()
+        val screen = ui.setScreenshotContent(ThemeMode.LIGHT) {
+            val model: FoodViewModel = viewModel { FoodViewModel(app, io, { null }) { emptyList() } }
+            FoodScreen(model = model)
+        }
+
+        val breakfast = ui.onNodeWithText("Завтрак")
+        ui.awaitUntil(10_000) { breakfast.isDisplayed() }
+        io.scheduler.runCurrent()
+        val todayTop = ui.awaitLoadedBreakfastTop(today)
+        ui.onNodeWithText("Изменить цель").assertIsDisplayed()
+
+        ui.onNodeWithContentDescription("Предыдущий день").performClick()
+        io.scheduler.runCurrent()
+        val yesterdayTop = ui.awaitLoadedBreakfastTop(yesterday)
+        assertTrue("Карточки цели занимают разную высоту", todayTop > yesterdayTop)
+
+        val toToday = ui.onNode(hasText("К сегодня") and hasClickAction())
+        toToday.performClick()
+        ui.onNodeWithContentDescription("Выбрать дату, ${yesterday.caption()}").assertIsDisplayed()
+        ui.onNodeWithText("Задать дневную цель").assertIsDisplayed()
+        assertEquals(yesterdayTop, breakfast.fetchSemanticsNode().boundsInRoot.top, 1f)
+        screen.captureScreen("food-header-return-pending.png")
+        assertNull("Пока загружается сегодня, выборка не должна брать завтрак вчера", ui.loadedBreakfastTopOrNull(today))
+
+        io.scheduler.runCurrent()
+        assertEquals(todayTop, ui.awaitLoadedBreakfastTop(today), 1f)
+        ui.onNodeWithText("Изменить цель").assertIsDisplayed()
+        toToday.assertDoesNotExist()
+        screen.captureScreen("food-header-return-loaded.png")
+    }
+}
+
+private fun ComposeContentTestRule.awaitLoadedBreakfastTop(day: LocalDate): Float {
+    var top: Float? = null
+    awaitUntil(30_000) {
+        top = loadedBreakfastTopOrNull(day)
+        top != null
+    }
+    return requireNotNull(top)
+}
+
+private fun ComposeContentTestRule.loadedBreakfastTopOrNull(day: LocalDate): Float? {
+    // Пока читается новый день, в дереве остаются карточка и завтрак предыдущего дня.
+    if (!onNodeWithContentDescription("Выбрать дату, ${day.caption()}").isDisplayed()) return null
+    val header = onAllNodesWithTag("nutrition-header").fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+    val card = onAllNodesWithTag("nutrition-card").fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+    val breakfast = onAllNodesWithText("Завтрак").fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+    // При первой загрузке список может появиться раньше итогов и замера шапки.
+    if (header == null || card == null || breakfast == null ||
+        card.top < header.bottom || breakfast.top < card.bottom
+    ) return null
+    return breakfast.top
 }
