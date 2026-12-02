@@ -66,10 +66,10 @@ class ScanResultTest {
         ui.runOnIdle { state.value = scanState(ScanOutcome.MISSING) }
         for ((mode, suffix) in listOf(ThemeMode.LIGHT to "light", ThemeMode.DARK to "dark")) {
             ui.runOnIdle { theme.value = mode }
-            ui.onNodeWithText("Штрихкод $code").assertIsDisplayed()
-            ui.onNodeWithText("Этого товара нет в Open Food Facts. Заполните название и калорийность с упаковки — после сохранения товар запомнится, и в следующий раз всё подставится само").assertIsDisplayed()
+            ui.onNodeWithText(code, substring = true).assertIsDisplayed()
+            ui.onNodeWithText("нет в каталогах", substring = true).assertIsDisplayed()
             ui.onNodeWithText("Найти по названию").assertHasClickAction()
-            ui.onNode(hasText("Название") and hasSetTextAction()).assertIsFocused()
+            ui.onNode(hasText("Название с упаковки") and hasSetTextAction()).assertIsFocused()
             screen.captureScreen("scan-missing-$suffix.png")
         }
     }

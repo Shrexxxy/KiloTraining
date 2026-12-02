@@ -24,7 +24,7 @@ class MvpScreenTest {
         waitText("Завтрак")
         ui.addInMeal(Meal.BREAKFAST)
         ui.onNodeWithContentDescription("Сканировать штрихкод").performClick()
-        node("Открыть камеру").performClick()
+        ui.awaitUntil(10_000) { org.robolectric.Shadows.shadowOf(ui.activity).peekNextStartedActivityForResult() != null }
         val intent = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivityForResult.intent
         org.junit.Assert.assertTrue(intent.getBooleanExtra("SCAN_ORIENTATION_LOCKED", false))
     }
@@ -40,8 +40,11 @@ class MvpScreenTest {
         waitText("Завтрак")
         ui.addInMeal(Meal.BREAKFAST)
         ui.onNodeWithContentDescription("Сканировать штрихкод").performClick()
-        node("Открыть камеру").assertIsDisplayed()
-        node("Цифры штрихкода").assertIsDisplayed()
+        ui.awaitUntil(10_000) { org.robolectric.Shadows.shadowOf(ui.activity).peekNextStartedActivityForResult() != null }
+        val started = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivityForResult
+        org.junit.Assert.assertTrue(started.intent.component!!.className.contains("CaptureActivity"))
+        node("Цифры штрихкода").assertDoesNotExist()
+        node("Открыть камеру").assertDoesNotExist()
     }
     @Test fun scanCallbackAddsCachedPortion() {
         node("Питание").performClick()
@@ -49,13 +52,7 @@ class MvpScreenTest {
         FoodStore(ui.activity.application).use { it.cacheProduct("12345678",Product("Йогурт","120")) }
         ui.addInMeal(Meal.BREAKFAST)
         ui.onNodeWithContentDescription("Сканировать штрихкод").performClick()
-        node("Открыть камеру").performClick()
-        val started = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivityForResult
-        org.junit.Assert.assertTrue(started.intent.component!!.className.contains("CaptureActivity"))
-        val result = android.content.Intent().putExtra("SCAN_RESULT","12345678")
-        ui.runOnUiThread {
-            ui.activity.activityResultRegistry.dispatchResult(started.requestCode,android.app.Activity.RESULT_OK,result)
-        }
+        ui.deliverScan("12345678")
         waitText("Йогурт")
         node("Вес порции, г").performTextInput("75")
         node("Сохранить").performClick()

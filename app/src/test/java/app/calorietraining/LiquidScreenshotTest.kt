@@ -65,8 +65,6 @@ class LiquidScreenshotTest {
     @Test fun repeatLight() = food("repeat", ThemeMode.LIGHT, repeat)
     @Test fun recipeDark() = food("recipe", ThemeMode.DARK, recipe)
     @Test fun recipeLight() = food("recipe", ThemeMode.LIGHT, recipe)
-    @Test fun scannerDark() = food("scanner", ThemeMode.DARK, FoodUiState(scanning = true))
-    @Test fun scannerLight() = food("scanner", ThemeMode.LIGHT, FoodUiState(scanning = true))
 
     private fun product(mode: ThemeMode) {
         screen = ui.setScreenshotContent(mode) {

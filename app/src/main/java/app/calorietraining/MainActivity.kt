@@ -99,6 +99,9 @@ fun FoodContent(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier: Modi
     Box(modifier) {
         FoodBody(state, onEvent)
         DelayedProgress(state.busy)
+        if (state.busy && state.scanning) {
+            Text("Ищем продукт…", Modifier.align(Alignment.Center), style = MaterialTheme.typography.titleMedium)
+        }
         RecipeDraftDialog(state.recipeDraftName, onEvent)
     }
 }
@@ -106,10 +109,7 @@ fun FoodContent(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier: Modi
 @Composable
 private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    if (state.scanning) {
-        ScannerScreen(state, onEvent)
-        return
-    }
+    if (state.scanning) ScanCamera(onEvent)
     if (state.managingProducts) {
         MyProductsScreen(state.myProducts, { onEvent(FoodEvent.SaveProduct(it)) },
             { onEvent(FoodEvent.DeleteProduct(it)) }, { onEvent(FoodEvent.LeaveProducts) },
@@ -347,7 +347,7 @@ private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
 }
 
 @Composable
-private fun FoodMealChips(selectedMeal: Meal, onMeal: (Meal) -> Unit) {
+internal fun FoodMealChips(selectedMeal: Meal, onMeal: (Meal) -> Unit) {
     Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Meal.entries.filter { it != Meal.UNSPECIFIED }.forEach { meal ->
             val selected = meal == selectedMeal
@@ -370,10 +370,12 @@ private fun FoodMealChips(selectedMeal: Meal, onMeal: (Meal) -> Unit) {
 
 @Composable
 private fun FoodEditor(draft: FoodDraft, state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
+    if (draft.barcode != null && state.scanOutcome in packageOutcomes) {
+        ScannedProductPage(draft, state, onEvent, modifier)
+        return
+    }
     fun edit(value: FoodDraft) = onEvent(FoodEvent.Edit(value))
     val scanCode = draft.barcode.takeIf { state.scanOutcome != null }
-    val scanNeedsLabel = scanCode != null && state.scanOutcome in
-        setOf(ScanOutcome.MISSING, ScanOutcome.NO_ENERGY, ScanOutcome.UNAVAILABLE)
     var labelOpen by rememberSaveable(draft.id, draft.barcode) { mutableStateOf(false) }
     if (labelOpen) {
         LabelEntryScreen(draft, back = { labelOpen = false }, apply = {
@@ -401,8 +403,7 @@ private fun FoodEditor(draft: FoodDraft, state: FoodUiState, onEvent: (FoodEvent
                     FoodMealChips(draft.meal) { edit(draft.copy(meal = it)) }
                 }
                 if (scanCode != null && state.scanOutcome != null) {
-                    val enterLabel: (() -> Unit)? = if (scanNeedsLabel) ({ labelOpen = true }) else null
-                    ScanResultCard(scanCode, state.scanOutcome, state.busy, onEvent, enterLabel)
+                    ScanResultCard(scanCode, state.scanOutcome)
                 }
                 if (draft.id != null && !state.confirmingDelete) {
                     TextButton(onClick = { onEvent(FoodEvent.AskDelete) }) {
@@ -442,7 +443,7 @@ private fun FoodEditor(draft: FoodDraft, state: FoodUiState, onEvent: (FoodEvent
                         onClick = { if (!draft.weighted) edit(draft.copy(weighted = true, energy = "", macros = Macros())) })
                 }
                 if (draft.weighted) AmountField(if (state.recipe == null) "Вес порции, г" else "Вес ингредиента, г", draft.grams, true) { edit(draft.copy(grams = it)) }
-                if (draft.weighted && !scanNeedsLabel && state.recipe == null) {
+                if (draft.weighted && state.recipe == null) {
                     TextButton(onClick = { labelOpen = true }, enabled = !state.busy) { Text("Ввести с этикетки") }
                 }
                 Text("Если значение неизвестно, оставьте поле пустым", style = MaterialTheme.typography.bodySmall)

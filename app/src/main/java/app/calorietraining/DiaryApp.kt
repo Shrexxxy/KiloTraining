@@ -26,8 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 
 private val NavigationFadeHeight = 24.dp
 
@@ -209,33 +207,5 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
             workout.event(it)
             selectTab("Тренировки")
         })
-    }
-}
-
-@Composable
-fun ScannerScreen(state: FoodUiState, onEvent: (FoodEvent)->Unit) {
-    var digits by rememberSaveable { mutableStateOf("") }
-    var message by rememberSaveable { mutableStateOf("") }
-    val launcher = rememberLauncherForActivityResult(ScanContract()) { result ->
-        val code = result.contents
-        if(code != null && validBarcode(code)) onEvent(FoodEvent.Barcode(code))
-        else message = if(code == null) "Сканирование закрыто. Можно ввести цифры вручную." else "Нужен товарный штрихкод с упаковки."
-    }
-    Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { padding ->
-        Column(Modifier.padding(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            ScreenHeader("Штрихкод продукта", onBack = { onEvent(FoodEvent.Close) })
-            GlassButton({
-                launcher.launch(ScanOptions().setDesiredBarcodeFormats(listOf("EAN_8","EAN_13","UPC_A","UPC_E","ITF"))
-                    .setBeepEnabled(false).setOrientationLocked(true).setPrompt("Наведите камеру на штрихкод"))
-            }, LocalDiaryAccents.current.kcal, Modifier.fillMaxWidth(), style = GlassButtonStyle.Liquid) { Text("Открыть камеру") }
-            DiaryTextField(digits,{ digits=it },Modifier.fillMaxWidth(),singleLine=true,label={Text("Цифры штрихкода")},
-                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
-            OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled=validBarcode(digits),onClick={ onEvent(FoodEvent.Barcode(digits)) }) { Text("Найти продукт") }
-            if(state.busy) Text("Ищем продукт…")
-            if(message.isNotBlank()) Text(message)
-            state.error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
-            Text("Каталог: Open Food Facts · ODbL",style=MaterialTheme.typography.bodySmall)
-        }
     }
 }

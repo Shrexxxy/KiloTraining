@@ -57,10 +57,6 @@ class AppScreenshotTest {
 
     @Test fun settings() = capture("Настройки", "settings-dark.png")
     @Test fun settingsHeaderLight() = capture("Настройки", "header-settings-light.png", ThemeMode.LIGHT)
-    @Test fun scannerHeaderDark() = captureMeal("header-scanner-dark.png") {
-        ui.onNodeWithContentDescription("Сканировать штрихкод").performClick()
-        ui.onNodeWithText("Штрихкод продукта").assertIsDisplayed()
-    }
     @Test fun newMealProductDark() = captureMeal("meals-add-new-product-dark.png") {
         ui.onNodeWithText("Новый продукт").assertIsDisplayed()
     }

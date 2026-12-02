@@ -88,6 +88,8 @@ sealed interface FoodEvent {
     data object BackToEditor : FoodEvent
     data object Scan : FoodEvent
     data class Barcode(val code: String) : FoodEvent
+    /** Камера вернула код, который не похож на товарный штрихкод. */
+    data object BadBarcode : FoodEvent
     data class Goal(val kcal: Int?, val macros: MacroGoals) : FoodEvent
     data class CopyMeal(val source: LocalDate, val destination: LocalDate, val meal: Meal) : FoodEvent
     data object Close : FoodEvent
@@ -203,6 +205,10 @@ class FoodViewModel internal constructor(
             }
             FoodEvent.Scan -> state.value = current.copy(scanning = true, error = null)
             is FoodEvent.Barcode -> lookup(event.code)
+            FoodEvent.BadBarcode -> {
+                onEvent(FoodEvent.Close)
+                state.value = state.value.copy(error = "Нужен штрихкод с упаковки")
+            }
             FoodEvent.Close -> {
                 val keepDraft = current.scanning && current.recipe != null
                 val newEntry = current.draft != null && current.draft.id == null
@@ -480,7 +486,7 @@ class FoodViewModel internal constructor(
                     busy = false, scanning = false, ingredientFromProducts = product.outcome == ScanOutcome.PHONE,
                     error = null)
             } catch (e: SQLException) {
-                state.value = state.value.copy(error = "Не удалось прочитать каталог", busy = false)
+                state.value = state.value.copy(error = "Не удалось прочитать каталог", busy = false, scanning = false)
             }
         }
     }
