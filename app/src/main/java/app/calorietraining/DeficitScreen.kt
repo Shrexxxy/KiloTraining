@@ -1,36 +1,222 @@
 package app.calorietraining
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private val dayMonth = DateTimeFormatter.ofPattern("dd.MM")
+private val weekdays = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+
+internal fun CalendarWeek.dateRange(): String =
+    "${monday.format(dayMonth)}–${dates.last().format(dayMonth)}"
+
 @Composable
-internal fun WeekCard(history: DeficitHistory, openQuestionnaire: () -> Unit, openHistory: () -> Unit) {
-    val week = history.week
-    GlassCard(MaterialTheme.colorScheme.outlineVariant, Modifier.fillMaxWidth(),
-        onClick = if (history.hasProfileAndWeight) openHistory else openQuestionnaire) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Неделя", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            when {
-                !history.hasProfileAndWeight -> Text("Заполните анкету и вес, чтобы считать дефицит")
-                week.foodDays == 0 -> Text("За неделю нет записей еды")
-                else -> DeficitSummary(week, compact = true)
-            }
-            week.workoutCalories?.let { Text("Тренировки ≈ ${it.toBigDecimal().kcalText()}, уже учтены в норме",
-                style = MaterialTheme.typography.bodySmall) }
+internal fun WeekCard(history: DeficitHistory, openHistory: () -> Unit) {
+    GlassCard(MaterialTheme.colorScheme.outlineVariant, Modifier.fillMaxWidth(), onClick = openHistory) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            WeekHeading("Неделя", history.calendar.dateRange())
+            WeekOverview(history)
         }
     }
+}
+
+@Composable
+internal fun WeekHeading(title: String, subtitle: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun WeekOverview(history: DeficitHistory) {
+    val week = history.week
+    val scheme = MaterialTheme.colorScheme
+    val nutrients = LocalNutrientColors.current
+    val workoutColor = diaryAccents(LocalDiaryDark.current, training = true).workout
+    val days = history.days.associateBy { it.day }
+    val deficit = week.deficit
+
+    if (deficit == null) {
+        Text(when {
+            week.foodDays == 0 -> "За неделю нет записей еды"
+            !history.hasProfile -> "Заполните анкету, чтобы считать дефицит"
+            else -> "Нужен вес за день записи еды или раньше"
+        }, color = scheme.onSurfaceVariant)
+    } else {
+        WeekEnergy(deficit, week.fatGrams)
+    }
+
+    WeekCalendar(history.calendar, height = 22.dp) { date ->
+        val day = days[date]
+        val value = day?.deficit
+        when {
+            date == history.calendar.today -> WeekCalendarCell("день не завершён", Color.Transparent)
+            date > history.calendar.today -> WeekCalendarCell("будущий день", Color.Transparent)
+            day?.eaten == null -> WeekCalendarCell("нет записей еды", scheme.surfaceContainerHighest)
+            value == null -> WeekCalendarCell("дефицит неизвестен", scheme.surfaceContainerHighest)
+            else -> {
+                val status = if (value.signum() == 0) "баланс, 0 ккал"
+                    else "${value.balanceLabel().lowercase()} ${value.balanceAmount()} ккал"
+                val color = if (value.signum() == 0) scheme.outline else balanceColor(value)
+                WeekCalendarCell(status, color)
+            }
+        }
+    }
+
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WeekTile("Белок в норме", nutrients.protein, Modifier.weight(1f)) {
+            Text(if (week.proteinDays == 0) "Нет данных о норме белка"
+                else "${week.proteinMet} из ${week.proteinDays} дней",
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                history.calendar.dates.forEach { date ->
+                    val day = days[date]
+                    val goal = day?.proteinGoal
+                    val dot = when {
+                        goal == null -> scheme.onSurfaceVariant.copy(alpha = .14f)
+                        day.proteinGrams >= goal.toBigDecimal() -> nutrients.protein
+                        else -> scheme.onSurfaceVariant.copy(alpha = .42f)
+                    }
+                    Box(Modifier.size(8.dp).background(dot, CircleShape))
+                }
+            }
+        }
+        WeekTile("Тренировки", workoutColor, Modifier.weight(1f)) {
+            Text(week.workoutCalories?.let { "≈ ${it.toBigDecimal().kcalText()}" } ?: "Нет оценки",
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            if (week.workoutCalories != null) {
+                Text("уже в норме", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WeekEnergy(deficit: BigDecimal, fatGrams: Int?) {
+    Column {
+        Text(deficit.balanceLabel(), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(buildAnnotatedString {
+                append(deficit.balanceAmount())
+                withStyle(SpanStyle(fontSize = MaterialTheme.typography.titleSmall.fontSize)) { append(" ккал") }
+            }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = balanceColor(deficit))
+            if (fatGrams != null) {
+                val color = LocalNutrientColors.current.fat
+                val sign = if (deficit.signum() < 0) "+" else ""
+                Text("≈ $sign${abs(fatGrams)} г жира",
+                    Modifier.background(color.copy(alpha = .16f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    color = color, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekTile(title: String, accent: Color, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxHeight().background(accent.copy(alpha = .12f), RoundedCornerShape(14.dp)).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).background(accent, CircleShape))
+            Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        content()
+    }
+}
+
+internal data class WeekCalendarCell(val status: String, val color: Color)
+
+@Composable
+internal fun WeekCalendar(
+    week: CalendarWeek,
+    height: Dp,
+    cell: @Composable (LocalDate) -> WeekCalendarCell,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        week.dates.forEachIndexed { index, date ->
+            val today = date == week.today
+            val (status, fill) = cell(date)
+            val dateLabel = date.format(dayMonth)
+            val description = if (today) "$dateLabel, сегодня, $status" else "$dateLabel, $status"
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}
+                .clearAndSetSemantics { contentDescription = description },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Canvas(Modifier.fillMaxWidth().height(height)) {
+                    drawRoundRect(fill, cornerRadius = CornerRadius(6.dp.toPx()))
+                    if (today || date > week.today) {
+                        val color = when {
+                            !today -> scheme.outlineVariant
+                            fill == Color.Transparent -> scheme.onSurfaceVariant
+                            else -> scheme.surface
+                        }
+                        val width = (if (today) 2.dp else 1.dp).toPx()
+                        val inset = width / 2
+                        drawRoundRect(color, topLeft = Offset(inset, inset),
+                            size = Size(size.width - width, size.height - width),
+                            cornerRadius = CornerRadius(6.dp.toPx() - inset),
+                            style = Stroke(width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
+                    }
+                }
+                Text(weekdays[index], style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+private fun BigDecimal.balanceLabel() = when (signum()) {
+    1 -> "Дефицит"
+    -1 -> "Профицит"
+    else -> "Баланс"
+}
+
+private fun BigDecimal.balanceAmount() = when (signum()) {
+    1 -> "−${ringNumber()}"
+    -1 -> "+${abs().ringNumber()}"
+    else -> "0"
+}
+
+@Composable
+private fun balanceColor(deficit: BigDecimal): Color = when (deficit.signum()) {
+    1 -> LocalNutrientColors.current.kcal
+    -1 -> if (LocalDiaryDark.current) Color(0xFFF3A07A) else Color(0xFFAD4D30)
+    else -> MaterialTheme.colorScheme.onSurface
 }
 
 @Composable
@@ -44,11 +230,11 @@ internal fun DeficitScreen(history: DeficitHistory?, onBack: () -> Unit) {
             item {
                 GlassCard(MaterialTheme.colorScheme.outlineVariant, Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("7 дней", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        DeficitSummary(history.week)
+                        WeekHeading("Неделя", history.calendar.dateRange())
+                        WeekOverview(history)
                         HorizontalDivider()
                         Text("30 дней", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        DeficitSummary(history.month)
+                        MonthDeficitSummary(history.month)
                     }
                 }
             }
@@ -58,7 +244,7 @@ internal fun DeficitScreen(history: DeficitHistory?, onBack: () -> Unit) {
 }
 
 @Composable
-private fun DeficitSummary(totals: DeficitTotals, compact: Boolean = false) {
+private fun MonthDeficitSummary(totals: DeficitTotals) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val deficit = totals.deficit
         Text(when {
@@ -67,9 +253,8 @@ private fun DeficitSummary(totals: DeficitTotals, compact: Boolean = false) {
             deficit.signum() > 0 -> "Дефицит ${deficit.kcalText()}"
             else -> "Профицит ${deficit.abs().kcalText()}"
         }, fontWeight = FontWeight.SemiBold)
-        totals.fatGrams?.let { Text("Жира ушло ≈ ${it.toBigDecimal().ringNumber()} г") }
-        Text(if (compact) "Белок в норме ${totals.proteinMet} из ${totals.proteinDays} дней"
-            else "Норма белка выполнена ${totals.proteinMet} из ${totals.proteinDays} дней",
+        if (deficit?.signum() == 1) totals.fatGrams?.let { Text("Жира ушло ≈ ${it.toBigDecimal().ringNumber()} г") }
+        Text("Норма белка выполнена ${totals.proteinMet} из ${totals.proteinDays} дней",
             style = MaterialTheme.typography.bodySmall)
         Text("Всего белка ${totals.proteinGrams.display()} г", style = MaterialTheme.typography.bodySmall)
     }

@@ -1,5 +1,9 @@
 package app.calorietraining
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import java.time.LocalDate
@@ -17,77 +21,181 @@ import org.robolectric.annotation.GraphicsMode
 class WeekDeficitScreenTest {
     @get:Rule val ui = createComposeRule()
     private val app get() = RuntimeEnvironment.getApplication()
-    private val today get() = LocalDate.now()
+    private val monday = LocalDate.of(2026, 12, 7)
+    private var clock by mutableStateOf(clockAt(monday.plusDays(3)))
+    private val profile = UserProfile(Sex.MALE, 2001, 182, ActivityLevel.LIGHT, GoalKind.LOSE)
 
-    @Test fun missingProfileOpensQuestionnaire() {
-        OnboardingSettings(app).skipped = true
-        show(ThemeMode.LIGHT)
-        visible("Заполните анкету и вес, чтобы считать дефицит").performClick()
-        ui.onNodeWithText("Ваша цель").assertIsDisplayed()
+    @Test fun mondayUsesPreviousWeekOnBothCardsAndInTable() {
+        clock = clockAt(monday)
+        seedProfile()
+        FoodStore(app).use {
+            it.meal(monday.minusDays(7), 1387)
+            it.meal(monday, 3047)
+            it.completedWorkout(monday.minusDays(7))
+            it.completedWorkout(monday)
+        }
+        show()
+        visible("−1\u00a0140 ккал")
+        ui.onAllNodesWithText("30.11–06.12", useUnmergedTree = true).assertCountEquals(2)
+        ui.onNodeWithContentDescription("30.11, 1 тренировка").assertExists()
+        ui.onNodeWithContentDescription("07.12, сегодня", substring = true).assertDoesNotExist()
+        visible("Неделя").performClick()
+        ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
+        ui.onNodeWithText("30.11–06.12").assertIsDisplayed()
+        ui.onNodeWithText("−1\u00a0140 ккал").assertIsDisplayed()
+        ui.headerBack()
+
+        ui.runOnIdle { clock = clockAt(monday.plusDays(1)) }
+        visible("+520 ккал")
+        ui.onAllNodesWithText("07.12–13.12", useUnmergedTree = true).assertCountEquals(2)
+        ui.onNodeWithContentDescription("08.12, сегодня, день не завершён", useUnmergedTree = true).assertExists()
+        ui.onNodeWithContentDescription("08.12, сегодня, тренировок нет").assertExists()
+    }
+
+    @Test fun noProfileExplainsUnknownDeficitAndOpensHistory() {
+        FoodStore(app).use { it.meal(monday, 1400) }
+        show()
+        visible("Заполните анкету, чтобы считать дефицит").performClick()
+        ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
+        ui.onNodeWithText("Заполните анкету, чтобы считать дефицит").assertIsDisplayed()
+        ui.onNodeWithText("Нет данных о норме белка").assertIsDisplayed()
+        ui.onNodeWithText("г жира", substring = true).assertDoesNotExist()
     }
 
     @Test fun emptyWeekStillOpensHistory() {
-        seedProfile()
-        show(ThemeMode.LIGHT)
+        show()
         visible("За неделю нет записей еды").performClick()
         ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
+        ui.onNodeWithContentDescription("07.12, нет записей еды").assertIsDisplayed()
+        ui.onNodeWithContentDescription("13.12, будущий день").assertIsDisplayed()
     }
 
-    @Test fun surplusHasNoFatEstimate() {
-        seedProfile()
-        FoodStore(app).use { it.save(today.minusDays(1), FoodDraft(name = "Обед", energy = "3000")) }
-        show(ThemeMode.LIGHT)
-        visible("Профицит 473 ккал")
-        ui.onNodeWithText("Жира ушло", substring = true).assertDoesNotExist()
+    @Test fun savesWeightAndUsesItWhenTheFoodDayIsFinished() {
+        clock = clockAt(monday.plusDays(1))
+        seedProfile(monday.plusDays(2))
+        FoodStore(app).use {
+            it.meal(monday, 2200)
+            it.meal(monday.plusDays(1), 2200)
+        }
+        show()
+        visible("Нужен вес за день записи еды или раньше")
+        ui.onNodeWithContentDescription("07.12, дефицит неизвестен", useUnmergedTree = true).assertExists()
+        visible("Записать вес").performClick()
+        ui.onNode(hasSetTextAction()).performTextReplacement("82")
+        ui.onNodeWithText("Сохранить").performClick()
+        visible("82 кг")
+        visible("Нужен вес за день записи еды или раньше")
+        ui.runOnIdle { clock = clockAt(monday.plusDays(2)) }
+        visible("−327 ккал")
+        visible("Неделя").performClick()
+        ui.onNodeWithText("−327 ккал").assertIsDisplayed()
     }
 
-    @Test fun historyAndScreenshotsLight() = history(ThemeMode.LIGHT, "light")
-
-    @Test fun historyAndScreenshotsDark() = history(ThemeMode.DARK, "dark")
-
-    private fun history(mode: ThemeMode, suffix: String) {
+    @Test fun balanceIsNeutralAndHasNoFatEstimate() {
         seedProfile()
+        FoodStore(app).use { it.meal(monday, 2527) }
+        show()
+        visible("Баланс")
+        visible("0 ккал")
+        ui.onNodeWithContentDescription("07.12, баланс, 0 ккал", useUnmergedTree = true).assertExists()
+        ui.onNodeWithText("г жира", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun questionnaireStillOpensFromProfile() {
+        OnboardingSettings(app).skipped = true
+        ui.setScreenshotContent(ThemeMode.LIGHT) { DiaryApp(ThemeMode.LIGHT, {}) }
+        ui.onNode(hasText("Профиль") and isSelectable()).performClick()
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Калории по дням").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Пересчитать цель"))
+        ui.onNodeWithText("Пересчитать цель").performClick()
+        ui.awaitUntil(10_000) { ui.onNodeWithText("Ваша цель").isDisplayed() }
+    }
+
+    @Test fun deficitLight() = snapshotAndHistory(ThemeMode.LIGHT, "light", surplus = false)
+
+    @Test fun deficitDark() = snapshotAndHistory(ThemeMode.DARK, "dark", surplus = false)
+
+    @Test fun surplusLight() = snapshotAndHistory(ThemeMode.LIGHT, "light", surplus = true)
+
+    @Test fun surplusDark() = snapshotAndHistory(ThemeMode.DARK, "dark", surplus = true)
+
+    private fun snapshotAndHistory(mode: ThemeMode, suffix: String, surplus: Boolean) {
+        seedProfile()
+        val today = LocalDate.now(clock)
         FoodStore(app).use { store ->
-            listOf(150, 120, 139, 140, 100, 160).forEachIndexed { index, protein ->
-                store.save(today.minusDays(index + 1L), FoodDraft(name = "Обед", energy = "2200",
-                    macros = Macros(protein = protein.toString())))
-            }
-            store.save(today.minusDays(30), FoodDraft(name = "Архивная запись", energy = "2000"))
-            store.save(today, FoodDraft(name = "Сегодня", energy = "500"))
-            val workout = store.newWorkout(today.minusDays(1))
-            store.setDuration(workout, 100)
-            repeat(33) { store.saveSet(workout, SetDraft(exercise = "Присед", reps = "10")) }
+            store.meal(monday, if (surplus) 3527 else 1717, 150)
+            store.meal(monday.plusDays(1), 2197, 120)
+            store.setGoals(monday.plusDays(2), DailyGoals())
+            if (surplus) store.meal(monday.plusDays(2), 2377, 150)
+            store.meal(today.minusDays(8), 2000)
+            store.meal(today, 500)
+            store.completedWorkout(today.minusDays(40))
+            store.completedWorkout(monday, count = 33)
+            store.completedWorkout(monday)
+            store.completedWorkout(today)
+            store.saveSet(store.newWorkout(monday.plusDays(2)), SetDraft(exercise = "Присед", reps = "10"), planned = true)
+            val active = store.newWorkout(today.atTime(19, 5), live = true)
+            store.saveSet(active, SetDraft(exercise = "Присед", reps = "10"))
         }
         val screen = show(mode)
-        val week = visible("Дефицит 1\u00a0962 ккал")
-        ui.onNodeWithText("Белок в норме 4 из 6 дней").assertExists()
-        ui.onNodeWithText("Тренировки ≈ 200 ккал, уже учтены в норме").assertExists()
-        screen.captureScreen("week-home-$suffix.png")
-        week.performClick()
+        val weekValue = if (surplus) "+520 ккал" else "−1\u00a0140 ккал"
+        visible(weekValue)
+        ui.onNodeWithText(if (surplus) "≈ +70 г жира" else "≈ 150 г жира").assertExists()
+        ui.onNodeWithText("1 из 2 дней").assertExists()
+        ui.onNodeWithText("уже в норме").assertExists()
+        ui.onNodeWithContentDescription(if (surplus) "07.12, профицит +1\u00a0000 ккал" else "07.12, дефицит −810 ккал",
+            useUnmergedTree = true).assertExists()
+        ui.onNodeWithContentDescription("10.12, сегодня, 1 тренировка", useUnmergedTree = true).assertExists()
+        ui.onNodeWithContentDescription("07.12, 2 тренировки", useUnmergedTree = true).assertExists()
+        ui.onNodeWithText("3").assertExists()
+        ui.onNodeWithText("всего 4").assertExists()
+        ui.onNodeWithText("Продолжить").assertIsDisplayed()
+        val kind = if (surplus) "surplus" else "deficit"
+        screen.captureScreen("home-week-$kind-$suffix.png").recycle()
+
+        visible("Неделя").performClick()
         ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
-        ui.onNodeWithText("7 дней").assertIsDisplayed()
+        ui.onNodeWithText("07.12–13.12").assertIsDisplayed()
+        ui.onNodeWithText(weekValue).assertIsDisplayed()
         ui.onNodeWithText("30 дней").assertIsDisplayed()
-        ui.onNodeWithText("Дефицит 1\u00a0962 ккал").assertIsDisplayed()
-        ui.onNodeWithText("Дефицит 2\u00a0489 ккал").assertIsDisplayed()
-        ui.onAllNodesWithContentDescription("Дефицит +327 ккал")[0].assertIsDisplayed()
-        ui.onNodeWithContentDescription("Тренировка ≈ 203 ккал").assertIsDisplayed()
-        screen.captureScreen("week-history-$suffix.png")
-        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(today.minusDays(30).caption()))
-        ui.onNodeWithText(today.minusDays(30).caption()).assertIsDisplayed()
+        ui.onNodeWithText(if (surplus) "Дефицит 7 ккал" else "Дефицит 1\u00a0667 ккал").assertIsDisplayed()
+        screen.captureScreen("home-week-history-$kind-$suffix.png").recycle()
+
+        val list = ui.onNode(hasScrollToIndexAction())
+        for (index in 1..30) {
+            val caption = today.minusDays(index.toLong()).caption()
+            list.performScrollToIndex(index)
+            ui.onNodeWithText(caption).assertIsDisplayed()
+        }
         ui.onNodeWithText(today.minusDays(31).caption()).assertDoesNotExist()
         ui.onNodeWithText(today.caption()).assertDoesNotExist()
-        ui.headerBack()
-        visible("Дефицит 1\u00a0962 ккал")
     }
 
-    private fun seedProfile() {
+    private fun seedProfile(weightDay: LocalDate = monday.minusDays(40)) {
         FoodStore(app).use {
-            it.saveOnboarding(UserProfile(Sex.MALE, today.year - 25, 182, ActivityLevel.LIGHT, GoalKind.LOSE),
-                Measurement(today.minusDays(30), "82"), DailyGoals(2150, MacroGoals(139, 66, 250)))
+            it.saveOnboarding(profile, Measurement(weightDay, "82"), DailyGoals(2150, MacroGoals(139, 66, 250)))
         }
     }
 
-    private fun show(mode: ThemeMode) = ui.setScreenshotContent(mode) { DiaryApp(mode, {}) }
+    private fun FoodStore.meal(day: LocalDate, calories: Int, protein: Int = 150) {
+        save(day, FoodDraft(name = "Обед", energy = calories.toString(), macros = Macros(protein = protein.toString())))
+    }
+
+    private fun FoodStore.completedWorkout(day: LocalDate, count: Int = 1) {
+        val workout = newWorkout(day)
+        repeat(count) { saveSet(workout, SetDraft(exercise = "Присед", reps = "10")) }
+    }
+
+    private fun clockAt(day: LocalDate) = WorkoutTestClock().apply { set("${day}T19:11:00") }
+
+    private fun show(mode: ThemeMode = ThemeMode.LIGHT) = ui.setScreenshotContent(mode) {
+        var showingDeficit by remember { mutableStateOf(false) }
+        val sessions = remember { FoodStore(app).use { it.workouts() } }
+        HomeScreen(app, WorkoutState(list = sessions, clock = clock), {}, { _, _ -> }, {},
+            showingDeficit = showingDeficit,
+            openDeficit = { showingDeficit = true },
+            closeDeficit = { showingDeficit = false })
+    }
 
     private fun visible(text: String): SemanticsNodeInteraction {
         ui.awaitUntil(10_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }

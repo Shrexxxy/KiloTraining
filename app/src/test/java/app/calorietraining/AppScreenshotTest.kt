@@ -85,7 +85,7 @@ class AppScreenshotTest {
             store.saveMeasurement(Measurement(today.minusDays(2), "82.8"))
             store.saveMeasurement(Measurement(today.minusDays(1), "82.4"))
             if (live) store.newWorkout(LocalDateTime.now().minusMinutes(12), live = true)
-            else store.newWorkout(today.minusDays(2))
+            else store.saveSet(store.newWorkout(today.minusDays(2)), SetDraft(exercise = "Присед", reps = "10"))
         }
         capture("Главная", filename, mode, live, fontScale)
     }

@@ -182,10 +182,6 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                     showingDeficit = showingDeficit,
                     openDeficit = { showingDeficit = true },
                     closeDeficit = { showingDeficit = false },
-                    openQuestionnaire = {
-                        questionnaireWeight = home.weights?.firstOrNull()
-                        questionnaire = true
-                    },
                     openNutrition = { day ->
                         selectTab("Питание")
                         requestedDay = day.toString()

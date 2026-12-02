@@ -6,9 +6,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WeekDeficitTest {
-    private val today = LocalDate.of(2026, 12, 1)
+    private val today = LocalDate.of(2026, 12, 8)
     private val yesterday = today.minusDays(1)
-    private val wednesday = LocalDate.of(2026, 11, 25)
+    private val wednesday = LocalDate.of(2026, 12, 2)
     private val profile = UserProfile(Sex.MALE, 2001, 182, ActivityLevel.LIGHT, GoalKind.LOSE)
     private val weight = Measurement(today.minusDays(40), "82")
 
@@ -27,29 +27,35 @@ class WeekDeficitTest {
         assertTrue(history(profile = null).days.all { it.maintenance == null })
     }
 
-    @Test fun sumsOnlyFinishedDaysWithFoodAndIncludesSurplus() {
-        val food = (1L..6L).associate { today.minusDays(it) to listOf(entry(2200)) }
-        val history = history(food = food + (today to listOf(entry(500))))
-        assertEquals(1962.toBigDecimal(), history.week.deficit)
-        assertEquals(250, history.week.fatGrams)
-        assertNull(history.days[6].deficit)
-        assertEquals((1L..30L).map(today::minusDays), history.days.map { it.day })
-        val surplus = history(food = food + (yesterday to listOf(entry(5000)))).week
-        assertEquals((-838).toBigDecimal(), surplus.deficit)
-        assertNull(surplus.fatGrams)
+    @Test fun calendarWeekChangesOnTuesdayAndHistoryStillCoversThirtyFinishedDays() {
+        val food = mapOf(today.minusDays(8) to listOf(entry(1387)), yesterday to listOf(entry(3047)),
+            today to listOf(entry(500)))
+        val monday = history(day = yesterday, food = food)
+        assertEquals(1140.toBigDecimal(), monday.week.deficit)
+        assertEquals(150, monday.week.fatGrams)
+        val tuesday = history(food = food)
+        assertEquals((-520).toBigDecimal(), tuesday.week.deficit)
+        assertEquals(-70, tuesday.week.fatGrams)
+        assertEquals(620.toBigDecimal(), tuesday.month.deficit)
+        assertEquals((1L..30L).map(today::minusDays), tuesday.days.map { it.day })
     }
 
-    @Test fun comparesProteinWithTheRecordedGoalOfEachDay() {
-        val food = listOf(150, 120, 139, 140, 100, 160, 20).mapIndexed { index, protein ->
-            today.minusDays(index + 1L) to listOf(entry(2200, protein))
-        }.toMap()
-        val goals = (1L..6L).associate { today.minusDays(it) to DailyGoals(macros = MacroGoals(protein = 139)) }
-        val week = history(food = food, goals = goals).week
-        assertEquals(4, week.proteinMet)
-        assertEquals(6, week.proteinDays)
-        assertEquals(0, week.proteinGrams.compareTo(829.toBigDecimal()))
-        val changed = history(food = food, goals = goals + (yesterday to DailyGoals(macros = MacroGoals(protein = 151)))).week
-        assertEquals(3, changed.proteinMet)
+    @Test fun balanceHasNoFatEstimate() {
+        val week = history(food = mapOf(yesterday to listOf(entry(2527)))).week
+        assertEquals(BigDecimal.ZERO, week.deficit)
+        assertNull(week.fatGrams)
+    }
+
+    @Test fun comparesProteinOnlyOnDaysWithFoodAndAKnownGoal() {
+        val thursday = today.plusDays(2)
+        val food = (0L..2L).associate { yesterday.plusDays(it) to listOf(entry(2200, 150)) }
+        val goals = mapOf(yesterday to DailyGoals(macros = MacroGoals(protein = 139)),
+            today to DailyGoals(macros = MacroGoals(protein = 151)),
+            thursday to DailyGoals(macros = MacroGoals(protein = 139)))
+        val week = history(day = thursday, food = food, goals = goals).week
+        assertEquals(1, week.proteinMet)
+        assertEquals(2, week.proteinDays)
+        assertEquals(0, week.proteinGrams.compareTo(450.toBigDecimal()))
     }
 
     @Test fun countsCompletedSetsCapsWorkByDurationAndKeepsCaloriesOutOfDeficit() {
@@ -68,12 +74,13 @@ class WeekDeficitTest {
     }
 
     private fun history(
+        day: LocalDate = today,
         profile: UserProfile? = this.profile,
         weights: List<Measurement> = listOf(weight),
         food: Map<LocalDate, List<FoodEntry>> = emptyMap(),
         goals: Map<LocalDate, DailyGoals> = emptyMap(),
         workouts: Map<LocalDate, List<Workout>> = emptyMap(),
-    ) = calculateDeficitHistory(today, profile, weights, food, goals, workouts)
+    ) = calculateDeficitHistory(day, profile, weights, food, goals, workouts)
 
     private fun entry(calories: Int, protein: Int? = null) =
         FoodEntry(1, "Обед", "", "", BigDecimal.valueOf(calories.toLong()),

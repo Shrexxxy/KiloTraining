@@ -73,7 +73,7 @@ class ActiveWorkoutNavTest {
         ui.onNodeWithText("Продолжить").assertDoesNotExist()
     }
 
-    @Test fun homeShowsActiveWorkoutBannerFirst() {
+    @Test fun homeShowsActiveWorkoutInsideTrainingCardAfterWeight() {
         showHome(stateWith(live()))
         ui.onNodeWithText("Идёт тренировка").assertExists()
         ui.onNodeWithText("6 мин").assertExists()
@@ -81,11 +81,13 @@ class ActiveWorkoutNavTest {
         ui.onNodeWithText("Продолжить").assertExists()
         ui.onNodeWithText("Открыть").assertDoesNotExist()
         ui.onNodeWithText("Начать тренировку").assertDoesNotExist()
-        ui.onNodeWithText("Тренировка").assertDoesNotExist()
-        val banner = ui.onNodeWithText("Идёт тренировка").fetchSemanticsNode().boundsInRoot.top
-        ui.awaitUntil(10_000) { ui.onAllNodesWithTag("home-add-meal").fetchSemanticsNodes().isNotEmpty() }
-        val food = ui.onNodeWithText("Добавить приём пищи").fetchSemanticsNode().boundsInRoot.top
-        assertTrue("Плашка должна быть выше остальных карточек", banner < food)
+        listOf("Сегодня", "Вес", "Тренировка", "Неделя").forEach { awaitText(it) }
+        val cards = listOf("Сегодня", "Вес", "Тренировка", "Неделя").map {
+            ui.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+        }
+        assertTrue(cards.zipWithNext().all { (above, below) -> above < below })
+        ui.onNodeWithText("Идёт тренировка", useUnmergedTree = true)
+            .assert(hasAnyAncestor(hasAnyDescendant(hasText("Тренировка")) and hasTestTag("glass-card")))
     }
 
     @Test fun bannerCountsPlannedSetsInTotal() {
@@ -102,8 +104,8 @@ class ActiveWorkoutNavTest {
     @Test fun bannerAndButtonOpenLiveWorkout() {
         val opened = mutableListOf<Workout?>()
         showHome(stateWith(live())) { opened += it }
-        ui.onNodeWithText("Продолжить").performClick()
-        ui.onNodeWithText("Идёт тренировка").performClick()
+        ui.onNodeWithText("Продолжить").performScrollTo().performClick()
+        ui.onNodeWithText("Идёт тренировка").performScrollTo().performClick()
         assertEquals(listOf(1L, 1L), opened.map { it?.id })
     }
 

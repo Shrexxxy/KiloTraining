@@ -286,7 +286,7 @@ class PaletteTest {
             ui.waitForIdle()
             ui.onNode(hasText("Питание") and hasClickAction()).performClick()
             val food = pixel(screen.captureScreen("palette-food-$mode.png"))
-            ui.onNode(hasText("Тренировки") and hasClickAction()).performClick()
+            ui.onNode(hasText("Тренировки") and isSelectable()).performClick()
             val training = pixel(screen.captureScreen("palette-training-$mode.png"))
             val expected = trainingBackground(mode == ThemeMode.DARK)
             assertTrue("Фон тренировок $mode: ${Integer.toHexString(training)}",
@@ -316,9 +316,9 @@ class PaletteTest {
             DiaryApp(mode, {})
         }
         ui.waitForIdle()
-        ui.onNode(hasText("Тренировки") and hasClickAction()).performClick()
+        ui.onNode(hasText("Тренировки") and isSelectable()).performClick()
         val onTraining = screen.captureScreen("palette-nav-training-$mode.png")
-        val item = ui.onNode(hasText("Тренировки") and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        val item = ui.onNode(hasText("Тренировки") and isSelectable()).fetchSemanticsNode().boundsInRoot
         val unit = ui.density.density
         fun checkIndicator(panel: Bitmap, bounds: androidx.compose.ui.geometry.Rect, accent: Color, label: String) {
             val y = (bounds.top + 28 * unit).roundToInt()
