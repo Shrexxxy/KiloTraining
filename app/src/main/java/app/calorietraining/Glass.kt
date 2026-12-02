@@ -52,6 +52,8 @@ internal fun DiaryBackground(
     food: Boolean = false,
     home: Boolean = false,
     profile: Boolean = false,
+    backdrop: FrostedBackdrop? = null,
+    overlay: @Composable (BoxScope.() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val mintAndCobalt = home || profile
@@ -60,7 +62,8 @@ internal fun DiaryBackground(
     val accents = LocalDiaryAccents.current
     val backgroundTop = if (dark) DarkDiaryBackgroundTop else colors.background
     val flat = trainingBackground(dark)
-    Box(Modifier.fillMaxSize().testTag("diary-background").drawWithCache {
+    val foodBackdrop = if (food) rememberFrostedBackdrop() else null
+    val background = Modifier.drawWithCache {
         if (training) {
             val (top, bottom) = trainingGlows(dark, accents)
             val radius = hypot(size.width, size.height) * .6f
@@ -92,9 +95,33 @@ internal fun DiaryBackground(
             drawRect(base)
             glows.forEach { drawRect(it) }
         }
-    }) {
-        CompositionLocalProvider(LocalContentColor provides colors.onSurface, LocalUseNeutralGlassCards provides (mintAndCobalt || food)) {
-            if (home || food) FoodPalette { content() } else content()
+    }
+    @Composable fun Background() {
+        val surface = Modifier.fillMaxSize().testTag("diary-background")
+        val recording = backdrop?.recording ?: Modifier
+        Box(recording.then(surface).then(if (foodBackdrop == null) background else Modifier)) {
+            if (foodBackdrop != null) Box(foodBackdrop.recording.matchParentSize().then(background))
+            content()
+        }
+    }
+
+    @Composable fun Palette(block: @Composable () -> Unit) {
+        CompositionLocalProvider(
+            LocalContentColor provides colors.onSurface,
+            LocalUseNeutralGlassCards provides (mintAndCobalt || food),
+            LocalFoodBackdrop provides foodBackdrop,
+        ) {
+            if (home || food) FoodPalette(block) else block()
+        }
+    }
+    if (overlay == null) {
+        Palette { Background() }
+    } else {
+        Box(Modifier.fillMaxSize()) {
+            Palette {
+                Background()
+                overlay()
+            }
         }
     }
 }

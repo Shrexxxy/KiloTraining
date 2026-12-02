@@ -143,54 +143,59 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     val home = remember(app, revision) { HomeData() }
     val navScheme = navigationScheme(tab)
     var navigationHeight by remember { mutableIntStateOf(0) }
-    DiaryBackground(training, food = tab == "Питание", home = tab == "Главная", profile = tab == "Профиль") {
-        Box(Modifier.fillMaxSize()) {
-            Box(if (editing) Modifier else Modifier.navigationContentFade { navigationHeight }) {
-                CompositionLocalProvider(LocalDiaryNavigationClearance provides if (editing) 0.dp else DiaryNavigationClearance) {
-                    if (training) {
-                        LaunchedEffect(workout) {
-                            if (workout.uiState.value.draft == null) workout.event(WorkoutEvent.Refresh)
-                        }
-                        WorkoutContent(workoutState, workout::event)
-                    }
-                    else if (tab == "Профиль") ProfileScreen(
-                        viewModel(key = "profile-$revision") { ProfileViewModel(app) }, { showingSettings = true },
-                        onboardingData.profile, onboardingData.measurement,
-                        onRecalculate = { measurement ->
-                            questionnaireWeight = measurement
-                            questionnaire = true
-                        }
-                    )
-                    else if (tab == "Главная") HomeScreen(app, workoutState, home = home,
-                        openNutrition = { day ->
-                            selectTab("Питание")
-                            requestedDay = day.toString()
-                        },
-                        addFood = { day, meal ->
-                            selectTab("Питание")
-                            requestedDay = day.toString()
-                            requestedMeal = meal
-                        },
-                        openWorkout = { active ->
-                            if (active == null) choosingWorkoutStart = true
-                            else {
-                                selectTab("Тренировки")
-                                workout.event(WorkoutEvent.Open(active.id))
-                            }
-                        },
-                    )
-                    else FoodContent(foodState, food::onEvent)
-                }
-            }
+    val backdrop = if (editing) null else rememberFrostedBackdrop()
+    DiaryBackground(
+        training, food = tab == "Питание", home = tab == "Главная", profile = tab == "Профиль",
+        backdrop = backdrop,
+        overlay = {
             if (!editing) {
                 DiaryNavigationBar(
                     tab, workoutState, navScheme,
                     Modifier.align(Alignment.BottomCenter).onSizeChanged { navigationHeight = it.height },
+                    backdrop,
                 ) { title ->
                     val again = tab == title && title == "Тренировки"
                     selectTab(title)
                     if (again) workout.event(WorkoutEvent.BackToList)
                 }
+            }
+        },
+    ) {
+        Box(if (!editing && backdrop == null) Modifier.navigationContentFade { navigationHeight } else Modifier) {
+            CompositionLocalProvider(LocalDiaryNavigationClearance provides if (editing) 0.dp else DiaryNavigationClearance) {
+                if (training) {
+                    LaunchedEffect(workout) {
+                        if (workout.uiState.value.draft == null) workout.event(WorkoutEvent.Refresh)
+                    }
+                    WorkoutContent(workoutState, workout::event)
+                }
+                else if (tab == "Профиль") ProfileScreen(
+                    viewModel(key = "profile-$revision") { ProfileViewModel(app) }, { showingSettings = true },
+                    onboardingData.profile, onboardingData.measurement,
+                    onRecalculate = { measurement ->
+                        questionnaireWeight = measurement
+                        questionnaire = true
+                    }
+                )
+                else if (tab == "Главная") HomeScreen(app, workoutState, home = home,
+                    openNutrition = { day ->
+                        selectTab("Питание")
+                        requestedDay = day.toString()
+                    },
+                    addFood = { day, meal ->
+                        selectTab("Питание")
+                        requestedDay = day.toString()
+                        requestedMeal = meal
+                    },
+                    openWorkout = { active ->
+                        if (active == null) choosingWorkoutStart = true
+                        else {
+                            selectTab("Тренировки")
+                            workout.event(WorkoutEvent.Open(active.id))
+                        }
+                    },
+                )
+                else FoodContent(foodState, food::onEvent)
             }
         }
     }
