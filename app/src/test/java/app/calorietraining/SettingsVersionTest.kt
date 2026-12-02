@@ -3,9 +3,14 @@ package app.calorietraining
 import android.content.pm.ApplicationInfo
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -53,6 +58,40 @@ class SettingsVersionTest {
     }
 
     @Test fun bottomOfSettingsAtLargeFontLight() = bottomShot(ThemeMode.LIGHT, "settings-version-light.png")
+
+    @Test fun workoutGuideAttributionAndLinksAreAvailableBelowTheVersion() {
+        val opened = mutableListOf<String>()
+        val links = object : UriHandler {
+            override fun openUri(uri: String) {
+                opened += uri
+            }
+        }
+        val screen = ui.setScreenshotContent(ThemeMode.DARK) {
+            CompositionLocalProvider(LocalUriHandler provides links) {
+                SettingsScreen(ProfileViewModel(app), ThemeMode.DARK, {}, {}, {})
+            }
+        }
+        val credit = "Иллюстрации: Everkinetic / Bryl Lim, Workout Guide · CC BY-SA 4.0"
+        ui.awaitUntil(5_000) { ui.onAllNodesWithText(credit).fetchSemanticsNodes().size == 1 }
+        val attribution = ui.onNodeWithText(credit).performScrollTo().assertIsDisplayed()
+        assertTrue(ui.onNodeWithText("Версия", substring = true).getUnclippedBoundsInRoot().top <
+            attribution.getUnclippedBoundsInRoot().top)
+
+        for (label in listOf("Workout Guide", "CC BY-SA 4.0")) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            attribution.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val middle = credit.indexOf(label) + label.length / 2
+            attribution.performTouchInput { click(layouts.single().getBoundingBox(middle).center) }
+        }
+        assertEquals(
+            listOf(
+                "https://github.com/bryllim/workout-guide",
+                "https://github.com/bryllim/workout-guide/blob/main/LICENSE-ASSETS",
+            ),
+            opened,
+        )
+        screen.captureScreen("settings-workout-guide-dark.png")
+    }
 
     private fun bottomShot(theme: ThemeMode, file: String) {
         val (name, code) = installed()

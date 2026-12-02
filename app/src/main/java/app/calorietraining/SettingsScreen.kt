@@ -12,6 +12,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -61,8 +67,27 @@ internal fun SettingsScreen(
             }
             Text(versionLabel(LocalContext.current), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            WorkoutGuideAttribution()
         }
     }
+}
+
+@Composable
+private fun WorkoutGuideAttribution() {
+    val links = TextLinkStyles(
+        style = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline),
+    )
+    val attribution = buildAnnotatedString {
+        append("Иллюстрации: Everkinetic / Bryl Lim, ")
+        withLink(LinkAnnotation.Url("https://github.com/bryllim/workout-guide", links)) {
+            append("Workout Guide")
+        }
+        append(" · ")
+        withLink(LinkAnnotation.Url("https://github.com/bryllim/workout-guide/blob/main/LICENSE-ASSETS", links)) {
+            append("CC BY-SA 4.0")
+        }
+    }
+    Text(attribution, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
