@@ -127,9 +127,9 @@ class LiquidButtonsTest {
         onlyLiquid()
     }
 
-    @Test fun scannerHasLiquidOpenCamera() {
-        showFood(FoodUiState(scanning = true))
-        liquid("Открыть камеру")
+    @Test fun scannedProductHasLiquidSave() {
+        showFood(FoodUiState(draft = FoodDraft(weighted = true, barcode = "4607112814141"), scanOutcome = ScanOutcome.MISSING))
+        liquid("Сохранить")
         onlyLiquid()
     }
 
@@ -207,9 +207,10 @@ class LiquidButtonsTest {
         ui.onNode(glass("Сохранить замер")).assertIsEnabled()
     }
 
-    @Test fun scannerOpenCameraIsEnabled() {
-        showFood(FoodUiState(scanning = true))
-        ui.onNode(glass("Открыть камеру")).assertIsEnabled()
+    @Test fun scannedProductSaveNeedsNameAndEnergy() {
+        val draft = FoodDraft(weighted = true, barcode = "4607112814141")
+        showFood(FoodUiState(draft = draft, scanOutcome = ScanOutcome.MISSING))
+        ui.onNode(glass("Сохранить")).assertIsNotEnabled()
     }
 
 

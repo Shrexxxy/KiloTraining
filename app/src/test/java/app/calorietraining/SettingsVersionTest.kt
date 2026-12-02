@@ -37,6 +37,11 @@ class SettingsVersionTest {
             }
         }
 
+    @Test fun catalogAttributionIsShown() {
+        show()
+        ui.onNodeWithText("Open Food Facts · ODbL", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun debugBuildShowsVersionWithDev() {
         val (name, code) = installed()
         assertTrue(app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)

@@ -60,7 +60,7 @@ class LabelEntryTest {
             amounts("50", "2", "2", "6")
             see("200 ккал · Б 8 г · Ж 8 г · У 24 г")
             click("Применить")
-            see("Штрихкод $code")
+            see(code)
             click("Сохранить")
             assertEquals(draft.copy(energy = "200", macros = Macros("8", "8", "24")), saved)
             val found = store.lookup(code) { error("Товар должен быть на телефоне") }

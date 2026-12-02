@@ -67,6 +67,8 @@ internal fun SettingsScreen(
             }
             Text(versionLabel(LocalContext.current), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Данные о продуктах: Open Food Facts · ODbL", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             WorkoutGuideAttribution()
         }
     }

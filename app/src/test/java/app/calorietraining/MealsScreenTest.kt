@@ -192,8 +192,7 @@ class MealsScreenTest {
         seed { saveMyProduct(MyProduct(name = "Йогурт", barcode = "12345678", energy = "120")) }
         add(Meal.DINNER)
         ui.onNodeWithContentDescription("Сканировать штрихкод").performClick()
-        text("Цифры штрихкода").performTextInput("12345678")
-        text("Найти продукт").performClick()
+        ui.deliverScan("12345678")
         waitFor("Йогурт")
         text("Ужин").assertIsSelected()
         text("Вес порции, г").performTextInput("75")

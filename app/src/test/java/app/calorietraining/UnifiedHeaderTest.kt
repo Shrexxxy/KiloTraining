@@ -52,10 +52,10 @@ class UnifiedHeaderTest {
         text("Добавить · Завтрак").assertIsDisplayed()
     }
 
-    @Test fun scannerHeaderReturnsToMeal() {
+    @Test fun closedCameraReturnsToMeal() {
         breakfast()
         scanner()
-        ui.headerBack()
+        ui.deliverScan(null)
         await("Добавить · Завтрак")
     }
 
@@ -92,30 +92,6 @@ class UnifiedHeaderTest {
         text("Добавить · Обед").assertIsDisplayed()
         text("Новая запись").assertDoesNotExist()
         FoodStore(ui.activity.application).use { assertTrue(it.entries(LocalDate.now()).isEmpty()) }
-    }
-
-    @Test fun systemBackReturnsFromScannerToMeal() {
-        breakfast()
-        scanner()
-        await("Цифры штрихкода")
-        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
-        await("Добавить · Завтрак")
-    }
-
-    @Test fun scannerControlsSpanScreen() {
-        breakfast()
-        scanner()
-        val width = ui.onRoot().fetchSemanticsNode().boundsInRoot.width
-        val minimum = width - with(ui.density) { 48.dp.toPx() }
-        val controls = listOf(
-            hasText("Цифры штрихкода") and hasSetTextAction(),
-            hasText("Открыть камеру") and hasClickAction(),
-            hasText("Найти продукт") and hasClickAction()
-        )
-        controls.forEach { matcher ->
-            val bounds = ui.onNode(matcher).fetchSemanticsNode().boundsInRoot
-            assertTrue("$matcher: ${bounds.width} < $minimum", bounds.width >= minimum)
-        }
     }
 
     @Test fun recipeEditorReturnsToListAndMealHeaderReturnsToNutrition() {
