@@ -91,13 +91,18 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun FoodScreen(modifier: Modifier = Modifier, model: FoodViewModel = viewModel()) {
     val state by model.uiState.collectAsStateWithLifecycle()
-    DiaryBackground(food = true) { FoodContent(state, model::onEvent, modifier) }
+    DiaryBackground(food = true) { FoodContent(state, model::onEvent, modifier, model::swipeDay) }
 }
 
 @Composable
-fun FoodContent(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
+fun FoodContent(
+    state: FoodUiState,
+    onEvent: (FoodEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    onDaySwipe: ((Long) -> Unit)? = null,
+) {
     Box(modifier) {
-        FoodBody(state, onEvent)
+        FoodBody(state, onEvent, onDaySwipe = onDaySwipe)
         DelayedProgress(state.busy)
         if (state.busy && state.scanning) {
             Text("Ищем продукт…", Modifier.align(Alignment.Center), style = MaterialTheme.typography.titleMedium)
@@ -107,7 +112,12 @@ fun FoodContent(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier: Modi
 }
 
 @Composable
-private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
+private fun FoodBody(
+    state: FoodUiState,
+    onEvent: (FoodEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    onDaySwipe: ((Long) -> Unit)? = null,
+) {
     val colors = MaterialTheme.colorScheme
     if (state.scanning) ScanCamera(onEvent)
     if (state.managingProducts) {
@@ -165,7 +175,8 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
     }
     Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
         var headerHeight by remember { mutableIntStateOf(0) }
-        Box(Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp)) {
+        val swipe = if (onDaySwipe != null) Modifier.foodDaySwipe(onDaySwipe).foodDaySlide(state.day) else Modifier
+        Box(Modifier.fillMaxSize().padding(insets).then(swipe).padding(horizontal = 16.dp)) {
             LazyColumn(
                 Modifier.fillMaxSize().underHeaderFade { headerHeight },
                 verticalArrangement = Arrangement.spacedBy(10.dp),

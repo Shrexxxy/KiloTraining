@@ -201,7 +201,7 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                         }
                     },
                 )
-                else FoodContent(foodState, food::onEvent)
+                else FoodContent(foodState, food::onEvent, onDaySwipe = food::swipeDay)
             }
         }
     }
