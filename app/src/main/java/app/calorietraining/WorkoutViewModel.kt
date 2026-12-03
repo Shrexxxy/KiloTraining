@@ -62,25 +62,27 @@ class WorkoutViewModel(
     val uiState=state.asStateFlow()
     private var historyLookup: Job? = null
     private var screenHistory: Job? = null
-    private var navigatedDuringUpdate = false
+    private var navigationDuringUpdate: WorkoutEvent? = null
     init { update(state.value.day) }
     fun event(event:WorkoutEvent) {
         val s=state.value
         if (event is WorkoutEvent.Open || event == WorkoutEvent.BackToList) {
             val opened = (event as? WorkoutEvent.Open)?.id
             val editing = opened?.takeIf { id -> s.list.any { it.id == id && !it.completed } }
-            navigatedDuringUpdate = s.busy
+            if (s.busy) navigationDuringUpdate = event
             state.value = s.copy(opened = opened, editing = editing, draft = null, session = null, editingToComplete = false)
             if (!s.busy && event == WorkoutEvent.BackToList) update(s.day) else loadHistory()
             return
         }
         if (event is WorkoutEvent.StartEdit) {
-            if (s.busy) navigatedDuringUpdate = true
-            if (s.opened == event.id) state.value = s.copy(editing = event.id)
+            if (s.opened == event.id) {
+                if (s.busy) navigationDuringUpdate = event
+                state.value = s.copy(editing = event.id)
+            }
             return
         }
         if (event == WorkoutEvent.StopEdit) {
-            if (s.busy) navigatedDuringUpdate = true
+            if (s.busy) navigationDuringUpdate = event
             state.value = s.copy(editing = null, draft = null, session = null, error = null, editingToComplete = false)
             return
         }
@@ -192,7 +194,7 @@ class WorkoutViewModel(
     ) {
         val opened = state.value.opened
         val editing = state.value.editing
-        navigatedDuringUpdate = false
+        navigationDuringUpdate = null
         state.value=state.value.copy(busy=true,error=null)
         viewModelScope.launch {
             try {
@@ -212,10 +214,17 @@ class WorkoutViewModel(
                         } finally { db.endTransaction() }
                     }
                 }
-                val selected = if (navigatedDuringUpdate) state.value.opened else rows.opened
-                val keptEditing = if (navigatedDuringUpdate) state.value.editing else rows.editing
-                state.value = rows.copy(opened = selected?.takeIf { id -> rows.list.any { it.id == id } },
-                    editing = keptEditing?.takeIf { it == selected }, history = state.value.history)
+                val navigation = navigationDuringUpdate
+                val current = state.value
+                val selected = if (navigation == null) rows.opened else current.opened
+                val workout = rows.list.firstOrNull { it.id == selected }
+                val editing = when (navigation) {
+                    null -> rows.editing
+                    is WorkoutEvent.Open -> workout?.takeUnless { it.completed }?.id
+                    else -> current.editing
+                }
+                state.value = rows.copy(opened = workout?.id,
+                    editing = editing?.takeIf { it == workout?.id }, history = current.history)
                 loadHistory()
             } catch(e:SQLException) {state.value=state.value.copy(busy=false,error="Не удалось открыть или сохранить тренировку")}
         }

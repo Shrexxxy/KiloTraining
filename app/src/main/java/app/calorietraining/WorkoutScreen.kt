@@ -559,6 +559,7 @@ private fun SetEditor(
     val group = state.list.firstOrNull { it.id == session }?.sets.orEmpty()
         .filter { it.group == draft.group }.inExecutionOrder()
     val editing = draft.id != null
+    val canSave = draft.valid && !state.busy
     val scroll = rememberScrollState()
     BoxWithConstraints(modifier.fillMaxSize().imePadding()) {
         // В правке обе кнопки могут занимать по две строки.
@@ -575,7 +576,7 @@ private fun SetEditor(
                 modifier = fields,
             )
             Button(
-                enabled = draft.valid,
+                enabled = canSave,
                 onClick = { event(WorkoutEvent.Save(planned = editing && draft.planned && !toComplete)) },
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -586,10 +587,10 @@ private fun SetEditor(
                 }, textAlign = TextAlign.Center)
             }
             if (!toComplete) OutlinedButton(
-                enabled = draft.valid,
+                enabled = canSave,
                 onClick = { event(WorkoutEvent.Save(planned = !draft.planned)) },
                 modifier = Modifier.fillMaxWidth(),
-                border = BorderStroke(1.dp, if (draft.valid) colors.primary else colors.outlineVariant),
+                border = BorderStroke(1.dp, if (canSave) colors.primary else colors.outlineVariant),
             ) {
                 Text(when {
                     !editing -> "Добавить в план"
