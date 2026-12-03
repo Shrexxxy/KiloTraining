@@ -251,7 +251,7 @@ fun BackupScreen(model: BackupViewModel, onClose: () -> Unit) {
 
 @Composable
 private fun ServerBackupCard(state: BackupState, onUpload: () -> Unit, onDownload: (UUID) -> Unit) {
-    GlassCard(MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth()) {
+    TintedGlassCard(MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("На сервере", style = MaterialTheme.typography.titleLarge)
             Text("Последняя копия: ${state.lastCopy?.backupDate() ?: "—"}",

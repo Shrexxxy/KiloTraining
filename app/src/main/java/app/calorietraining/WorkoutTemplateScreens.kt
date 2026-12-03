@@ -35,7 +35,7 @@ internal fun WorkoutStartSheet(state: WorkoutState, onClose: () -> Unit, onStart
             Text("Мои шаблоны", style = MaterialTheme.typography.titleMedium)
             if (state.templates.isEmpty()) Text(emptyTemplates, color = MaterialTheme.colorScheme.onSurfaceVariant)
             state.templates.forEach { template ->
-                GlassCard(LocalDiaryAccents.current.workout, Modifier.fillMaxWidth()) {
+                TintedGlassCard(LocalDiaryAccents.current.workout, Modifier.fillMaxWidth()) {
                     Column(
                         Modifier.fillMaxWidth()
                             .clickable(enabled = !state.busy) { onStart(WorkoutEvent.StartTemplate(template.id)) }
@@ -67,7 +67,7 @@ internal fun WorkoutTemplateLibrary(state: WorkoutState, event: (WorkoutEvent) -
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 selected.sets.groupBy { it.group }.values.forEach { sets ->
-                    GlassCard(LocalDiaryAccents.current.workout, Modifier.fillMaxWidth()) {
+                    TintedGlassCard(LocalDiaryAccents.current.workout, Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(sets.first().exercise, style = MaterialTheme.typography.titleMedium)
                             sets.forEach { set ->
@@ -93,7 +93,7 @@ internal fun WorkoutTemplateLibrary(state: WorkoutState, event: (WorkoutEvent) -
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (state.templates.isEmpty()) Text(emptyTemplates, color = MaterialTheme.colorScheme.onSurfaceVariant)
             state.templates.forEach { template ->
-                GlassCard(LocalDiaryAccents.current.workout, Modifier.fillMaxWidth()) {
+                TintedGlassCard(LocalDiaryAccents.current.workout, Modifier.fillMaxWidth()) {
                     Row(
                         Modifier.fillMaxWidth().clickable { selectedId = template.id }.padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,

@@ -63,7 +63,7 @@ internal fun CustomMusclesScreen(name: String, onBack: () -> Unit) {
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                GlassCard(accent, Modifier.fillMaxWidth()) {
+                TintedGlassCard(accent, Modifier.fillMaxWidth()) {
                     Box(Modifier.padding(12.dp)) {
                         MuscleDiagram(technique, accent, accent.copy(alpha = 0.35f))
                     }

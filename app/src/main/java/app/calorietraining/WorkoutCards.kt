@@ -75,7 +75,7 @@ internal fun WorkoutMetrics(workout: Workout, minutes: Long?) {
 internal fun NextSetCard(set: SetDraft, enabled: Boolean, edit: () -> Unit, complete: () -> Unit) {
     val accent = LocalDiaryAccents.current.workout
     val colors = MaterialTheme.colorScheme
-    GlassCard(accent) {
+    TintedGlassCard(accent) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Text("Следующий · ${set.exercise}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Text(workoutSetLabel(set.weight, set.reps), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -104,7 +104,7 @@ internal fun ExerciseCard(
 ) {
     val exercise = sets.first().exercise
     val photo = remember(exercise) { photoForExercise(exercise) }
-    GlassCard(LocalDiaryAccents.current.workout) {
+    TintedGlassCard(LocalDiaryAccents.current.workout) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 photo?.let { ExerciseListPhoto(it.second, 48.dp, 48.dp) }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Composer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,6 +62,29 @@ class GlassCardStyleTest {
 
     @Test fun trainingUsesTintedCards() = assertScreenStyle(GlassScreen.Training, neutral = false)
 
+    @Test fun scanResultUsesNeutralCardRegardlessOfInheritedStyle() {
+        val (underNeutral, underTinted) = pixels(ThemeMode.DARK, null,
+            { ScanResultCardInStyle(GlassCardStyle.Neutral) },
+            { ScanResultCardInStyle(GlassCardStyle.Tinted) })
+        assertEquals(underNeutral, underTinted)
+    }
+
+    @Test fun neutralCardSignatureDoesNotTakeAccent() {
+        val glass = Class.forName("app.calorietraining.GlassKt")
+        val neutral = glass.declaredMethods.single { it.name.substringBefore('-') == "NeutralGlassCard" }
+        assertEquals(
+            listOf(Modifier::class.java, Function0::class.java, Boolean::class.javaPrimitiveType, Function2::class.java),
+            neutral.parameterTypes.takeWhile { it != Composer::class.java },
+        )
+    }
+
+    @Composable
+    private fun ScanResultCardInStyle(style: GlassCardStyle) {
+        Box(Modifier.size(176.dp, 120.dp)) {
+            WithGlassCardStyle(style) { ScanResultCard("1234567890123", ScanOutcome.PHONE) }
+        }
+    }
+
     private fun assertScreenStyle(screen: GlassScreen, neutral: Boolean) {
         val (explicitNeutral, explicitTinted, byBackground) = pixels(ThemeMode.LIGHT, screen,
             { NeutralGlassCard(card) {} }, { TintedGlassCard(red, card) {} }, { GlassCard(red, card) {} })
@@ -105,7 +129,7 @@ class GlassCardStyleTest {
             }
         }
         val nodes = ui.onAllNodesWithTag("glass-card")
-        nodes.assertCountEquals(cards.size)
+        ui.awaitUntil(5_000) { nodes.fetchSemanticsNodes().size == cards.size }
         val bitmap = captured.captureScreen("glass-card-style.png")
         return cards.indices.map { i ->
             val b = nodes[i].fetchSemanticsNode().boundsInRoot

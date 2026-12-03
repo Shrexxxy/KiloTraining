@@ -143,17 +143,28 @@ class BackupServerScreenTest {
     @Test fun listsTwoCopiesAndUploadsFromDarkScreen() {
         BackupHttpFixture().use { fixture ->
             fixture.configure(context)
-            val screen = ui.setScreenshotContent(ThemeMode.DARK) {
-                BackupScreen(androidx.lifecycle.viewmodel.compose.viewModel { BackupViewModel(context) }, {})
-            }
-            backupRow().assertIsDisplayed()
-            awaitText("21.11.2026", substring = true)
-            ui.onNodeWithText("На сервере").assertIsDisplayed()
-            screen.captureScreen("backup-server-dark.png")
+            captureCopies(ThemeMode.DARK)
             ui.onNodeWithText("Сохранить на сервер").performClick()
             awaitText("Копия сохранена на сервере")
             assertEquals(1, fixture.posts.get())
         }
+    }
+
+    @Test fun listsTwoCopiesInLightTheme() {
+        BackupHttpFixture().use { fixture ->
+            fixture.configure(context)
+            captureCopies(ThemeMode.LIGHT)
+        }
+    }
+
+    private fun captureCopies(mode: ThemeMode) {
+        val screen = ui.setScreenshotContent(mode) {
+            BackupScreen(androidx.lifecycle.viewmodel.compose.viewModel { BackupViewModel(context) }, {})
+        }
+        awaitText("21.11.2026", substring = true)
+        backupRow().assertIsDisplayed()
+        ui.onNodeWithText("На сервере").assertIsDisplayed()
+        screen.captureScreen("backup-server-${mode.name.lowercase()}.png").recycle()
     }
 
     @Test fun previewsAndRestoresDownloadedCopyAndRejectsCorruption() {

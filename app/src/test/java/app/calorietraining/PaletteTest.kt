@@ -360,7 +360,7 @@ class PaletteTest {
         val section = androidx.compose.runtime.mutableStateOf("Питание")
         val screen = ui.setScreenshotContent(mode) {
             DiaryBackground(food = section.value == "Питание", home = section.value == "Главная", profile = section.value == "Профиль") {
-                GlassCard(accents.workout, Modifier.align(Alignment.Center).size(180.dp, 100.dp)) {}
+                NeutralGlassCard(Modifier.align(Alignment.Center).size(180.dp, 100.dp)) {}
             }
         }
         for (tab in listOf("Питание", "Главная", "Профиль")) {
@@ -399,7 +399,7 @@ class PaletteTest {
         val screen = ui.setScreenshotContent(ThemeMode.DARK) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(340.dp, 200.dp).background(Color(0xFF202124)), contentAlignment = Alignment.Center) {
-                    GlassCard(Color(0xFFB4F03C), Modifier.size(280.dp, 120.dp)) {}
+                    TintedGlassCard(Color(0xFFB4F03C), Modifier.size(280.dp, 120.dp)) {}
                 }
             }
         }

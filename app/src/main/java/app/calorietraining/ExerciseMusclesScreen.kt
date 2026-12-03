@@ -57,16 +57,16 @@ private fun ExerciseMusclesCard(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            GlassCard(accent, Modifier.fillMaxWidth()) {
+            TintedGlassCard(accent, Modifier.fillMaxWidth()) {
                 ExerciseFrames(exercise, Modifier.padding(8.dp))
             }
-            GlassCard(accent, Modifier.fillMaxWidth()) {
+            TintedGlassCard(accent, Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     MuscleDiagram(technique, accent, Color.Transparent)
                     MuscleLegend("Основные", technique.primary, accent)
                 }
             }
-            GlassCard(accent, Modifier.fillMaxWidth()) {
+            TintedGlassCard(accent, Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Как делать", style = MaterialTheme.typography.titleMedium)
                     technique.steps.forEachIndexed { index, step ->
@@ -76,7 +76,7 @@ private fun ExerciseMusclesCard(
             }
             val similar = remember(exercise) { similarExercises(exercise) }
             if (similar.isNotEmpty()) {
-                GlassCard(accent, Modifier.fillMaxWidth()) {
+                TintedGlassCard(accent, Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         Text("Похожие", style = MaterialTheme.typography.titleMedium)
                         similar.forEach { photo ->

@@ -34,7 +34,7 @@ class GlassPolishTest {
         show() {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(280.dp, 120.dp).background(Color(0xFF202124))) {
-                    GlassCard(LocalDiaryAccents.current.kcal, Modifier.fillMaxSize()) {}
+                    TintedGlassCard(LocalDiaryAccents.current.kcal, Modifier.fillMaxSize()) {}
                 }
             }
         }
