@@ -102,7 +102,7 @@ private fun ColumnScope.WorkoutFeed(
     val history = state.list.filterNot { it.id == active?.id }
     ScreenTitleRow("Тренировки") {
         OutlinedButton(onTemplates, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            border = BorderStroke(1.dp, colors.outlineVariant)) {
+            border = BorderStroke(1.dp, if (LocalDiaryDark.current) colors.outlineVariant else colors.outline)) {
             Text("Мои шаблоны")
         }
     }
@@ -163,6 +163,9 @@ private fun ActiveWorkoutCard(workout: Workout, now: LocalDateTime, onOpen: () -
     val colors = MaterialTheme.colorScheme
     val styles = MaterialTheme.typography
     val green = diaryAccents(LocalDiaryDark.current).protein
+    val exerciseCount = remember(workout.sets) { workout.sets.map { it.exercise }.distinct().size }
+    val title = workout.title.ifBlank { "Тренировка" } +
+        if (exerciseCount > 0) " · ${exerciseCountCaption(exerciseCount)}" else ""
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -176,7 +179,7 @@ private fun ActiveWorkoutCard(workout: Workout, now: LocalDateTime, onOpen: () -
             }
             FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(workout.title.ifBlank { "Тренировка" }, Modifier.weight(1f).padding(end = 8.dp),
+                Text(title, Modifier.weight(1f).padding(end = 8.dp),
                     style = styles.titleMedium, fontWeight = FontWeight.Bold)
                 workout.startedAt?.let { start ->
                     Text(formatRestElapsed(Duration.between(start, now).seconds.coerceAtLeast(0)),
@@ -243,8 +246,7 @@ private fun WorkoutHistoryIcons(exercises: List<String>) {
         Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
             exercises.take(count).forEach { WorkoutExerciseIcon(it) }
             if (more > 0) {
-                val ending = workoutCountWord(more, "упражнение", "упражнения", "упражнений")
-                Box(Modifier.size(size).clearAndSetSemantics { contentDescription = "Ещё $more $ending" },
+                Box(Modifier.size(size).clearAndSetSemantics { contentDescription = "Ещё ${exerciseCountCaption(more)}" },
                     contentAlignment = Alignment.Center) {
                     Text("+$more", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

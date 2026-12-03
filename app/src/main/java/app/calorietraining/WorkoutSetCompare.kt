@@ -63,10 +63,6 @@ internal fun compareRows(today: List<SetDraft>, previous: PreviousExercise?): Li
     return rows
 }
 
-private fun PreviousSet.label() = "${if (weight.isBlank()) "Свой вес" else "$weight кг"} × $reps"
-
-private fun SetDraft.label() = "${if (weight.isBlank()) "Свой вес" else "$weight кг"} × $reps"
-
 @Composable
 internal fun SetComparisonTable(
     sets: List<SetDraft>,
@@ -99,7 +95,8 @@ internal fun SetComparisonTable(
                 Text(row.label, Modifier.weight(.14f), style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold, color = color)
                 val was = row.previous
-                Text(was?.label() ?: "—", Modifier.weight(.43f), style = MaterialTheme.typography.bodyMedium,
+                val previousLabel = was?.let { workoutSetLabel(it.weight, it.reps) } ?: "—"
+                Text(previousLabel, Modifier.weight(.43f), style = MaterialTheme.typography.bodyMedium,
                     color = if (was == null) colors.onSurfaceVariant else color.copy(alpha = .8f))
                 Box(Modifier.weight(.43f)) {
                     val set = row.today
@@ -110,11 +107,12 @@ internal fun SetComparisonTable(
                                 set.warmup -> "разминка"
                                 else -> "выполнен"
                             }
-                            val description = "Подход ${row.number}: ${set.label()}, $status"
+                            val label = workoutSetLabel(set.weight, set.reps)
+                            val description = "Подход ${row.number}: $label, $status"
                             val click = if (readOnly) Modifier else Modifier.clickable(role = Role.Button) { onEdit(set) }
                             Column(click.fillMaxWidth().heightIn(min = 40.dp).semantics(mergeDescendants = true) { contentDescription = description },
                                 verticalArrangement = Arrangement.Center) {
-                                Text(set.label(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
+                                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
                                     color = if (set.planned) colors.onSurfaceVariant else color)
                                 rests[set.id]?.let {
                                     Text("отдых ${formatRestElapsed(it.seconds)}", style = MaterialTheme.typography.labelSmall,
