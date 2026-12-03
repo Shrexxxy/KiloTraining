@@ -50,7 +50,7 @@ class CableKickbackCatalogTest {
         }
         ui.setContent { DiaryTheme(ThemeMode.DARK) { DiaryApp(ThemeMode.DARK, {}) } }
         ui.onNode(hasText("Тренировки") and isSelectable()).performClick()
-        val caption = hasText(today.caption(), substring = true)
+        val caption = hasContentDescription(today.caption(), substring = true)
         ui.awaitUntil(10_000) { ui.onAllNodes(caption).fetchSemanticsNodes().isNotEmpty() }
         val list = ui.onNode(hasScrollToIndexAction())
         list.performScrollToNode(caption)
