@@ -33,8 +33,7 @@ class WorkoutFlowTest {
     private val app = RuntimeEnvironment.getApplication()
     private val clock = WorkoutTestClock()
 
-    private fun show() {
-        val model = WorkoutViewModel(app, clock)
+    private fun show(model: WorkoutViewModel = WorkoutViewModel(app, clock)) {
         ui.setContent { MaterialTheme { WorkoutContent(model.uiState.collectAsState().value, model::event) } }
         ui.awaitUntil(10_000) {
             !model.uiState.value.busy
@@ -162,30 +161,59 @@ class WorkoutFlowTest {
     }
 
     @Test fun creationAndEditingHaveDistinctActionsAndNewSetInheritsValues() {
-        FoodStore(app).use { store ->
+        val id = FoodStore(app).use { store ->
             val id = store.fixture("Силовая", "2026-11-20")
-            store.fixtureSet(id, "bench", "Жим штанги лёжа", "60", "8", null)
+            store.fixtureSet(id, "bench", "Жим штанги лёжа", "55", "9", null)
+            id
         }
-        show()
+        val model = loadedModel()
+        show(model)
         reveal("Силовая").performClick()
         await("Редактировать").performClick()
         reveal("Добавить упражнение").performClick()
-        ui.onNodeWithText("Новое упражнение").assertIsDisplayed()
+        await("Новое упражнение").assertIsDisplayed()
         ui.onNodeWithText("Удалить подход").assertDoesNotExist()
         ui.onNodeWithContentDescription("Выбрать из каталога").performClick()
-        ui.onNodeWithText("Каталог упражнений").assertIsDisplayed()
+        await("Каталог упражнений").assertIsDisplayed()
         ui.headerBack()
-        ui.onNodeWithText("Новое упражнение").assertIsDisplayed()
-        ui.headerBack()
-        reveal("60 кг × 8").performClick()
-        ui.onNodeWithText("Изменить подход").assertIsDisplayed()
+        await("Новое упражнение").assertIsDisplayed()
+        ui.onNodeWithText("Название упражнения").performTextInput("Жим штанги лёжа")
+        ui.onNodeWithContentDescription("Вес, кг").performTextReplacement("60")
+        ui.onNodeWithContentDescription("Повторы").performTextReplacement("12")
+        ui.onNodeWithText("Сохранить изменения").assertDoesNotExist()
+        saveSetWhileHeld(model, "Записать подход", "Добавить в план")
+        reveal("60 кг × 12").performClick()
+        await("Изменить подход").assertIsDisplayed()
         ui.onNodeWithText("Удалить подход").assertExists()
-        ui.onNodeWithText("Сохранить изменения").assertExists()
-        ui.headerBack()
+        ui.onNodeWithText("Записать подход").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Повторы").performTextReplacement("8")
+        saveSetWhileHeld(model, "Сохранить изменения", "Вернуть в план")
+        reveal("60 кг × 8").assertIsDisplayed()
         reveal("+ записать").performClick()
-        ui.onNodeWithText("Новый подход · Жим штанги лёжа").assertIsDisplayed()
+        await("Новый подход · Жим штанги лёжа").assertIsDisplayed()
         ui.onNode(hasSetTextAction() and hasText("60")).assertExists()
         ui.onNode(hasSetTextAction() and hasText("8")).assertExists()
+        saveSetWhileHeld(model, "Записать подход", "Добавить в план")
+        FoodStore(app).use { store ->
+            assertEquals(listOf("3", "2"), store.row(
+                "SELECT count(*), sum(weight=60 AND reps=8 AND planned=0) FROM lifting WHERE session=$id"
+            ))
+        }
+    }
+
+    private fun saveSetWhileHeld(model: WorkoutViewModel, primary: String, secondary: String) {
+        duringLoad(model) {
+            await(primary).assertIsEnabled().performClick()
+            ui.awaitUntil(5_000) { model.uiState.value.busy }
+            await(primary).assertIsNotEnabled()
+            await(secondary).assertIsNotEnabled()
+            ui.runOnIdle { model.event(WorkoutEvent.Save(planned = true)) }
+        }
+        ui.awaitUntil(10_000) {
+            val state = model.uiState.value
+            !state.busy && state.draft == null && state.editing == state.opened
+        }
+        await("Готово")
     }
 
     @Test fun returnToPlanClearsTimestampAndCompleteRecordsClockTime() {
