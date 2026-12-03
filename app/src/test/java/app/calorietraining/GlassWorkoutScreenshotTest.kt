@@ -55,7 +55,7 @@ class GlassWorkoutScreenshotTest {
 
     private fun captureLive(mode: ThemeMode, filename: String) {
         captureWorkout(mode, filename, state)
-        val lastAddSet = hasText("+ Подход") and hasAnyAncestor(
+        val lastAddSet = hasText("+ записать") and hasAnyAncestor(
             hasTestTag("glass-card") and hasAnyDescendant(hasText(bench.exercise))
         )
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(lastAddSet)

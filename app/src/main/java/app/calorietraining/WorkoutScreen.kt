@@ -427,6 +427,7 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } })
     val rests = remember(workout.sets) { workout.restBySet() }
     val exercises = remember(workout.sets) { workout.exerciseCards() }
+    val history = state.history?.takeIf { it.session == workout.id && it.day == workout.day }
     val timeRows: @Composable () -> Unit = {
         WorkoutDetailPanel {
             Column(Modifier.fillMaxWidth()) {
@@ -478,7 +479,10 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
             }
         }
         items(exercises, key = { it.newestGroup() }) { sets ->
-            ExerciseCard(sets, rests, onMuscles = { exerciseDetails = it }, readOnly = viewing) { event(WorkoutEvent.Edit(workout.id, it)) }
+            val previous = history?.byExercise?.get(sets.first().exercise.trim())
+            ExerciseCard(sets, rests, onMuscles = { exerciseDetails = it }, readOnly = viewing, previous = previous) {
+                event(WorkoutEvent.Edit(workout.id, it))
+            }
         }
         if (!workout.completed) item(key = "workout-times") { timeRows() }
         item(key = "workout-actions") {

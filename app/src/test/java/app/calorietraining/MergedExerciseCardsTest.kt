@@ -48,7 +48,7 @@ class MergedExerciseCardsTest {
         reveal(hasText("40 кг × 10")).assertIsDisplayed()
         reveal(hasText("20 кг × 2")).assertIsDisplayed()
         ui.onAllNodesWithText(bench).assertCountEquals(1)
-        ui.onAllNodesWithText("+ Подход").assertCountEquals(1)
+        ui.onAllNodesWithText("+ записать").assertCountEquals(1)
         ui.onNode(hasContentDescription("Подход 1: 40 кг × 10, выполнен")).assertExists()
         ui.onNode(hasContentDescription("Подход 2: 20 кг × 2, выполнен")).assertExists()
     }
@@ -58,7 +58,7 @@ class MergedExerciseCardsTest {
         show(workout(set(1, "A", bench, "40", "10"), set(2, "B", squat, "60", "5"), set(3, "C", bench, "20", "2")))
         ui.onAllNodesWithText(bench).assertCountEquals(2)
         ui.onAllNodesWithText(squat).assertCountEquals(1)
-        ui.onAllNodesWithText("+ Подход").assertCountEquals(3)
+        ui.onAllNodesWithText("+ записать").assertCountEquals(3)
         fun top(text: String) = ui.onNode(hasText(text)).fetchSemanticsNode().boundsInRoot.top
         val benchTops = ui.onAllNodesWithText(bench).fetchSemanticsNodes().map { it.boundsInRoot.top }.sorted()
         assertTrue(benchTops[0] < top(squat))
@@ -78,7 +78,7 @@ class MergedExerciseCardsTest {
 
     @Test fun addSetGoesToNewestMergedGroup() {
         show(workout(*two))
-        reveal(hasText("+ Подход")).performClick()
+        reveal(hasText("+ записать")).performClick()
         val draft = (event as WorkoutEvent.Edit).draft
         assertEquals("B", draft.group)
         assertEquals(null, draft.id)
@@ -93,7 +93,7 @@ class MergedExerciseCardsTest {
     @Test fun finishedWorkoutViewShowsOneCard() {
         show(workout(*two, finished = true))
         ui.onAllNodesWithText(bench).assertCountEquals(1)
-        ui.onAllNodesWithText("+ Подход").assertCountEquals(0)
+        ui.onAllNodesWithText("+ записать").assertCountEquals(0)
     }
 
     @Test fun metricsStayPerSet() {
