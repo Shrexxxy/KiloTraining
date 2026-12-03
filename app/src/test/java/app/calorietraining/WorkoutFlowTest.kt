@@ -74,13 +74,13 @@ class WorkoutFlowTest {
         val middle = ui.onNodeWithText("Записанная").fetchSemanticsNode().boundsInRoot.top
         val oldest = ui.onNodeWithText("Старая").fetchSemanticsNode().boundsInRoot.top
         assertTrue(middle < oldest)
-        reveal(LocalDate.parse("2026-11-20").caption()).assertIsDisplayed()
+        reveal("Старая").assert(hasContentDescription(LocalDate.parse("2026-11-20").caption()))
         ui.onNodeWithText("00:00", substring = true).assertDoesNotExist()
     }
 
     @Test fun startCreatesLiveWorkoutAndOnlyOneCanRun() {
         show()
-        ui.onNodeWithText("Записать тренировку").assertIsEnabled()
+        ui.onNodeWithText("Добавить прошедшую тренировку").assertIsEnabled()
         ui.onNodeWithText("Начать тренировку").performClick()
         ui.onNodeWithText("Без шаблона").performClick()
         await("Завершить тренировку")
@@ -89,14 +89,15 @@ class WorkoutFlowTest {
                 store.row("SELECT day,started_at,live,finished_at FROM workout"))
         }
         ui.headerBack()
-        await("Записать тренировку")
-        ui.onNodeWithText("Идёт тренировка", substring = true).assertIsDisplayed()
+        await("Продолжить").assertIsDisplayed()
+        ui.onNodeWithText("Идёт тренировка").assertIsDisplayed()
+        ui.onNodeWithText("Добавить прошедшую тренировку").assertDoesNotExist()
         ui.onNodeWithText("Начать тренировку").assertDoesNotExist()
     }
 
     @Test fun recordingUsesSelectedPastDateAndTime() {
         show()
-        ui.onNodeWithText("Записать тренировку").performClick()
+        ui.onNodeWithText("Добавить прошедшую тренировку").performClick()
         ui.onNodeWithText("Дата").performClick()
         selectCalendarDay("21")
         ui.onNodeWithText("Часы").performTextReplacement("18")
@@ -123,7 +124,7 @@ class WorkoutFlowTest {
         }
         clock.set("2026-11-23T19:16:40")
         show()
-        ui.onNodeWithText("Силовая").performClick()
+        await("Продолжить").performClick()
         ui.onNodeWithText("1:40").assertIsDisplayed()
         reveal("Тяга").assertIsDisplayed()
         val row = ui.onNodeWithText("Тяга").fetchSemanticsNode().boundsInRoot.top
@@ -195,7 +196,7 @@ class WorkoutFlowTest {
         }
         clock.set("2026-11-23T19:12:30")
         show()
-        ui.onNodeWithText("Силовая").performClick()
+        await("Продолжить").performClick()
         reveal("60 кг × 8").performClick()
         ui.onNodeWithContentDescription("Повторы").performTextReplacement("7")
         ui.onNodeWithText("Сохранить изменения").assertIsDisplayed().performClick()
@@ -396,7 +397,7 @@ class WorkoutFlowTest {
         duringLoad(model) {
             ui.runOnIdle { model.event(WorkoutEvent.Refresh) }
             ui.headerBack()
-            await("Записать тренировку").assertIsDisplayed()
+            await("Добавить прошедшую тренировку").assertIsDisplayed()
         }
         awaitLoaded(model)
         workouts.performClick()

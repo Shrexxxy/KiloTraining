@@ -55,7 +55,7 @@ class ActiveWorkoutDiaryTest {
         ui.onNodeWithText("Готовая").performClick()
         awaitText("Редактировать")
         ui.onNodeWithContentDescription("Назад").performClick()
-        awaitText("Записать тренировку")
+        awaitText("Добавить прошедшую тренировку")
         tab("Тренировки").assertIsSelected()
     }
 }
