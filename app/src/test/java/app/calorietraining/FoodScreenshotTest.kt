@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -110,6 +112,8 @@ class FoodScreenshotTest {
         fun capture(view: String) = screen.captureScreen("add-food-$view-${mode.name.lowercase()}.png").recycle()
         fun choose(label: String) = ui.onNodeWithText(label).performScrollTo().performClick()
         ui.onNodeWithText(porridge.name).assertIsDisplayed()
+        capture("all")
+        choose("Из дневника")
         capture("diary")
         choose("Мои продукты")
         ui.onNodeWithText("Творог мягкий").assertIsDisplayed()
@@ -133,7 +137,9 @@ class FoodScreenshotTest {
         FoodUiState(loaded = true, addingMeal = Meal.LUNCH, favorites = listOf(
             FavoriteFood(FoodDraft(name = "Компот", weighted = true, energy = "59"), repeat = false),
             FavoriteFood(FoodDraft(name = "Овсяная каша", weighted = true, energy = "140"), repeat = true)
-        )), "favorites-${mode.name.lowercase()}.png")
+        )), "favorites-${mode.name.lowercase()}.png") {
+        ui.onNode(hasText("Избранное") and isSelectable()).performClick()
+    }
 
     @Test fun mealsEditorDark() = captureEditor(ThemeMode.DARK, "meals-editor-dark.png")
 
@@ -171,12 +177,15 @@ class FoodScreenshotTest {
             goals = DailyGoals(2200, MacroGoals(140, 70, 250)), loaded = true), filename, fontScale)
     }
 
-    private fun captureState(mode: ThemeMode, state: FoodUiState, filename: String, fontScale: Float = 1f) {
-        ui.setScreenshotContent(mode) {
+    private fun captureState(mode: ThemeMode, state: FoodUiState, filename: String, fontScale: Float = 1f,
+        beforeCapture: () -> Unit = {}) {
+        val screen = ui.setScreenshotContent(mode) {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 DiaryBackground(food = true) { FoodContent(state, {}) }
             }
-        }.captureScreen(filename)
+        }
+        beforeCapture()
+        screen.captureScreen(filename)
         if (fontScale == 2f && state.rows.isNotEmpty()) {
             val layout = mutableListOf<TextLayoutResult>()
             ui.onNodeWithText("Углеводы").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }

@@ -37,7 +37,7 @@ class RecipeFlowTest {
         node("Питание").performClick()
         waitFor("Завтрак")
         compose.addInMeal(Meal.BREAKFAST)
-        node("Рецепты").performClick()
+        node("Рецепты").performScrollTo().performClick()
         waitFor("Создать рецепт")
     }
 
@@ -169,7 +169,7 @@ class RecipeFlowTest {
         }
         waitFor("Завтрак")
         compose.addInMeal(Meal.BREAKFAST)
-        node("Рецепты").performClick()
+        node("Рецепты").performScrollTo().performClick()
         waitFor("Создать рецепт")
         node("Создать рецепт").performClick()
         node("Название блюда").performTextInput("Рисовая каша")
