@@ -59,7 +59,7 @@ internal fun VenueEditorFields(draft: FoodDraft, venues: List<Venue>, busy: Bool
             label = { Text("Заведение") }, singleLine = true,
             supportingText = { Text("Необязательно") })
         if (focused && matches.isNotEmpty()) {
-            GlassCard(MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth()) {
+            NeutralGlassCard(Modifier.fillMaxWidth()) {
                 Column {
                     matches.forEach { venue ->
                         Text(venue.name, Modifier.fillMaxWidth().clickable(role = Role.Button) {

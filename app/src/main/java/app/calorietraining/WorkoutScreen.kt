@@ -458,7 +458,7 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
             }
         }
         item(key = "metrics") {
-            if (summary == null) GlassCard(LocalDiaryAccents.current.workout) {
+            if (summary == null) TintedGlassCard(LocalDiaryAccents.current.workout) {
                 WorkoutMetrics(workout, workout.elapsedMinutes(now))
             } else WorkoutSummaryPreview(workout, summary) { showingSummary = true }
         }
@@ -661,7 +661,7 @@ private fun SetEditorFields(
         }
         if (newExercise) catalogExercise?.let { ExerciseFrames(it) }
         previous?.let {
-            GlassCard(colors.onSurfaceVariant) {
+            TintedGlassCard(colors.onSurfaceVariant) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                     Text("Прошлая тренировка · ${it.day.caption()}", style = MaterialTheme.typography.titleMedium)
                     it.sets.forEachIndexed { index, set ->
@@ -745,7 +745,7 @@ private fun SetCounter(
     onStep: (Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    GlassCard(colors.primary, modifier.fillMaxWidth()) {
+    TintedGlassCard(colors.primary, modifier.fillMaxWidth()) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

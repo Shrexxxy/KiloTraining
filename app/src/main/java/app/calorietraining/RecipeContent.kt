@@ -29,7 +29,7 @@ internal fun RecipeContent(state: FoodUiState, event: (FoodEvent) -> Unit, modif
                     singleLine = true, label = { Text("Название блюда") }) }
                 item { AmountField("Вес готового блюда без посуды, г", recipe.cooked, true) { edit(recipe.copy(cooked = it)) } }
                 itemsIndexed(recipe.ingredients) { index, ingredient ->
-                    GlassCard(MaterialTheme.colorScheme.onSurfaceVariant, Modifier.fillMaxWidth()) {
+                    NeutralGlassCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text("${ingredient.name} · ${ingredient.grams} г")
                             Row {

@@ -64,7 +64,7 @@ class ProfileHistoryStyleTest {
         }
         val model = ProfileViewModel(app)
         screen = ui.setScreenshotContent(mode) {
-            ProfileScreen(model, {})
+            DiaryBackground(profile = true) { ProfileScreen(model, {}) }
         }
         ui.awaitUntil(timeoutMillis = 10_000) { model.uiState.value.stats != null }
         ui.waitForIdle()

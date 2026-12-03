@@ -176,7 +176,7 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
                     Spacer(Modifier.height(with(LocalDensity.current) { headerHeight.toDp() } + 6.dp))
                 }
                 if (state.loaded) item(key = "nutrition-card", contentType = "nutrition-summary") {
-                    GlassCard(LocalDiaryAccents.current.kcal) {
+                    NeutralGlassCard {
                         Box(Modifier.padding(16.dp)) {
                             NutritionCard(total, macros, state.goals, state.rows.isNotEmpty(), today) { editingGoal = true }
                         }
@@ -228,8 +228,7 @@ private fun Modifier.underHeaderFade(headerHeight: () -> Int): Modifier =
 private fun MealCard(day: LocalDate, meal: Meal, entries: List<FoodEntry>, total: BigDecimal, onEvent: (FoodEvent) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val barShape = RoundedCornerShape(3.dp)
-    val accent = colors.onSurfaceVariant
-    GlassCard(accent) {
+    NeutralGlassCard {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             MealGroupHeader(day, meal, entries, true) { destination ->
                 onEvent(FoodEvent.CopyMeal(day, destination, meal))

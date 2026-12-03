@@ -83,7 +83,7 @@ internal fun rememberWorkoutSummary(workout: Workout, workouts: List<Workout>): 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WorkoutSummaryPreview(workout: Workout, summary: WorkoutSummaryData, onOpen: () -> Unit) {
-    GlassCard(LocalDiaryAccents.current.workout) {
+    TintedGlassCard(LocalDiaryAccents.current.workout) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.width(116.dp)) { SummaryMuscles(summary.muscles, 76.dp, showCaptions = false) }
@@ -225,7 +225,7 @@ private fun OverviewMetrics(workout: Workout) {
         "Подходы" to workout.sets.count { it.isWorkingSet() }.toString(),
         "Объём" to "${workout.workingVolume().groupedNumber()} кг",
     )
-    GlassCard(LocalDiaryAccents.current.workout) {
+    TintedGlassCard(LocalDiaryAccents.current.workout) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
             if (maxWidth >= 280.dp && LocalDensity.current.fontScale <= 1.4f) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -290,7 +290,7 @@ private fun ComparisonCount(comparisons: List<ExerciseComparison>, result: Exerc
 
 @Composable
 private fun ComparisonCard(comparison: ExerciseComparison) {
-    GlassCard(LocalDiaryAccents.current.workout) {
+    TintedGlassCard(LocalDiaryAccents.current.workout) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(comparison.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (comparison.current == null) {
@@ -339,7 +339,7 @@ private fun volumeBlocks(workout: Workout, summary: WorkoutSummaryData): List<Su
     }
     summary.records.forEach { record ->
         add {
-            GlassCard(LocalDiaryAccents.current.workout) {
+            TintedGlassCard(LocalDiaryAccents.current.workout) {
                 Text("Рекорд: $record", Modifier.fillMaxWidth().padding(12.dp), fontWeight = FontWeight.SemiBold)
             }
         }
@@ -351,7 +351,7 @@ private fun VolumeBars(workouts: List<Workout>, progress: Float) {
     val volumes = remember(workouts) { workouts.map { it.workingVolume() } }
     val max = volumes.max().toFloat().coerceAtLeast(1f)
     val color = LocalDiaryAccents.current.workout
-    GlassCard(color) {
+    TintedGlassCard(color) {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             workouts.forEachIndexed { index, workout ->
                 val latest = index == workouts.lastIndex

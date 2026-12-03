@@ -19,7 +19,7 @@ internal fun ScanResultCard(code: String, outcome: ScanOutcome) {
         ScanOutcome.CATALOG -> "Найдено в Open Food Facts"
         ScanOutcome.MISSING, ScanOutcome.NO_ENERGY, ScanOutcome.UNAVAILABLE -> return
     }
-    GlassCard(MaterialTheme.colorScheme.onSurfaceVariant, Modifier.fillMaxWidth()) {
+    NeutralGlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Штрихкод $code", style = MaterialTheme.typography.titleMedium)
             Text(message, style = MaterialTheme.typography.bodyMedium)

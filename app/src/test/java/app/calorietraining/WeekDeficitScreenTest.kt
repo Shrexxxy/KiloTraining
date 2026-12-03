@@ -218,10 +218,12 @@ class WeekDeficitScreenTest {
     private fun show(mode: ThemeMode = ThemeMode.LIGHT) = ui.setScreenshotContent(mode) {
         var showingDeficit by remember { mutableStateOf(false) }
         val sessions = remember { FoodStore(app).use { it.workouts() } }
-        HomeScreen(app, WorkoutState(list = sessions, clock = clock), {}, { _, _ -> }, {},
-            showingDeficit = showingDeficit,
-            openDeficit = { showingDeficit = true },
-            closeDeficit = { showingDeficit = false })
+        DiaryBackground(home = true) {
+            HomeScreen(app, WorkoutState(list = sessions, clock = clock), {}, { _, _ -> }, {},
+                showingDeficit = showingDeficit,
+                openDeficit = { showingDeficit = true },
+                closeDeficit = { showingDeficit = false })
+        }
     }
 
     private fun visible(text: String): SemanticsNodeInteraction {
