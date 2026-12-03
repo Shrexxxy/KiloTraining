@@ -53,7 +53,9 @@ data class FoodUiState(
     val openVenue: Venue? = null,
     val venueDishes: List<FoodDraft> = emptyList(),
     val favorites: List<FavoriteFood> = emptyList(),
-    val portionDay: LocalDate? = null
+    val portionDay: LocalDate? = null,
+    val hasProfile: Boolean = false,
+    val targetWeight: String? = null,
 )
 
 sealed interface FoodEvent {
@@ -90,7 +92,9 @@ sealed interface FoodEvent {
     data class Barcode(val code: String) : FoodEvent
     /** Камера вернула код, который не похож на товарный штрихкод. */
     data object BadBarcode : FoodEvent
-    data class Goal(val kcal: Int?, val macros: MacroGoals) : FoodEvent
+    data class Goal(
+        val kcal: Int?, val macros: MacroGoals, val targetWeight: String? = null, val updateTargetWeight: Boolean = false,
+    ) : FoodEvent
     data class CopyMeal(val source: LocalDate, val destination: LocalDate, val meal: Meal) : FoodEvent
     data object Close : FoodEvent
     data object Save : FoodEvent
@@ -164,7 +168,9 @@ class FoodViewModel internal constructor(
             }
             is FoodEvent.Day -> refresh(event.value)
             is FoodEvent.Goal -> refresh(current.day) {
-                setGoals(current.day, DailyGoals(event.kcal, event.macros))
+                val goals = DailyGoals(event.kcal, event.macros)
+                if (!event.updateTargetWeight || goals != current.goals) setGoals(current.day, goals)
+                if (event.updateTargetWeight) setTargetWeight(event.targetWeight)
             }
             is FoodEvent.CopyMeal -> if (current.day == event.source && current.rows.any { it.meal == event.meal }) {
                 refresh(event.destination) { copyMeal(event.source, event.destination, event.meal) }
@@ -506,13 +512,17 @@ class FoodViewModel internal constructor(
             try {
                 val snapshot = withContext(io) {
                     FoodStore(getApplication()).use { store ->
-                        fun snapshot() = FoodUiState(day = day, rows = store.entries(day),
+                        fun snapshot(): FoodUiState {
+                            val profile = store.userProfile()
+                            return FoodUiState(day = day, rows = store.entries(day),
                             goals = store.goalsFor(day), loaded = true, venues = store.venues(), favorites = store.favoriteFoods(),
                             recipes = if (showRecipes) store.recipes() else null,
                             addingMeal = current.addingMeal.takeIf { showRecipes },
                             myProducts = current.myProducts.takeIf { showRecipes }.orEmpty(),
                             frequent = current.frequent.takeIf { showRecipes }.orEmpty(),
-                            recent = current.recent.takeIf { showRecipes }.orEmpty())
+                            recent = current.recent.takeIf { showRecipes }.orEmpty(),
+                            hasProfile = profile != null, targetWeight = profile?.targetWeight)
+                        }
                         if (change == null) return@use snapshot()
                         val db = store.writableDatabase
                         db.beginTransaction()

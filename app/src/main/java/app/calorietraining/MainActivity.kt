@@ -152,9 +152,16 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
     val byMeal = remember(state.rows) { state.rows.groupBy { it.meal } }
     val today = state.day == LocalDate.now()
     var editingGoal by rememberSaveable(state.day.toEpochDay()) { mutableStateOf(false) }
-    if (editingGoal) GoalDialog(state.day, state.goals, { editingGoal = false }) { kcal, goals ->
+    if (editingGoal) GoalDialog(
+        state.day, state.goals, { editingGoal = false },
+        showWeightTarget = state.hasProfile, initialTarget = state.targetWeight,
+        disable = {
+            editingGoal = false
+            onEvent(FoodEvent.Goal(null, MacroGoals()))
+        },
+    ) { goals, target ->
         editingGoal = false
-        onEvent(FoodEvent.Goal(kcal, goals))
+        onEvent(FoodEvent.Goal(goals.kcal, goals.macros, target, updateTargetWeight = state.hasProfile))
     }
     Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
         var headerHeight by remember { mutableIntStateOf(0) }
@@ -260,7 +267,8 @@ private fun MealCard(day: LocalDate, meal: Meal, entries: List<FoodEntry>, total
 @Composable
 internal fun GoalDialog(
     day: LocalDate, goals: DailyGoals, dismiss: () -> Unit,
-    onboarding: Boolean = false, save: (Int?, MacroGoals) -> Unit,
+    onboarding: Boolean = false, showWeightTarget: Boolean = false, initialTarget: String? = null,
+    disable: (() -> Unit)? = null, save: (DailyGoals, String?) -> Unit,
 ) {
     val (goal, macros) = goals
     val hasGoal = goals != DailyGoals()
@@ -268,7 +276,9 @@ internal fun GoalDialog(
     var protein by rememberSaveable { mutableStateOf(macros.protein?.toString().orEmpty()) }
     var fat by rememberSaveable { mutableStateOf(macros.fat?.toString().orEmpty()) }
     var carbs by rememberSaveable { mutableStateOf(macros.carbs?.toString().orEmpty()) }
-    val valid = listOf(kcal, protein, fat).all { it.isEmpty() || (it.toIntOrNull() ?: 0) > 0 } &&
+    var target by rememberSaveable { mutableStateOf(initialTarget?.replace('.', ',').orEmpty()) }
+    val validWeight = target.isBlank() || target.targetWeightAmount() != null
+    val valid = validWeight && listOf(kcal, protein, fat).all { it.isEmpty() || (it.toIntOrNull() ?: 0) > 0 } &&
         (carbs.isEmpty() || (carbs.toIntOrNull() ?: -1) >= 0) && (!onboarding || kcal.isNotEmpty())
     AlertDialog(
         onDismissRequest = dismiss,
@@ -283,11 +293,19 @@ internal fun GoalDialog(
                 GoalField("Белки, г", protein) { protein = it }
                 GoalField("Жиры, г", fat) { fat = it }
                 GoalField("Углеводы, г", carbs) { carbs = it }
-                if (hasGoal && !onboarding) TextButton(onClick = { save(null, MacroGoals()) }) { Text("Отключить цель") }
+                if (showWeightTarget) {
+                    DiaryTextField(target, { target = it }, label = { Text("Целевой вес, кг") },
+                        singleLine = true, isError = !validWeight,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        supportingText = { Text(if (validWeight) "Для всех дат" else "Допустимый вес: 30–300 кг") })
+                    if (target.isNotEmpty()) TextButton(onClick = { target = "" }) { Text("Очистить целевой вес") }
+                }
+                if (hasGoal && disable != null) TextButton(onClick = disable) { Text("Отключить цель") }
             }
         },
         confirmButton = { Button(enabled = valid, onClick = {
-            save(kcal.toIntOrNull(), MacroGoals(protein.toIntOrNull(), fat.toIntOrNull(), carbs.toIntOrNull()))
+            save(DailyGoals(kcal.toIntOrNull(), MacroGoals(protein.toIntOrNull(), fat.toIntOrNull(), carbs.toIntOrNull())),
+                target.trim().takeIf { it.isNotEmpty() })
         }) { Text("Сохранить") } },
         dismissButton = { TextButton(onClick = dismiss) { Text("Отмена") } }
     )

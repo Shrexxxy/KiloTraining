@@ -40,6 +40,7 @@ internal fun OnboardingScreen(
     var birth by rememberSaveable { mutableStateOf(data.profile?.birthYear?.toString().orEmpty()) }
     var height by rememberSaveable { mutableStateOf(data.profile?.heightCm?.toString().orEmpty()) }
     var weight by rememberSaveable { mutableStateOf(data.measurement?.weight.orEmpty()) }
+    var targetWeight by rememberSaveable { mutableStateOf(data.profile?.targetWeight?.replace('.', ',').orEmpty()) }
     var fat by rememberSaveable { mutableStateOf(data.measurement?.fat.orEmpty()) }
     var activity by rememberSaveable { mutableStateOf(data.profile?.activity) }
     var manual by rememberSaveable { mutableStateOf(false) }
@@ -52,6 +53,7 @@ internal fun OnboardingScreen(
     val heightValid = height.toIntOrNull() in 120..230
     val weightValue = weight.trim().amount()?.toDouble()
     val weightValid = weightValue != null && weightValue in 30.0..300.0
+    val targetValid = targetWeight.isBlank() || targetWeight.targetWeightAmount() != null
     val fatValue = fat.trim().amount()?.toDouble()
     val fatValid = fat.isBlank() || (fatValue != null && fatValue in 3.0..60.0)
     val currentKind = kind
@@ -65,7 +67,7 @@ internal fun OnboardingScreen(
     val canContinue = when (step) {
         0 -> kind != null
         1 -> sex != null && birthValid && heightValid
-        2 -> weightValid && fatValid
+        2 -> weightValid && fatValid && targetValid
         else -> input != null
     }
     fun back() {
@@ -77,7 +79,8 @@ internal fun OnboardingScreen(
         if (saving) return
         saving = true
         error = null
-        val profile = UserProfile(form.sex, form.birthYear, form.heightCm, form.activity, form.kind)
+        val profile = UserProfile(form.sex, form.birthYear, form.heightCm, form.activity, form.kind,
+            targetWeight = targetWeight.trim().takeIf { it.isNotEmpty() })
         val measurement = Measurement(today, weight.trim(), fat.trim())
         scope.launch {
             try {
@@ -102,6 +105,8 @@ internal fun OnboardingScreen(
             }
             2 -> {
                 OnboardingField("Вес, кг", weight, { weight = it }, weightValid, "Допустимый вес: 30–300 кг", decimal = true)
+                OnboardingField("Целевой вес, кг", targetWeight, { targetWeight = it }, targetValid,
+                    "Допустимый вес: 30–300 кг", decimal = true, hint = "Можно оставить пустым")
                 OnboardingField("% жира", fat, { fat = it }, fatValid, "Допустимое значение: 3–60 %",
                     decimal = true, hint = "Если не знаете — оставьте пустым")
             }
@@ -110,9 +115,9 @@ internal fun OnboardingScreen(
         }
     }
     if (manual && plan != null) {
-        GoalDialog(today, plan.goals, { manual = false }, onboarding = true) { kcal, macros ->
+        GoalDialog(today, plan.goals, { manual = false }, onboarding = true) { goals, _ ->
             manual = false
-            commit(DailyGoals(kcal, macros))
+            commit(goals)
         }
     }
 }

@@ -26,7 +26,7 @@ class OnboardingStorageTest {
             db.version = 16
         }
         FoodStore(context, "onboarding-v16").use { store ->
-            assertEquals(24, store.readableDatabase.version)
+            assertEquals(25, store.readableDatabase.version)
             assertEquals(goals, store.goalsFor(day))
             store.readableDatabase.rawQuery("SELECT * FROM user_profile", null).use {
                 assertFalse(it.moveToFirst())
@@ -34,22 +34,22 @@ class OnboardingStorageTest {
         }
     }
 
-    @Test fun roundTripsProfileInBackup15() {
+    @Test fun roundTripsProfileInBackup22() {
         val backup = FoodStore(context, "source").use { store ->
             store.writableDatabase.execSQL(
-                "INSERT INTO user_profile VALUES (1,'MALE',1996,180,'MODERATE','MAINTAIN','2026-11-23T10:15:00Z')"
+                "INSERT INTO user_profile (id,sex,birth_year,height_cm,activity,goal_kind,updated_at) VALUES (1,'MALE',1996,180,'MODERATE','MAINTAIN','2026-11-23T10:15:00Z')"
             )
             store.setGoals(day, goals)
             store.backup()
         }
-        assertEquals("calorietraining/21", backup.getString("format"))
+        assertEquals("calorietraining/22", backup.getString("format"))
         FoodStore(context, "destination").use { store ->
             store.readBackup(backup.toString().reader())
             assertEquals(goals, store.goalsFor(day))
             val expected = backup.getJSONArray("user_profile").getJSONObject(0)
             val actual = store.backup().getJSONArray("user_profile").getJSONObject(0)
-            assertEquals(7, actual.length())
-            for (key in expected.keys()) assertEquals(expected.getString(key), actual.getString(key))
+            assertEquals(9, actual.length())
+            for (key in expected.keys()) assertEquals(expected.get(key), actual.get(key))
         }
     }
 

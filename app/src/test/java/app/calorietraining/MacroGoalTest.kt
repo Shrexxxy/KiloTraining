@@ -1,5 +1,6 @@
 package app.calorietraining
 
+import android.database.sqlite.SQLiteDatabase
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -54,9 +55,15 @@ class MacroGoalTest {
             db.version = 11
         }
         FoodStore(context, "upgrade").use { store ->
-            assertEquals(24, store.readableDatabase.version)
+            assertEquals(25, store.readableDatabase.version)
             assertEquals(2200, store.goalsFor(today).kcal)
             assertEquals(MacroGoals(), store.goalsFor(today).macros)
+            fun SQLiteDatabase.profileColumns() = rawQuery("PRAGMA table_info(user_profile)", null).use { rows ->
+                buildList { while (rows.moveToNext()) add((0 until rows.columnCount).map(rows::getString)) }
+            }
+            FoodStore(context, "fresh-profile").use { fresh ->
+                assertEquals(fresh.readableDatabase.profileColumns(), store.readableDatabase.profileColumns())
+            }
         }
     }
 
@@ -66,7 +73,7 @@ class MacroGoalTest {
             StringWriter().also(store::exportDiary).toString()
         }
         val json = JSONObject(backup)
-        assertEquals("calorietraining/21", json.getString("format"))
+        assertEquals("calorietraining/22", json.getString("format"))
         val row = json.getJSONArray("goal").getJSONObject(0)
         assertEquals("140", row.get("protein"))
         assertEquals("0", row.get("carbs"))

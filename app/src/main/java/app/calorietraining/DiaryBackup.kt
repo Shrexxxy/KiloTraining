@@ -10,6 +10,8 @@ import java.io.Writer
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+private val weightGoalFields = listOf("target_weight", "last_weight_goal_adjustment_day")
+
 private val tables = linkedMapOf(
     "recipe" to listOf("id","name","cooked"),
     "ingredient" to listOf("id","recipe_id","name","grams","energy","protein","fat","carbs"),
@@ -22,7 +24,7 @@ private val tables = linkedMapOf(
     "template_set" to listOf("id", "template", "exercise_group", "exercise", "weight", "reps", "warmup"),
     "goal" to listOf("start_day", "kcal", "protein", "fat", "carbs", "carbs_zero"),
     "measurement" to listOf("day", "weight", "fat"),
-    "user_profile" to listOf("id", "sex", "birth_year", "height_cm", "activity", "goal_kind", "updated_at"),
+    "user_profile" to (listOf("id", "sex", "birth_year", "height_cm", "activity", "goal_kind", "updated_at") + weightGoalFields),
     "exercise_muscle" to listOf("exercise_key", "muscle", "is_primary"),
     "exercise_favorite" to listOf("name"),
     "food_favorite" to favoriteFoodColumns,
@@ -41,7 +43,7 @@ private val workoutTimeFields = mapOf(
 )
 private val nullableTimeFields = setOf("started_at", "finished_at", "done_at")
 
-private const val FORMAT_VERSION = 21
+private const val FORMAT_VERSION = 22
 private val photoHashFields = mapOf("food" to "photo_hash", "venue" to "logo_hash", "food_favorite" to "photo_hash")
 private const val FORMAT = "calorietraining/$FORMAT_VERSION"
 
@@ -131,6 +133,8 @@ private fun validateRow(table: String, row: ContentValues) {
             Sex.valueOf(field("sex"))
             ActivityLevel.valueOf(field("activity"))
             GoalKind.valueOf(field("goal_kind"))
+            field("target_weight")?.let { require(it.targetWeightAmount() != null) }
+            field("last_weight_goal_adjustment_day")?.let { require(LocalDate.parse(it).toString() == it) }
             java.time.Instant.parse(field("updated_at"))
         }
         "macro_goal" -> require(field("id") == "1" &&
@@ -183,6 +187,8 @@ fun FoodStore.readBackup(input: Reader): String {
     var hasPhotoHash = false
     var hasVenueLink = false
     var missingVenueLink = false
+    var hasWeightGoalFields = false
+    var missingWeightGoalFields = false
     JsonReader(input).use { json ->
         db.atomic {
             clearRecipeDraft()
@@ -208,7 +214,7 @@ fun FoodStore.readBackup(input: Reader): String {
                     while (json.hasNext()) {
                         val field = json.nextName()
                         require(field in columns && !row.containsKey(field))
-                        if ((key in setOf("my_product", "food_favorite") && field == "barcode" || key == "food" && field == "venue_id" || field in nullableTimeFields || field == photoHashFields[key]) &&
+                        if ((key in setOf("my_product", "food_favorite") && field == "barcode" || key == "food" && field == "venue_id" || field in nullableTimeFields || field == photoHashFields[key] || field in weightGoalFields) &&
                             json.peek() == JsonToken.NULL) {
                             json.nextNull()
                             row.putNull(field)
@@ -273,6 +279,13 @@ fun FoodStore.readBackup(input: Reader): String {
                         }
                     }
                     if (key == "goal" && !row.containsKey("carbs_zero")) row.put("carbs_zero", "0")
+                    if (key == "user_profile") weightGoalFields.forEach { field ->
+                        if (row.containsKey(field)) hasWeightGoalFields = true
+                        else {
+                            missingWeightGoalFields = true
+                            row.putNull(field)
+                        }
+                    }
                     require(row.size() == columns.size)
                     if (key == "exercise_muscle" && version in 1..18 && row.getAsString("muscle") == "Shoulders") {
                         // В копиях до 19 были «плечи»: разворачиваем в три дельты с той же ролью.
@@ -302,6 +315,7 @@ fun FoodStore.readBackup(input: Reader): String {
             if (version < 16) expected.remove("venue")
             require(if (version >= 16) !missingVenueLink else !hasVenueLink)
             if (version < 15) expected.remove("user_profile")
+            require(if (version >= 22) !missingWeightGoalFields else !hasWeightGoalFields)
             if (version < 13) {
                 expected.remove("my_product")
                 expected.add("product")

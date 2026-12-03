@@ -35,22 +35,15 @@ import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 internal data class HomeNutrition(val calories: BigDecimal, val macros: Macros, val goals: DailyGoals)
 
 internal class HomeData {
     var nutrition by mutableStateOf<HomeNutrition?>(null)
     var history by mutableStateOf<DeficitHistory?>(null)
-    var weights by mutableStateOf<List<Measurement>?>(null)
-}
-
-private fun FoodStore.recentWeights(today: LocalDate): List<Measurement> = readableDatabase.rawQuery(
-    "SELECT day,weight,fat FROM measurement WHERE day<=? AND weight!='' ORDER BY day DESC LIMIT 2",
-    arrayOf(today.toString()),
-).use { rows ->
-    buildList {
-        while (rows.moveToNext()) add(Measurement(LocalDate.parse(rows.getString(0)), rows.getString(1), rows.getString(2)))
-    }
+    var weight by mutableStateOf<WeightGoalState?>(null)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,6 +58,7 @@ internal fun HomeScreen(
     showingDeficit: Boolean = false,
     openDeficit: () -> Unit = {},
     closeDeficit: () -> Unit = {},
+    onWeightGoalApplied: () -> Unit = {},
 ) {
     val clock = workout.clock
     val today = produceState(LocalDate.now(clock), clock) {
@@ -83,18 +77,18 @@ internal fun HomeScreen(
     LaunchedEffect(app, home, today, attempt) {
         loadError = false
         try {
-            val previousWeights = home.weights
-            val (summary, recent, history) = withContext(Dispatchers.IO) {
+            val previousWeight = home.weight
+            val (summary, weight, history) = withContext(Dispatchers.IO) {
                 FoodStore(app).use { store ->
                     val entries = store.entries(today)
                     Triple(HomeNutrition(entries.sumOf { it.calories }, entries.dailyMacros(), store.goalsFor(today)),
-                        store.recentWeights(today), store.deficitHistory(today))
+                        store.weightGoalState(today), store.deficitHistory(today))
                 }
             }
             home.nutrition = summary
             home.history = history
             // Сохранение веса могло завершиться после начала чтения.
-            if (home.weights === previousWeights) home.weights = recent
+            if (home.weight === previousWeight) home.weight = weight
         } catch (e: SQLException) {
             loadError = true
         }
@@ -116,18 +110,25 @@ internal fun HomeScreen(
                 Text(today.caption(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             home.nutrition?.let { TodayCard(it, onClick = { openNutrition(today) }, onAddMeal = { choosingMeal = true }) }
-            home.weights?.let { recent ->
-                WeightCard(today, recent) { weight ->
+            home.weight?.let { state ->
+                WeightCard(today, state, save = { weight ->
                     val saveDay = LocalDate.now(workout.clock)
                     val updated = withContext(Dispatchers.IO) {
                         FoodStore(app).use { store ->
                             store.saveWeight(saveDay, weight)
-                            store.recentWeights(saveDay)
+                            store.weightGoalState(saveDay)
                         }
                     }
-                    home.weights = updated
+                    home.weight = updated
                     attempt++
-                }
+                }, apply = {
+                    val applyDay = LocalDate.now(workout.clock)
+                    val applied = withContext(Dispatchers.IO) {
+                        FoodStore(app).use { it.applyWeightGoalRecommendation(applyDay) }
+                    }
+                    if (applied) onWeightGoalApplied()
+                    attempt++
+                })
             }
             TrainingCard(calendar, workout, openWorkout)
             history?.let { WeekCard(it, openDeficit) }
@@ -321,53 +322,89 @@ private fun MacroBar(label: String, total: String, goal: Int?, color: Color, mod
 }
 
 @Composable
-private fun WeightCard(today: LocalDate, recent: List<Measurement>, save: suspend (String) -> Unit) {
+private fun WeightCard(today: LocalDate, state: WeightGoalState, save: suspend (String) -> Unit, apply: suspend () -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
-    val latest = recent.firstOrNull()
-    GlassCard(LocalDiaryAccents.current.workout, Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    var applying by remember { mutableStateOf(false) }
+    var applyFailed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val progress = state.progress
+    val current = progress.current
+    val accent = LocalDiaryAccents.current.workout
+    GlassCard(accent, Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Вес", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            if (latest == null) {
-                Text("Вес ещё не записан")
-            } else {
-                val weight = latest.weight.amount()
-                Text("${weight?.display() ?: latest.weight} кг", style = MaterialTheme.typography.titleLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(latest.day.caption(), style = MaterialTheme.typography.bodySmall)
-                    val previous = recent.getOrNull(1)?.weight?.amount()
-                    if (weight != null && previous != null) {
-                        val delta = weight - previous
-                        val change = when (delta.signum()) {
-                            1 -> "+${delta.display()} кг"
-                            -1 -> "−${delta.abs().display()} кг"
-                            else -> "без изменений"
-                        }
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        ) {
-                            Text(
-                                change,
-                                modifier = Modifier.semantics {
-                                    contentDescription = "Изменение с прошлого замера: $change"
-                                }.padding(horizontal = 8.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    }
+            if (current == null) Text("Вес ещё не записан")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                progress.start?.let { WeightMetric("Старт", it, Modifier.weight(1f)) }
+                current?.let { WeightMetric("Текущий", it, Modifier.weight(1f)) }
+                progress.target?.let { WeightMetric("Цель", it, Modifier.weight(1f)) }
+            }
+
+            val start = progress.start
+            if (current != null && start != null) {
+                val delta = current - start
+                val change = when (delta.signum()) {
+                    1 -> "+${delta.display()} кг"
+                    -1 -> "−${delta.abs().display()} кг"
+                    else -> "без изменений"
+                }
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = .12f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Text(change, Modifier.semantics {
+                        contentDescription = "Изменение от стартового веса: $change"
+                    }.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
                 }
             }
-            val accents = LocalDiaryAccents.current
-            GlassButton(onClick = { editing = true }, accent = accents.workout, modifier = Modifier.fillMaxWidth()) {
+
+            if (progress.achieved) Text("Цель достигнута", style = MaterialTheme.typography.bodyMedium)
+            progress.forecast?.let { date ->
+                val pattern = if (date.year == today.year) "d MMMM" else "d MMMM yyyy"
+                val caption = date.format(DateTimeFormatter.ofPattern(pattern, Locale.forLanguageTag("ru")))
+                Text("Цель примерно к $caption", style = MaterialTheme.typography.bodyMedium)
+            }
+
+            state.adjustment?.let { adjustment ->
+                val change = if (adjustment < 0) "−${-adjustment}" else "+$adjustment"
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("$change ккал в день", style = MaterialTheme.typography.bodyMedium)
+                    TextButton(enabled = !applying, onClick = {
+                        if (applying) return@TextButton
+                        applying = true
+                        applyFailed = false
+                        scope.launch {
+                            try {
+                                apply()
+                            } catch (_: SQLException) {
+                                applyFailed = true
+                            } finally {
+                                applying = false
+                            }
+                        }
+                    }) { Text("Применить") }
+                }
+            }
+            if (applyFailed) Text("Не удалось изменить дневную цель", color = MaterialTheme.colorScheme.error)
+
+            GlassButton(onClick = { editing = true }, accent = accent, modifier = Modifier.fillMaxWidth()) {
                 HomeButtonIcon("M4 20h16M7 20l2-12h6l2 12M10 12h4")
                 Text("Записать вес")
             }
         }
     }
     if (editing) MaterialTheme(colorScheme = diaryColorScheme(LocalDiaryDark.current)) {
-        WeightDialog((latest?.weight?.amount() ?: BigDecimal.ZERO).scaleDisplay(), { editing = false }, save)
+        WeightDialog((current ?: BigDecimal.ZERO).scaleDisplay(), { editing = false }, save)
+    }
+}
+
+@Composable
+private fun WeightMetric(label: String, weight: BigDecimal, modifier: Modifier) {
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("${weight.display()} кг", style = MaterialTheme.typography.titleLarge)
     }
 }
 
