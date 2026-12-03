@@ -46,7 +46,7 @@ class FoodFavoritesTest {
 
         offline.set(true)
         openLunch()
-        ui.onNodeWithText("Избранное").assertIsSelected()
+        ui.onNodeWithText("Всё").assertIsSelected()
         ui.onNodeWithText("59 ккал на 100 г").assertIsDisplayed()
         ui.onNodeWithText(compote.name).performClick()
         ui.onNode(hasSetTextAction() and hasText("Ккал на 100 г")).assertTextContains("59")
@@ -60,7 +60,7 @@ class FoodFavoritesTest {
         ui.headerBack()
 
         openLunch()
-        ui.onNodeWithText("Из дневника").assertIsSelected()
+        ui.onNodeWithText("Всё").assertIsSelected()
     }
 
     @Test fun barcodeUnifiesSourcesAndBackupReplacesFavorites() {

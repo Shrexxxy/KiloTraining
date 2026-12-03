@@ -96,7 +96,7 @@ class UnifiedHeaderTest {
 
     @Test fun recipeEditorReturnsToListAndMealHeaderReturnsToNutrition() {
         breakfast()
-        text("Рецепты").performClick()
+        text("Рецепты").performScrollTo().performClick()
         await("Создать рецепт")
         text("Создать рецепт").performClick()
         ui.headerBack()
@@ -119,7 +119,7 @@ class UnifiedHeaderTest {
 
     @Test fun productsHeaderReturnsToSearch() {
         breakfast()
-        text("Рецепты").performClick()
+        text("Рецепты").performScrollTo().performClick()
         await("Создать рецепт")
         text("Создать рецепт").performClick()
         text("Добавить ингредиент").performClick()
