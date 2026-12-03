@@ -47,8 +47,6 @@ internal fun Workout.exerciseCards(): List<List<SetDraft>> {
 internal fun List<SetDraft>.newestGroup(): String =
     groupBy { it.group }.maxBy { (_, group) -> group.minOf { it.id ?: 0L } }.key
 
-private fun SetDraft.tileLabel() = "${if (weight.isBlank()) "Свой вес" else "$weight кг"} × $reps"
-
 internal fun BigDecimal.groupedNumber(): String {
     val number = display()
     val digits = number.removePrefix("-")
@@ -80,7 +78,7 @@ internal fun NextSetCard(set: SetDraft, enabled: Boolean, edit: () -> Unit, comp
     GlassCard(accent) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Text("Следующий · ${set.exercise}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            Text(set.tileLabel(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(workoutSetLabel(set.weight, set.reps), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 GlassButton(edit, accent, Modifier.testTag("set-edit-planned"), enabled,
                     contentPadding = PaddingValues(horizontal = 14.dp)) {
@@ -148,7 +146,7 @@ internal fun WorkoutSetTile(
         warmup -> Triple(accent.copy(alpha = 0.35f).compositeOver(colors.surfaceContainer), colors.onSurface, "разминка")
         else -> Triple(accent, LocalDiaryAccents.current.onWorkout, "выполнен")
     }
-    val label = "${if (weight.isBlank()) "Свой вес" else "$weight кг"} × $reps"
+    val label = workoutSetLabel(weight, reps)
     val description = when {
         number != null -> "Подход $number: $label, $status"
         warmup -> "Разминка"
