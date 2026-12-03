@@ -124,7 +124,7 @@ class NutritionRingsTest {
         show(DailyGoals(), listOf(entry(788).copy(calories = "787.81".toBigDecimal()),
             entry(789, meal = Meal.LUNCH).copy(calories = "788.50".toBigDecimal())))
         for (total in listOf("788 ккал", "789 ккал")) {
-            ui.onNodeWithText(total).performScrollTo().assertIsDisplayed()
+            ui.onAllNodesWithText(total).assertCountEquals(2)
         }
     }
 
