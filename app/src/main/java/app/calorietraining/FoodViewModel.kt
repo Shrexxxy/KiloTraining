@@ -11,7 +11,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
@@ -114,6 +117,7 @@ class FoodViewModel internal constructor(
 
     private val state = MutableStateFlow(FoodUiState())
     val uiState = state.asStateFlow()
+    private val daySwipes = Mutex()
 
     private var unsavedPhoto: String? = null
 
@@ -127,6 +131,15 @@ class FoodViewModel internal constructor(
 
     private fun syncProducts() {
         viewModelScope.launch { productServer.send() }
+    }
+
+    internal fun swipeDay(days: Long) {
+        viewModelScope.launch {
+            daySwipes.withLock {
+                val current = state.first { !it.busy }
+                onEvent(FoodEvent.Day(current.day.plusDays(days)))
+            }
+        }
     }
 
     fun onEvent(event: FoodEvent) {
