@@ -3,8 +3,14 @@ package app.calorietraining
 import android.graphics.Insets
 import android.view.View
 import android.view.WindowInsets
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -122,6 +128,29 @@ class RecipeTest {
         }
     @Test fun recipeHeaderBelowStatusBarInLightTheme() = checkHeader(ThemeMode.LIGHT, "recipe-light.png")
     @Test fun recipeHeaderBelowStatusBarInDarkTheme() = checkHeader(ThemeMode.DARK, "recipe-dark.png")
+
+    @Test
+    @Config(qualifiers = "ru-rRU-w412dp-h800dp")
+    fun longIngredientNameKeepsWeightAndUnitOnTheSameLine() {
+        val name = "Греческий йогурт Натуральный 2%"
+        val recipe = pilaf.copy(ingredients = listOf(rice.copy(name = name, grams = "250")))
+        val width = mutableIntStateOf(340)
+        val screen = compose.setScreenshotContent(ThemeMode.DARK) {
+            RecipeContent(FoodUiState(recipe = recipe), {}, Modifier.width(width.intValue.dp))
+        }
+        for (dp in 340..412 step 2) {
+            compose.runOnIdle { width.intValue = dp }
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(name, substring = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            val text = layout.layoutInput.text.text
+            assertEquals("Ширина рецепта: $dp dp", layout.getLineForOffset(text.lastIndexOf("250")),
+                layout.getLineForOffset(text.lastIndexOf('г')))
+        }
+        compose.runOnIdle { width.intValue = 388 }
+        screen.captureScreen("recipe-ingredient-weight-wrap-dark.png").recycle()
+    }
 
     private fun checkHeader(mode: ThemeMode, filename: String) {
         lateinit var view: View
