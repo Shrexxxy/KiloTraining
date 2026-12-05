@@ -138,6 +138,32 @@ class ScannedProductPageTest {
         ui.onNodeWithText("Обед", substring = true).assertDoesNotExist()
     }
 
+    @Test fun nutritionFieldsAlignAtDefaultFontScale() = checkNutritionAlignment(1f)
+
+    @Test fun nutritionFieldsAlignAtLargeFontScale() = checkNutritionAlignment(2f)
+
+    private fun checkNutritionAlignment(fontScale: Float) {
+        show(scanned().copy(recipe = Recipe(name = "Суп")), fontScale = fontScale)
+        val fields = listOf("kcal", "protein", "fat", "carbs").map {
+            tag(it).performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        val bounds = fields.first()
+        fields.drop(1).forEach { other ->
+            assertEquals(bounds.left, other.left, .5f)
+            assertEquals(bounds.right, other.right, .5f)
+        }
+        ui.onNodeWithText("ккал", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun emptyNutritionFieldsHaveNoDashesAndAcceptValues() {
+        show(scanned().copy(recipe = Recipe(name = "Суп")))
+        ui.onAllNodesWithText("—", useUnmergedTree = true).assertCountEquals(0)
+        type("kcal", "245")
+        type("protein", "7")
+        tag("kcal").assertTextContains("245")
+        tag("protein").assertTextContains("7")
+    }
+
     private fun shoot(theme: ThemeMode, scale: Float) {
         val filled = scanned(FoodDraft(name = "Йогурт «Савушкин» персик", energy = "245", macros = Macros("7", "9,5", "")))
         val suffix = "${theme.name.lowercase()}-${scale.toString().replace('.', '_')}"
