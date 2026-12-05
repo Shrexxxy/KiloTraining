@@ -3,10 +3,7 @@ package app.calorietraining
 import android.graphics.Insets
 import android.view.View
 import android.view.WindowInsets
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
@@ -130,26 +127,29 @@ class RecipeTest {
     @Test fun recipeHeaderBelowStatusBarInDarkTheme() = checkHeader(ThemeMode.DARK, "recipe-dark.png")
 
     @Test
-    @Config(qualifiers = "ru-rRU-w412dp-h800dp")
-    fun longIngredientNameKeepsWeightAndUnitOnTheSameLine() {
-        val name = "Греческий йогурт Натуральный 2%"
-        val recipe = pilaf.copy(ingredients = listOf(rice.copy(name = name, grams = "250")))
-        val width = mutableIntStateOf(340)
+    @Config(qualifiers = "ru-rRU-w320dp-h800dp")
+    fun ingredientWeightIsBelowBothShortAndWrappedNames() {
+        val short = rice.copy(name = "Грудка", grams = "850")
+        val long = sauce.copy(name = "Греческий йогурт Натуральный 2%", grams = "250")
+        val recipe = pilaf.copy(ingredients = listOf(short, long))
         val screen = compose.setScreenshotContent(ThemeMode.DARK) {
-            RecipeContent(FoodUiState(recipe = recipe), {}, Modifier.width(width.intValue.dp))
+            RecipeContent(FoodUiState(recipe = recipe), {})
         }
-        for (dp in 340..412 step 2) {
-            compose.runOnIdle { width.intValue = dp }
+        for (ingredient in recipe.ingredients) {
+            val name = compose.onNodeWithText(ingredient.name)
+            val weight = compose.onNodeWithText("${ingredient.grams}\u00A0г")
             val layouts = mutableListOf<TextLayoutResult>()
-            compose.onNodeWithText(name, substring = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            val layout = layouts.single()
-            val text = layout.layoutInput.text.text
-            assertEquals("Ширина рецепта: $dp dp", layout.getLineForOffset(text.lastIndexOf("250")),
-                layout.getLineForOffset(text.lastIndexOf('г')))
+            name.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            weight.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val (nameLayout, weightLayout) = layouts
+            assertEquals(ingredient == long, nameLayout.lineCount > 1)
+            assertEquals(1, weightLayout.lineCount)
+            val nameBounds = name.fetchSemanticsNode().boundsInRoot
+            val weightBounds = weight.fetchSemanticsNode().boundsInRoot
+            assertTrue(weightBounds.top >= nameBounds.bottom)
+            assertEquals(nameBounds.left, weightBounds.left, .5f)
         }
-        compose.runOnIdle { width.intValue = 388 }
-        screen.captureScreen("recipe-ingredient-weight-wrap-dark.png").recycle()
+        screen.captureScreen("recipe-ingredient-weight-row-dark.png").recycle()
     }
 
     private fun checkHeader(mode: ThemeMode, filename: String) {
