@@ -96,18 +96,8 @@ class CustomMusclesUiTest {
     }
 
     @Config(application = SlowReadApplication::class)
-    @Test fun capturesCustomEditorDark() = captureEditor(ThemeMode.DARK, "custom-muscles-dark")
-    @Config(application = SlowReadApplication::class)
-    @Test fun capturesCustomEditorLight() = captureEditor(ThemeMode.LIGHT, "custom-muscles-light")
-
-    @Test fun capturesWorkoutIconDark() {
-        val screen = showWorkout()
-        ui.onNode(icon).assertIsDisplayed()
-        screen.captureScreen("workout-custom-icon-dark.png")
-    }
-
-    private fun captureEditor(theme: ThemeMode, name: String) {
-        val screen = showWorkout(theme)
+    @Test fun editorWaitsForSlowReadInDarkTheme() {
+        val screen = showWorkout(ThemeMode.DARK)
         val readEntered = CountDownLatch(1)
         val readGate = object : CountDownLatch(1) {
             override fun await(timeout: Long, unit: TimeUnit): Boolean {
@@ -131,10 +121,26 @@ class CustomMusclesUiTest {
             SlowReadApplication.readGate = null
             timer.shutdownNow()
         }
+        captureEditorSelection(screen, "custom-muscles-dark.png")
+    }
+
+    @Test fun capturesCustomEditorLight() {
+        val screen = showWorkout(ThemeMode.LIGHT)
+        openMuscles()
+        captureEditorSelection(screen, "custom-muscles-light.png")
+    }
+
+    @Test fun capturesWorkoutIconDark() {
+        val screen = showWorkout()
+        ui.onNode(icon).assertIsDisplayed()
+        screen.captureScreen("workout-custom-icon-dark.png")
+    }
+
+    private fun captureEditorSelection(screen: ScreenCapture, filename: String) {
         assertRole("грудь", "Не работает")
         select("грудь", 1)
         assertRole("грудь", "Основная")
-        screen.captureScreen("$name.png").recycle()
+        screen.captureScreen(filename).recycle()
     }
 
     private fun showWorkout(theme: ThemeMode = ThemeMode.DARK) = ui.setScreenshotContent(theme) { Content() }
