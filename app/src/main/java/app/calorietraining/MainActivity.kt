@@ -340,6 +340,7 @@ internal fun DateArrow(icon: Int, label: String, enabled: Boolean, onClick: () -
 private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
     onEvent: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
     fun edit(value: FoodDraft) = onEvent(FoodEvent.Edit(value))
+    val invalidTime = !validMealTime(draft.mealTime)
     Scaffold(modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).imePadding().padding(horizontal = 20.dp)) {
             ScreenHeader("Порция", onBack = { onEvent(FoodEvent.Close) }, backEnabled = !state.busy)
@@ -359,8 +360,9 @@ private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
                 FoodMealChips(draft.meal) { edit(draft.copy(meal = it)) }
                 DiaryDaySelector(day, !state.busy, { onEvent(FoodEvent.PortionDay(it)) })
                 DiaryTextField(draft.mealTime, { edit(draft.copy(mealTime = it)) }, Modifier.fillMaxWidth(),
-                    label = { Text("Время еды") }, singleLine = true,
-                    isError = !validMealTime(draft.mealTime), supportingText = { Text("Можно оставить пустым") })
+                    label = { Text("Время еды") }, placeholder = { Text("ЧЧ:ММ") }, singleLine = true,
+                    isError = invalidTime,
+                    supportingText = { Text(if (invalidTime) "Введите время в формате ЧЧ:ММ" else "Можно оставить пустым") })
                 if (draft.weighted) AmountField("Вес порции, г", draft.grams, !state.busy) {
                     edit(draft.copy(grams = it))
                 }
