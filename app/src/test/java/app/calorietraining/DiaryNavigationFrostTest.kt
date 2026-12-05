@@ -109,7 +109,7 @@ class DiaryNavigationFrostTest {
         }
         ui.onNode(hasText("Питание") and isSelectable()).performClick()
         ui.awaitUntil(10_000) { ui.onAllNodesWithText("Блюдо 0").fetchSemanticsNodes().isNotEmpty() }
-        fun positionList() = ui.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
+        fun positionList() = ui.mealList().performScrollToIndex(2)
         positionList()
         val bounds = panel
         val withMenu = screen.captureScreen("nav-glass-$sdk-outside-with.png", hardware = sdk >= 31)
@@ -153,7 +153,7 @@ class DiaryNavigationFrostTest {
         val x = (header.right - 100.dp.value * ui.density.density).toInt()
         val y = (header.bottom - 8.dp.value * ui.density.density).toInt()
         val before = if (legacy) screen.captureScreen("$name-rest.png") else null
-        val list = ui.onNode(hasScrollToIndexAction())
+        val list = ui.mealList()
         fun scroll(dp: Int) = list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, dp * ui.density.density) }
         scroll(340)
         val after = screen.captureScreen("$name-scroll.png", hardware = !legacy)
@@ -212,7 +212,7 @@ class DiaryNavigationFrostTest {
         }
         val screen = ui.setScreenshotContent(mode) { DiaryApp(mode) {} }
         ui.onNode(hasText("Питание") and isSelectable()).performClick()
-        val list = ui.onNode(hasScrollToIndexAction())
+        val list = ui.mealList()
         val dinner = ui.onNodeWithText("Ужин")
         ui.awaitUntil(10_000) { ui.onAllNodesWithText("Блюдо · Завтрак").fetchSemanticsNodes().isNotEmpty() }
         list.performScrollToNode(hasText("Ужин"))
@@ -253,7 +253,7 @@ class DiaryNavigationFrostTest {
                 }
                 "food" -> {
                     ui.awaitUntil(10_000) { ui.onAllNodesWithText("Блюдо 0").fetchSemanticsNodes().isNotEmpty() }
-                    ui.onNode(hasScrollToIndexAction()).performSemanticsAction(SemanticsActions.ScrollBy) {
+                    ui.mealList().performSemanticsAction(SemanticsActions.ScrollBy) {
                         it(0f, 340.dp.value * ui.density.density)
                     }
                 }

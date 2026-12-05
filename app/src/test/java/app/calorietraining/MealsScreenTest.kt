@@ -1,5 +1,6 @@
 package app.calorietraining
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.assertEquals
@@ -15,7 +16,9 @@ import java.time.LocalDate
 
 internal val addMealButton = hasText("+ Добавить") or hasText("Добавить")
 
-internal fun SemanticsNodeInteractionsProvider.mealList() = onNode(hasScrollToIndexAction())
+internal fun SemanticsNodeInteractionsProvider.mealList() = onNode(
+    hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+)
 
 internal fun androidx.compose.ui.test.junit4.ComposeTestRule.addInMeal(meal: Meal) {
     awaitUntil(10_000) { onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty() }

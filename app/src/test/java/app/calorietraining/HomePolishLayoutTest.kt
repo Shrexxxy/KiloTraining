@@ -104,7 +104,7 @@ class HomePolishLayoutTest {
     @Test fun nutritionListScrollsUnderTheHeader() {
         openNutrition()
         val headerBottom = header.fetchSemanticsNode().boundsInRoot.bottom
-        val list = ui.onNode(hasScrollToIndexAction())
+        val list = ui.mealList()
         val delta = with(ui.density) { 300.dp.toPx() }
         ui.runOnIdle { }
         list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, delta) }
@@ -120,7 +120,7 @@ class HomePolishLayoutTest {
 
     @Test fun nutritionHeaderStaysClickableAfterScrolling() {
         openNutrition()
-        ui.onNode(hasScrollToIndexAction()).performSemanticsAction(SemanticsActions.ScrollBy) {
+        ui.mealList().performSemanticsAction(SemanticsActions.ScrollBy) {
             it(0f, with(ui.density) { 300.dp.toPx() })
         }
         ui.waitForIdle()

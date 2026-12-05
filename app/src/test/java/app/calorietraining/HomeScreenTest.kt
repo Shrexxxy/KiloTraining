@@ -85,6 +85,27 @@ class HomeScreenTest {
         }
     }
 
+    @Test fun nutritionSummaryHasStablePositionOnFirstFrameFromBothTabs() {
+        val summary = ui.onNodeWithTag("nutrition-card")
+        tab("Питание").performClick()
+        waitFor(hasTestTag("nutrition-card"))
+        val loadedTop = summary.fetchSemanticsNode().boundsInRoot.top
+        for (source in listOf(tab("Главная"), tab("Тренировки"))) {
+            source.performClick()
+            source.assertIsSelected()
+            ui.mainClock.autoAdvance = false
+            try {
+                tab("Питание").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+                ui.runOnIdle { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
+                ui.mainClock.advanceTimeByFrame()
+                tab("Питание").assertIsSelected()
+                assertEquals(loadedTop, summary.fetchSemanticsNode().boundsInRoot.top, 1f)
+            } finally {
+                ui.mainClock.autoAdvance = true
+            }
+        }
+    }
+
     @Test fun homeUpdatesTodaysTotalAfterSavingFood() {
         waitFor(hasText("Сегодня"))
         ui.onNodeWithTag("home-add-meal").performScrollTo().performClick()
@@ -109,7 +130,17 @@ class HomeScreenTest {
         ui.mealList().performScrollToNode(hasText("Вчерашняя запись"))
         tab("Главная").performClick()
         waitFor(hasText("осталось 1005 ккал"))
-        ui.onNode(hasText("осталось 1005 ккал") and hasClickAction()).performClick()
+        ui.mainClock.autoAdvance = false
+        try {
+            ui.onNode(hasText("осталось 1005 ккал") and hasClickAction())
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            ui.runOnIdle { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
+            ui.mainClock.advanceTimeByFrame()
+            ui.onNodeWithContentDescription("Выбрать дату, ${today.caption()}").assertIsDisplayed()
+            text("Вчерашняя запись").assertDoesNotExist()
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
         tab("Питание").assertIsSelected()
         waitFor(hasText("Изменить цель"))
         text("Вчерашняя запись").assertDoesNotExist()
@@ -212,7 +243,8 @@ class HomeScreenTest {
             tab(section).performClick().assertIsSelected()
             if (section == "Питание") waitFor(hasText("Продукт 1"))
             else waitFor(hasText("Калории по дням"))
-            ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(end))
+            val list = if (section == "Питание") ui.mealList() else ui.onNode(hasScrollToIndexAction())
+            list.performScrollToNode(hasText(end))
             text(end).assertIsDisplayed()
             assertTrue(text(end).fetchSemanticsNode().boundsInRoot.bottom <= bounds().top)
         }

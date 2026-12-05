@@ -30,8 +30,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
@@ -157,10 +156,7 @@ private fun FoodBody(
         RecipeContent(state, onEvent, modifier)
         return
     }
-    val total = remember(state.rows) { state.rows.sumOf { it.calories } }
-    val macros = remember(state.rows) { state.rows.dailyMacros() }
-    val byMeal = remember(state.rows) { state.rows.groupBy { it.meal } }
-    val today = state.day == LocalDate.now()
+    val today = LocalDate.now()
     var editingGoal by rememberSaveable(state.day.toEpochDay()) { mutableStateOf(false) }
     if (editingGoal) GoalDialog(
         state.day, state.goals, { editingGoal = false },
@@ -174,56 +170,82 @@ private fun FoodBody(
         onEvent(FoodEvent.Goal(goals.kcal, goals.macros, target, updateTargetWeight = state.hasProfile))
     }
     Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
-        var headerHeight by remember { mutableIntStateOf(0) }
-        val swipe = if (onDaySwipe != null) Modifier.foodDaySwipe(onDaySwipe).foodDaySlide(state.day) else Modifier
-        Box(Modifier.fillMaxSize().padding(insets).then(swipe).padding(horizontal = 16.dp)) {
-            LazyColumn(
-                Modifier.fillMaxSize().underHeaderFade { headerHeight },
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = LocalDiaryNavigationClearance.current),
-            ) {
-                // Отступ под шапку первым элементом: смена contentPadding после замера сдвигала прокрутку.
-                item(key = "nutrition-header-space", contentType = "space") {
-                    Spacer(Modifier.height(with(LocalDensity.current) { headerHeight.toDp() } + 6.dp))
+        val navigationClearance = LocalDiaryNavigationClearance.current
+        SubcomposeLayout(Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp)) { constraints ->
+            // Список прокручивается под шапкой, поэтому её высота нужна при первом же замере списка.
+            val header = subcompose("header") {
+                Column(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }.testTag("nutrition-header")) {
+                    ScreenTitleRow("Питание") {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val shown = state.day != today
+                            Box(Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {})) {
+                                GlassTonalButton(onClick = { onEvent(FoodEvent.Day(today)) },
+                                    modifier = Modifier,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    enabled = shown && state.loaded) { Text("К сегодня") }
+                            }
+                            TextButton(onClick = { onEvent(FoodEvent.Recipes) }, enabled = state.loaded && !state.busy,
+                                contentPadding = PaddingValues(horizontal = 6.dp),
+                                colors = ButtonDefaults.textButtonColors(contentColor = LocalDiaryAccents.current.kcal)) {
+                                Text("Рецепты")
+                            }
+                        }
+                    }
+                    DiaryDaySelector(state.day, state.loaded, { onEvent(FoodEvent.Day(it)) })
                 }
-                if (state.loaded) item(key = "nutrition-card", contentType = "nutrition-summary") {
-                    NeutralGlassCard {
-                        Box(Modifier.padding(16.dp)) {
-                            NutritionCard(total, macros, state.goals, state.rows.isNotEmpty(), today) { editingGoal = true }
+            }.single().measure(constraints.copy(minHeight = 0))
+            val headerHeight = header.height.toDp()
+            val list = subcompose("list") {
+                FoodDayPager(state.day, onDaySwipe.takeIf { state.loaded },
+                    Modifier.fillMaxSize().underHeaderFade(header.height),
+                ) { day, selected ->
+                    val preview = if (selected) {
+                        if (state.loaded) FoodDayPreview(state.rows, state.goals) else null
+                    } else state.dayPreviews[day]
+                    val rows = preview?.rows.orEmpty()
+                    val total = remember(rows) { rows.sumOf { it.calories } }
+                    val macros = remember(rows) { rows.dailyMacros() }
+                    val byMeal = remember(rows) { rows.groupBy { it.meal } }
+                    LazyColumn(
+                        Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = navigationClearance),
+                        userScrollEnabled = selected,
+                    ) {
+                        item(key = "nutrition-header-space", contentType = "space") {
+                            Spacer(Modifier.height(headerHeight + 6.dp))
+                        }
+                        if (preview != null) {
+                            item(key = "nutrition-card", contentType = "nutrition-summary") {
+                                NeutralGlassCard {
+                                    Box(Modifier.padding(16.dp)) {
+                                        NutritionCard(total, macros, preview.goals, rows.isNotEmpty(), day == today) {
+                                            if (selected) editingGoal = true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (preview != null || selected && !state.openingDay) {
+                            Meal.entries.forEach { meal ->
+                                val entries = byMeal[meal].orEmpty()
+                                if (meal != Meal.UNSPECIFIED || entries.isNotEmpty()) {
+                                    item(key = meal.name, contentType = "meal") {
+                                        MealCard(day, meal, entries, total) { if (selected) onEvent(it) }
+                                    }
+                                }
+                            }
+                        }
+                        if (selected && state.error != null && state.draft == null) item(key = "nutrition-error", contentType = "error") {
+                            Text(state.error, color = colors.error)
+                            TextButton(onClick = { onEvent(FoodEvent.Day(day)) }) { Text("Повторить") }
                         }
                     }
                 }
-                Meal.entries.forEach { meal ->
-                    val entries = byMeal[meal].orEmpty()
-                    if (meal != Meal.UNSPECIFIED || entries.isNotEmpty()) {
-                        item(key = meal.name, contentType = "meal") { MealCard(state.day, meal, entries, total, onEvent) }
-                    }
-                }
-                if (state.error != null && state.draft == null) item(key = "nutrition-error", contentType = "error") {
-                    Text(state.error, color = colors.error)
-                    TextButton(onClick = { onEvent(FoodEvent.Day(state.day)) }) { Text("Повторить") }
-                }
-            }
-            Column(Modifier.fillMaxWidth()
-                .onSizeChanged { headerHeight = it.height }
-                .pointerInput(Unit) { detectTapGestures { } }.testTag("nutrition-header")) {
-                ScreenTitleRow("Питание") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { onEvent(FoodEvent.Recipes) }, enabled = state.loaded && !state.busy,
-                            contentPadding = PaddingValues(horizontal = 6.dp),
-                            colors = ButtonDefaults.textButtonColors(contentColor = LocalDiaryAccents.current.kcal)) {
-                            Text("Рецепты")
-                        }
-                        // Место под кнопку занято всегда: при смене дня блоки ниже не сдвигаются.
-                        val shown = !today
-                        Box(Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {})) {
-                            GlassTonalButton(onClick = { onEvent(FoodEvent.Day(LocalDate.now())) }, modifier = Modifier,
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                enabled = shown) { Text("К сегодня") }
-                        }
-                    }
-                }
-                DiaryDaySelector(state.day, true, { onEvent(FoodEvent.Day(it)) })
+            }.single().measure(constraints)
+            layout(list.width, list.height) {
+                list.placeRelative(0, 0)
+                header.placeRelative(0, 0)
             }
         }
     }
@@ -232,10 +254,10 @@ private fun FoodBody(
 private val HeaderFadeHeight = 24.dp
 
 /** Скрывает список под шапкой и плавно открывает его в полосе под её нижним краем. */
-private fun Modifier.underHeaderFade(headerHeight: () -> Int): Modifier =
+private fun Modifier.underHeaderFade(headerHeight: Int): Modifier =
     // Маска стирает содержимое, и под ним виден фон вкладки вместе с градиентом.
     graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
-        val top = headerHeight().toFloat()
+        val top = headerHeight.toFloat()
         val fade = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = top, endY = top + HeaderFadeHeight.toPx())
         onDrawWithContent {
             drawContent()

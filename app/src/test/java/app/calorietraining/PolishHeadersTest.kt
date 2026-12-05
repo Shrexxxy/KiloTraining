@@ -104,7 +104,7 @@ class PolishHeadersTest {
     }
 
     @Config(sdk = [30, 35])
-    @Test fun todayButtonSitsInTitleRowAndKeepsLayout() {
+    @Test fun todayButtonSitsBeforeRecipesInTheTitleRow() {
         open("Питание")
         checkTodayButtonLayoutAndReturn()
     }
@@ -128,11 +128,18 @@ class PolishHeadersTest {
         val today = LocalDate.now()
         val before = ui.awaitLoadedBreakfastTop(today)
         val title = ui.onAllNodes(hasText("Питание") and !isSelectable()).onFirst().fetchSemanticsNode().boundsInRoot
+        val recipes = ui.onNode(hasText("Рецепты") and hasClickAction())
+        val recipesToday = recipes.fetchSemanticsNode().boundsInRoot
+        val header = ui.onNodeWithTag("nutrition-header").fetchSemanticsNode().boundsInRoot
+        assertEquals("Рецепты выровнены по правому краю", header.right, recipesToday.right, 1f)
+        assertTrue("Рецепты справа от заголовка", recipesToday.left > title.right)
         val beforeReturning = yesterday()
         toToday.assertIsDisplayed()
         val button = toToday.fetchSemanticsNode().boundsInRoot
-        assertEquals("Кнопка в строке заголовка", title.center.y, button.center.y, 24.dp.value * ui.density.density)
-        assertEquals("Кнопка справа", true, button.left > title.right)
+        val recipesYesterday = recipes.fetchSemanticsNode().boundsInRoot
+        assertEquals("Кнопка в строке рецептов", recipesYesterday.center.y, button.center.y, 1f)
+        assertTrue("Кнопка слева от рецептов", button.right <= recipesYesterday.left)
+        assertEquals(recipesToday, recipes.fetchSemanticsNode().boundsInRoot)
         assertEquals("Положение завтрака на предыдущем дне", before, beforeReturning, 1f)
         toToday.performClick()
         assertEquals("Положение завтрака после возврата", before, ui.awaitLoadedBreakfastTop(today), 1f)
@@ -168,7 +175,8 @@ class PolishFoodHeaderLoadingTest {
         }
 
         val breakfast = ui.onNodeWithText("Завтрак")
-        ui.awaitUntil(10_000) { breakfast.isDisplayed() }
+        ui.awaitUntil(10_000) { ui.onNodeWithContentDescription("Выбрать дату, ${today.caption()}").isDisplayed() }
+        breakfast.assertIsDisplayed()
         io.scheduler.runCurrent()
         val todayTop = ui.awaitLoadedBreakfastTop(today)
         ui.onNodeWithText("Изменить цель").assertIsDisplayed()

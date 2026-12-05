@@ -5,6 +5,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,11 +45,32 @@ class FoodDaySwipeTest {
     private val today = LocalDate.now(Clock.fixed(Instant.parse("2026-12-03T12:00:00Z"), ZoneOffset.UTC))
     private val app get() = RuntimeEnvironment.getApplication()
     private val header get() = ui.onNodeWithTag("nutrition-header")
-    private val meals get() = ui.onNode(hasScrollToIndexAction())
+    private val meals get() = ui.mealList()
+
+    @Test fun cardsFollowFingerWhileHeaderStaysStill() {
+        openFood()
+        val dish = ui.onNodeWithText("Сегодняшний завтрак")
+        val dishLeft = dish.fetchSemanticsNode().boundsInRoot.left
+        val headerBounds = header.fetchSemanticsNode().boundsInRoot
+        meals.performTouchInput {
+            down(center)
+            moveTo(center + Offset(width * .24f, 0f), delayMillis = 300)
+        }
+        try {
+            assertTrue(dish.fetchSemanticsNode().boundsInRoot.left > dishLeft + 20)
+            ui.onNodeWithText("Вчерашний завтрак", useUnmergedTree = true).assertExists()
+            assertEquals(headerBounds, header.fetchSemanticsNode().boundsInRoot)
+            ui.onNodeWithText(today.caption()).assertIsDisplayed()
+        } finally {
+            ui.onRoot().performTouchInput { advanceEventTime(400); up() }
+        }
+        awaitDay(today, "Сегодняшний завтрак")
+        assertEquals(dishLeft, dish.fetchSemanticsNode().boundsInRoot.left, 1f)
+    }
 
     @Test fun horizontalSwipesChangeCaptionAndMealsInBothDirections() {
         val screen = openFood()
-        header.swipeDay()
+        meals.swipeDay()
         awaitDay(today.plusDays(1), "Завтрашний завтрак")
         screen.captureScreen("food-swipe-next-day.png").recycle()
 
@@ -77,7 +100,7 @@ class FoodDaySwipeTest {
 
     @Test fun shortSwipeNeedsSpeedToChangeDay() {
         openFood()
-        fun shortSwipe(duration: Long) = header.performTouchInput {
+        fun shortSwipe(duration: Long) = meals.performTouchInput {
             swipe(Offset(width * .6f, centerY), Offset(width * .4f, centerY), duration)
         }
         shortSwipe(400)
@@ -92,17 +115,17 @@ class FoodDaySwipeTest {
         val before = io.reads.get()
         io.pause = true
         try {
-            header.swipeDay()
+            meals.swipeDay()
             ui.awaitUntil(10_000) { io.reads.get() == before + 1 }
-            header.swipeDay()
-            ui.onNodeWithText(today.caption()).assertIsDisplayed()
+            awaitDay(today.plusDays(1), "Завтрашний завтрак")
+            meals.swipeDay()
+            ui.onNodeWithText(today.plusDays(1).caption()).assertIsDisplayed()
             assertEquals(before + 1, io.reads.get())
 
             io.first.countDown()
-            awaitDay(today.plusDays(1), "Завтрашний завтрак")
             ui.awaitUntil(10_000) { io.reads.get() == before + 2 }
-            io.second.countDown()
             awaitDay(today.plusDays(2), "Завтрак через день")
+            io.second.countDown()
             assertEquals(before + 2, io.reads.get())
         } finally {
             io.first.countDown()
@@ -115,7 +138,7 @@ class FoodDaySwipeTest {
         val scroll = ScrollState(0)
         ui.setContent {
             DiaryTheme(ThemeMode.DARK) {
-                Box(Modifier.fillMaxWidth().foodDaySwipe { day.value = day.value.plusDays(it) }) {
+                FoodDayPager(day.value, { day.value = day.value.plusDays(it) }, Modifier.fillMaxWidth().height(80.dp)) { _, _ ->
                     Row(Modifier.fillMaxWidth().testTag("nested-food-row").horizontalScroll(scroll)) {
                         Box(Modifier.size(700.dp, 80.dp)) { Text("Строка") }
                     }

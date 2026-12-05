@@ -248,6 +248,7 @@ class WorkoutStatusTest {
         ui.onNodeWithText(", 21 ноября 2026", substring = true).performClick()
         ui.onNodeWithText("Выбрать").performClick()
         ui.onNodeWithText("Записать").performClick()
+        await("Добавить упражнение").assertIsDisplayed()
         addSet("Жим лёжа", "40", "12")
         await("Готово").assertIsDisplayed()
         reveal("Добавить упражнение").assertIsDisplayed()
