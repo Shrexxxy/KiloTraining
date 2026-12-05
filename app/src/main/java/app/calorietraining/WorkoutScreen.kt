@@ -334,9 +334,22 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
         WorkoutSummaryDialog(workout, summary, onClose = { showingSummary = false },
             onSaveTemplate = saveTemplate, onRepeat = repeatWorkout)
     }
-    ScreenHeader(label, onBack = { event(WorkoutEvent.BackToList) }, subtitle = workout.captionWithStatus()) {
+    val subtitle = if (workout.active) workout.activeCaption(workout.elapsedMinutes(now),
+        state.activeExercises.planned.isNotEmpty() || workout.sets.any { it.planned }) else workout.captionWithStatus()
+    ScreenHeader(label, onBack = { event(WorkoutEvent.BackToList) }, subtitle = subtitle) {
         IconButton(onClick = { title = workout.title; renaming = true }) {
             WorkoutDetailIcon(WorkoutDetailSymbol.Edit, "Переименовать")
+        }
+        if (workout.active) {
+            ActiveWorkoutMenu(
+                time = workout.startedAt?.format(workoutTimeFormat),
+                canRepeat = workout.sets.any { !it.planned },
+                canSaveTemplate = workout.sets.isNotEmpty(),
+                onTime = { editingStart = true },
+                onRepeat = repeatWorkout,
+                onSaveTemplate = saveTemplate,
+                onDelete = { confirm = true },
+            )
         }
     }
     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -427,6 +440,11 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
                     contentColor = MaterialTheme.colorScheme.onError)) { Text("Удалить") }
         },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } })
+    if (workout.active) {
+        ActiveWorkoutBody(state, workout, now, listState, event,
+            onMuscles = { exerciseDetails = it }, onFinish = { finishing = true })
+        return
+    }
     val rests = remember(workout.sets) { workout.restBySet() }
     val exercises = remember(workout.sets) { workout.exerciseCards() }
     val history = state.history?.takeIf { it.session == workout.id && it.day == workout.day }
@@ -449,16 +467,6 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
     }
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp + LocalDiaryNavigationClearance.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (workout.active) {
-            workout.lastDoneAt?.let { done ->
-                item(key = "rest-timer") { WorkoutRestTimer(Duration.between(done, now).seconds.coerceAtLeast(0)) }
-            }
-            item(key = "finish") {
-                GlassButton({ finishing = true }, LocalDiaryAccents.current.workout, Modifier.fillMaxWidth()) {
-                    Text("Завершить тренировку")
-                }
-            }
-        }
         item(key = "metrics") {
             if (summary == null) TintedGlassCard(LocalDiaryAccents.current.workout) {
                 WorkoutMetrics(workout, workout.elapsedMinutes(now))

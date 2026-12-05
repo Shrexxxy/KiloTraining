@@ -65,8 +65,9 @@ class MvpScreenTest {
         ui.awaitUntil(10_000) { ui.onAllNodes(start).fetchSemanticsNodes().isNotEmpty() }
         node("Начать тренировку").performClick()
         node("Без шаблона").performClick()
-        waitText("Добавить упражнение")
-        node("Добавить упражнение").performClick()
+        waitText("+ Добавить упражнение")
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("+ Добавить упражнение"))
+        node("+ Добавить упражнение").performClick()
         node("Название упражнения").performTextInput("Жим лёжа")
         ui.onNodeWithContentDescription("Вес, кг").performTextInput("40")
         ui.onNodeWithContentDescription("Повторы").performTextInput("12")

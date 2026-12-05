@@ -58,13 +58,16 @@ class LiquidButtonsTest {
     }
 
 
-    @Test fun liveWorkoutHasLiquidCompleteAndSmokyOthers() {
+    @Test fun liveWorkoutUsesPinnedCompleteAndEndOfListActions() {
         showTraining(WorkoutState(list = listOf(live), opened = live.id, clock = clock))
-        liquid("Засчитать")
-        smoky("Изменить")
-        smoky("Добавить упражнение")
-        smoky("Завершить тренировку")
-        onlyLiquid()
+        ui.onNodeWithTag("set-complete").assertIsDisplayed().assertTextEquals("Засчитать")
+        ui.onNodeWithTag("set-edit-planned").assertIsDisplayed().assertHasClickAction()
+        val list = ui.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText("+ Добавить упражнение"))
+        ui.onNodeWithText("+ Добавить упражнение").assertIsDisplayed().assertHasClickAction()
+        list.performScrollToNode(hasText("Завершить тренировку"))
+        ui.onNodeWithText("Завершить тренировку").assertIsDisplayed().assertHasClickAction()
+        ui.onNodeWithTag("set-complete").assertIsDisplayed()
     }
 
     @Test fun workoutFeedActionsHaveNoGlassStyles() {
@@ -149,7 +152,8 @@ class LiquidButtonsTest {
         showTraining(WorkoutState(list = listOf(live), opened = live.id, clock = clock)) { events += it }
         ui.onNode(hasTestTag("set-complete")).performClick()
         assertTrue(events.any { it is WorkoutEvent.Complete && it.session == live.id })
-        ui.onNode(glass("Добавить упражнение")).performClick()
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("+ Добавить упражнение"))
+        ui.onNodeWithText("+ Добавить упражнение").performClick()
         assertTrue(events.any { it is WorkoutEvent.Edit })
     }
 

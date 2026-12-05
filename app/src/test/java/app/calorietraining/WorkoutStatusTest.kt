@@ -78,8 +78,8 @@ class WorkoutStatusTest {
             id
         }
 
-    private fun addSet(name: String, weight: String, reps: String) {
-        await("Добавить упражнение").performClick()
+    private fun addSet(name: String, weight: String, reps: String, active: Boolean = false) {
+        reveal(if (active) "+ Добавить упражнение" else "Добавить упражнение").performClick()
         ui.onNodeWithText("Название упражнения").performTextInput(name)
         ui.onNodeWithContentDescription("Вес, кг").performTextInput(weight)
         ui.onNodeWithContentDescription("Повторы").performTextInput(reps)
@@ -206,8 +206,8 @@ class WorkoutStatusTest {
         show()
         ui.onNodeWithText("Начать тренировку").performClick()
         ui.onNodeWithText("Без шаблона").performClick()
-        addSet("Жим лёжа", "40", "12")
-        await("Завершить тренировку").performClick()
+        addSet("Жим лёжа", "40", "12", active = true)
+        reveal("Завершить тренировку").performClick()
         ui.onNodeWithText("Завершить").performClick()
         await("Тренировка завершена").assertIsDisplayed()
         for (page in listOf("По сравнению с прошлым разом", "Общий объём", "Что дальше")) {
