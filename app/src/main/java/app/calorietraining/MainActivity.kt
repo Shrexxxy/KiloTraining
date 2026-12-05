@@ -5,6 +5,9 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
@@ -157,6 +160,27 @@ private fun FoodBody(
         return
     }
     val today = LocalDate.now()
+    var pendingHeaderEvent by remember { mutableStateOf<FoodEvent?>(null) }
+    var returningToToday by remember { mutableStateOf(false) }
+    val showTodayFade = returningToToday && state.day == today && state.loaded
+    val dayOpacity = remember(showTodayFade) { Animatable(if (showTodayFade) .55f else 1f) }
+    LaunchedEffect(pendingHeaderEvent, state.busy) {
+        val event = pendingHeaderEvent ?: return@LaunchedEffect
+        if (state.busy) return@LaunchedEffect
+        pendingHeaderEvent = null
+        if (event is FoodEvent.Day && state.day == event.value) return@LaunchedEffect
+        returningToToday = event is FoodEvent.Day
+        onEvent(event)
+    }
+    LaunchedEffect(showTodayFade) {
+        if (showTodayFade) {
+            dayOpacity.animateTo(1f, tween(150, easing = LinearOutSlowInEasing))
+            returningToToday = false
+        }
+    }
+    LaunchedEffect(state.error) {
+        if (state.error != null) returningToToday = false
+    }
     var editingGoal by rememberSaveable(state.day.toEpochDay()) { mutableStateOf(false) }
     if (editingGoal) GoalDialog(
         state.day, state.goals, { editingGoal = false },
@@ -179,12 +203,12 @@ private fun FoodBody(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             val shown = state.day != today
                             Box(Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {})) {
-                                GlassTonalButton(onClick = { onEvent(FoodEvent.Day(today)) },
+                                GlassTonalButton(onClick = { pendingHeaderEvent = FoodEvent.Day(today) },
                                     modifier = Modifier,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     enabled = shown && state.loaded) { Text("К сегодня") }
                             }
-                            TextButton(onClick = { onEvent(FoodEvent.Recipes) }, enabled = state.loaded && !state.busy,
+                            TextButton(onClick = { pendingHeaderEvent = FoodEvent.Recipes },
                                 contentPadding = PaddingValues(horizontal = 6.dp),
                                 colors = ButtonDefaults.textButtonColors(contentColor = LocalDiaryAccents.current.kcal)) {
                                 Text("Рецепты")
@@ -197,7 +221,7 @@ private fun FoodBody(
             val headerHeight = header.height.toDp()
             val list = subcompose("list") {
                 FoodDayPager(state.day, onDaySwipe.takeIf { state.loaded },
-                    Modifier.fillMaxSize().underHeaderFade(header.height),
+                    Modifier.fillMaxSize().underHeaderFade(header.height) { dayOpacity.value },
                 ) { day, selected ->
                     val preview = if (selected) {
                         if (state.loaded) FoodDayPreview(state.rows, state.goals) else null
@@ -254,9 +278,12 @@ private fun FoodBody(
 private val HeaderFadeHeight = 24.dp
 
 /** Скрывает список под шапкой и плавно открывает его в полосе под её нижним краем. */
-private fun Modifier.underHeaderFade(headerHeight: Int): Modifier =
+private fun Modifier.underHeaderFade(headerHeight: Int, contentAlpha: () -> Float): Modifier =
     // Маска стирает содержимое, и под ним виден фон вкладки вместе с градиентом.
-    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
+    graphicsLayer {
+        compositingStrategy = CompositingStrategy.Offscreen
+        alpha = contentAlpha()
+    }.drawWithCache {
         val top = headerHeight.toFloat()
         val fade = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = top, endY = top + HeaderFadeHeight.toPx())
         onDrawWithContent {

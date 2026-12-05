@@ -141,7 +141,7 @@ class FoodViewModel internal constructor(
         viewModelScope.launch {
             daySwipes.withLock {
                 val current = state.first { !it.busy }
-                refresh(current.day.plusDays(days), showDayWhileLoading = true)
+                if (current.recipes == null) refresh(current.day.plusDays(days), showDayWhileLoading = true)
             }
         }
     }
