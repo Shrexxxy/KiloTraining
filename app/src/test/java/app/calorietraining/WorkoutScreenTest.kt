@@ -70,7 +70,7 @@ class WorkoutScreenTest {
     @Test fun nextPlannedSetCanBeEdited() {
         startTemplate()
         ui.onNodeWithTag("set-complete").assertIsDisplayed().assertTextEquals("Засчитать")
-        ui.onNodeWithTag("set-edit-planned").assertTextEquals("Изменить").performClick()
+        ui.onNodeWithTag("set-edit-planned").assertTextContains("Следующий · Жим лёжа").performClick()
         ui.onNodeWithText("Изменить подход").assertIsDisplayed()
         ui.onNodeWithContentDescription("Вес, кг").assertTextContains("60")
         ui.onNodeWithContentDescription("Повторы").assertTextContains("10")
@@ -113,7 +113,7 @@ class WorkoutScreenTest {
     @Test fun directCompletionKeepsTemplateValues() {
         val (session) = startTemplate()
         ui.onNodeWithText("Засчитать").performClick()
-        ui.awaitUntil(10_000) { ui.onAllNodesWithText("1/2").fetchSemanticsNodes().isNotEmpty() }
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText(" · 1/2 · ", substring = true).fetchSemanticsNodes().isNotEmpty() }
         FoodStore(RuntimeEnvironment.getApplication()).use { store ->
             val first = store.workouts(session).single().sets.first()
             assertFalse(first.planned)

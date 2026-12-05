@@ -49,7 +49,7 @@ class WorkoutFlowTest {
         val list = hasScrollToIndexAction()
         ui.awaitUntil(5_000) { ui.onAllNodes(list).fetchSemanticsNodes().isNotEmpty() }
         ui.onNode(list).performScrollToNode(hasText(text))
-        return ui.onNodeWithText(text)
+        return ui.onNode(hasText(text) and hasAnyAncestor(list))
     }
 
     private fun selectCalendarDay(day: String) {
@@ -127,8 +127,10 @@ class WorkoutFlowTest {
         ui.onNodeWithText("1:40").assertIsDisplayed()
         reveal("Тяга").assertIsDisplayed()
         val row = ui.onNodeWithText("Тяга").fetchSemanticsNode().boundsInRoot.top
-        val bench = ui.onNodeWithText("Жим штанги лёжа").fetchSemanticsNode().boundsInRoot.top
+        val bench = ui.onNode(hasText("Жим штанги лёжа") and hasAnyAncestor(hasScrollToIndexAction()))
+            .fetchSemanticsNode().boundsInRoot.top
         assertTrue(row < bench)
+        ui.onNodeWithText("Тяга").performClick()
         reveal("Жим штанги лёжа").assertIsDisplayed()
         assertEquals(2, ui.onAllNodesWithText("отдых 2:30").fetchSemanticsNodes().size)
         val first = ui.onNodeWithText("40 кг × 10").fetchSemanticsNode().boundsInRoot
@@ -228,7 +230,7 @@ class WorkoutFlowTest {
         reveal("60 кг × 8").performClick()
         ui.onNodeWithContentDescription("Повторы").performTextReplacement("7")
         ui.onNodeWithText("Сохранить изменения").assertIsDisplayed().performClick()
-        await("Добавить упражнение")
+        await("+ Добавить упражнение")
         reveal("60 кг × 7").assertIsDisplayed()
         FoodStore(app).use { store ->
             assertEquals(listOf("0", "2026-11-23T19:10:00"), store.row("SELECT planned,done_at FROM lifting WHERE session=$id"))
@@ -239,7 +241,7 @@ class WorkoutFlowTest {
         FoodStore(app).use { store ->
             assertEquals(listOf("1", null), store.row("SELECT planned,done_at FROM lifting WHERE session=$id"))
         }
-        reveal("Засчитать").performClick()
+        ui.onNodeWithText("Засчитать").assertIsDisplayed().performClick()
         ui.awaitUntil(5_000) { ui.onAllNodesWithText("Засчитать").fetchSemanticsNodes().isEmpty() }
         FoodStore(app).use { store ->
             assertEquals(listOf("0", "2026-11-23T19:12:30"), store.row("SELECT planned,done_at FROM lifting WHERE session=$id"))

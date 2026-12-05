@@ -1,6 +1,7 @@
 package app.calorietraining
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -11,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +48,17 @@ internal fun Workout.exerciseCards(): List<List<SetDraft>> {
 /** Группа, в которую «+ записать» дописывает подход: самая новая из склеенных. */
 internal fun List<SetDraft>.newestGroup(): String =
     groupBy { it.group }.maxBy { (_, group) -> group.minOf { it.id ?: 0L } }.key
+
+internal fun List<SetDraft>.draftForNewSet(): SetDraft {
+    val group = newestGroup()
+    return filter { it.group == group }.maxBy { it.id ?: 0L }.copy(id = null, planned = false, doneAt = null)
+}
+
+internal fun Workout.lastRecordedSet(preferredGroup: String? = null): SetDraft? {
+    val completed = sets.filterNot { it.planned }.inExecutionOrder()
+    val latest = completed.lastOrNull() ?: return null
+    return completed.lastOrNull { it.group == preferredGroup && it.doneAt == latest.doneAt } ?: latest
+}
 
 internal fun BigDecimal.groupedNumber(): String {
     val number = display()
@@ -100,19 +113,32 @@ internal fun ExerciseCard(
     onMuscles: (String) -> Unit,
     readOnly: Boolean = false,
     previous: PreviousExercise? = null,
+    onToggle: (() -> Unit)? = null,
+    active: Boolean = false,
+    pulse: Boolean = false,
+    actions: @Composable RowScope.() -> Unit = {},
     edit: (SetDraft) -> Unit,
 ) {
     val exercise = sets.first().exercise
     val photo = remember(exercise) { photoForExercise(exercise) }
     TintedGlassCard(LocalDiaryAccents.current.workout) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                photo?.let { ExerciseListPhoto(it.second, 48.dp, 48.dp) }
-                Column(Modifier.weight(1f)) {
-                    Text(exercise, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    previous?.let {
-                        Text("прошлый раз ${it.day.caption()}", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.fillMaxWidth().padding(if (active) 8.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (active) 4.dp else 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (active) 4.dp else 10.dp)) {
+                val title = if (onToggle == null) Modifier else Modifier.heightIn(min = 48.dp).clickable(
+                    role = Role.Button, onClickLabel = "Свернуть", onClick = onToggle,
+                )
+                Row(Modifier.weight(1f).then(title), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (active) 8.dp else 10.dp)) {
+                    val size = if (active) 36.dp else 48.dp
+                    photo?.let { ExerciseListPhoto(it.second, size, size) }
+                    Column {
+                        Text(exercise, style = if (active) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold)
+                        previous?.let {
+                            Text("прошлый раз ${it.day.caption()}", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
                 if (exercise.isNotBlank()) {
@@ -120,11 +146,10 @@ internal fun ExerciseCard(
                         onMuscles(exercise)
                     }
                 }
+                actions()
             }
-            SetComparisonTable(sets, previous, rests, readOnly, onEdit = edit, onAdd = {
-                edit(sets.filter { it.group == sets.newestGroup() }.maxBy { it.id ?: 0L }
-                    .copy(id = null, planned = false, doneAt = null))
-            })
+            SetComparisonTable(sets, previous, rests, readOnly, active = active, pulse = pulse,
+                onEdit = edit, onAdd = { edit(sets.draftForNewSet()) })
         }
     }
 }

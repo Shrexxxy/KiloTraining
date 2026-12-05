@@ -1,5 +1,10 @@
 package app.calorietraining
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -7,9 +12,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -69,6 +80,8 @@ internal fun SetComparisonTable(
     previous: PreviousExercise?,
     rests: Map<Long?, Duration>,
     readOnly: Boolean,
+    active: Boolean = false,
+    pulse: Boolean = false,
     onEdit: (SetDraft) -> Unit,
     onAdd: () -> Unit,
 ) {
@@ -77,6 +90,7 @@ internal fun SetComparisonTable(
     val warm = if (LocalDiaryDark.current) Color(0xFFE9C27A) else Color(0xFFB07A12)
     val labels = MaterialTheme.typography.labelMedium
     val rows = compareRows(sets, previous)
+    val rowHeight = if (active) 34.dp else 40.dp
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
             Text("№", Modifier.weight(.14f), style = labels, color = colors.onSurfaceVariant)
@@ -89,7 +103,7 @@ internal fun SetComparisonTable(
             Row(
                 Modifier.fillMaxWidth().testTag("compare-row-$index")
                     .background(if (highlighted) accent.copy(alpha = .16f) else Color.Transparent, RoundedCornerShape(10.dp))
-                    .heightIn(min = 40.dp).padding(horizontal = 6.dp),
+                    .heightIn(min = rowHeight).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(row.label, Modifier.weight(.14f), style = MaterialTheme.typography.labelLarge,
@@ -110,7 +124,7 @@ internal fun SetComparisonTable(
                             val label = workoutSetLabel(set.weight, set.reps)
                             val description = "Подход ${row.number}: $label, $status"
                             val click = if (readOnly) Modifier else Modifier.clickable(role = Role.Button) { onEdit(set) }
-                            Column(click.fillMaxWidth().heightIn(min = 40.dp).semantics(mergeDescendants = true) { contentDescription = description },
+                            Column(click.fillMaxWidth().heightIn(min = rowHeight).semantics(mergeDescendants = true) { contentDescription = description },
                                 verticalArrangement = Arrangement.Center) {
                                 Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
                                     color = if (set.planned) colors.onSurfaceVariant else color)
@@ -120,6 +134,7 @@ internal fun SetComparisonTable(
                                 }
                             }
                         }
+                        highlighted && active -> RecordSetButton(pulse, onAdd)
                         highlighted -> Box(Modifier.fillMaxWidth().heightIn(min = 40.dp)
                             .clickable(role = Role.Button, onClick = onAdd), contentAlignment = Alignment.CenterStart) {
                             Text("+ записать", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
@@ -130,5 +145,34 @@ internal fun SetComparisonTable(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RecordSetButton(pulse: Boolean, onRecord: () -> Unit) {
+    val accent = LocalDiaryAccents.current
+    val outline = if (pulse) {
+        val progress by rememberInfiniteTransition(label = "Кнопка записи подхода").animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing)),
+            label = "Расходящаяся обводка",
+        )
+        Modifier.drawBehind {
+            val spread = 7.dp.toPx() * progress
+            drawRoundRect(
+                color = accent.workout.copy(alpha = .55f * (1f - progress)),
+                topLeft = Offset(-spread, -spread),
+                size = Size(size.width + spread * 2f, size.height + spread * 2f),
+                cornerRadius = CornerRadius(10.dp.toPx() + spread),
+                style = Stroke(1.5.dp.toPx()),
+            )
+        }
+    } else Modifier
+    Box(Modifier.heightIn(min = 36.dp).clickable(role = Role.Button, onClick = onRecord),
+        contentAlignment = Alignment.CenterStart) {
+        Text("+ записать", Modifier.then(outline).background(accent.workout, RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+            color = accent.onWorkout)
     }
 }

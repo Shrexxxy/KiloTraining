@@ -95,13 +95,6 @@ internal fun RestTimer(
 }
 
 @Composable
-internal fun WorkoutRestTimer(seconds: Long) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        RestRing(seconds, (seconds % 60) / 60f, stopwatch = true, diameter = 144.dp)
-    }
-}
-
-@Composable
 private fun RestRing(seconds: Long, fraction: Float, stopwatch: Boolean, diameter: androidx.compose.ui.unit.Dp) {
     val accent = LocalDiaryAccents.current.workout
     Box(contentAlignment = Alignment.Center) {

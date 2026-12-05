@@ -29,12 +29,16 @@ class MergedExerciseCardsTest {
         day = start.toLocalDate(), startedAt = start, live = true,
         finishedAt = if (finished) start.plusHours(1) else null)
 
-    private fun show(workout: Workout) {
+    private fun show(workout: Workout, expanded: Set<String> = emptySet()) {
         ui.setContent { MaterialTheme {
-            WorkoutContent(WorkoutState(day = LocalDate.of(2026, 11, 24), list = listOf(workout), opened = workout.id),
+            WorkoutContent(WorkoutState(day = LocalDate.of(2026, 11, 24), list = listOf(workout), opened = workout.id,
+                activeExercises = ActiveWorkoutExercises(expanded = expanded.associateWith { true })),
                 { event = it })
         } }
     }
+
+    private fun exerciseTitle(exercise: String): SemanticsMatcher =
+        hasText(exercise) and hasAnyAncestor(hasScrollToIndexAction())
 
     private fun reveal(matcher: SemanticsMatcher): SemanticsNodeInteraction {
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(matcher)
@@ -47,7 +51,7 @@ class MergedExerciseCardsTest {
         show(workout(*two))
         reveal(hasText("40 кг × 10")).assertIsDisplayed()
         reveal(hasText("20 кг × 2")).assertIsDisplayed()
-        ui.onAllNodesWithText(bench).assertCountEquals(1)
+        ui.onAllNodes(exerciseTitle(bench)).assertCountEquals(1)
         ui.onAllNodesWithText("+ записать").assertCountEquals(1)
         ui.onNode(hasContentDescription("Подход 1: 40 кг × 10, выполнен")).assertExists()
         ui.onNode(hasContentDescription("Подход 2: 20 кг × 2, выполнен")).assertExists()
@@ -55,22 +59,24 @@ class MergedExerciseCardsTest {
 
     @Config(qualifiers = "ru-rRU-w360dp-h2000dp")
     @Test fun otherExerciseBetweenKeepsThreeCardsNewestFirst() {
-        show(workout(set(1, "A", bench, "40", "10"), set(2, "B", squat, "60", "5"), set(3, "C", bench, "20", "2")))
-        ui.onAllNodesWithText(bench).assertCountEquals(2)
-        ui.onAllNodesWithText(squat).assertCountEquals(1)
+        show(workout(set(1, "A", bench, "40", "10"), set(2, "B", squat, "60", "5"), set(3, "C", bench, "20", "2")),
+            expanded = setOf("A", "B", "C"))
+        val benchCards = ui.onAllNodes(exerciseTitle(bench)).assertCountEquals(2)
+        val squatCard = ui.onNode(exerciseTitle(squat)).assertExists()
         ui.onAllNodesWithText("+ записать").assertCountEquals(3)
-        fun top(text: String) = ui.onNode(hasText(text)).fetchSemanticsNode().boundsInRoot.top
-        val benchTops = ui.onAllNodesWithText(bench).fetchSemanticsNodes().map { it.boundsInRoot.top }.sorted()
-        assertTrue(benchTops[0] < top(squat))
-        assertTrue(top(squat) < benchTops[1])
+        val squatTop = squatCard.fetchSemanticsNode().boundsInRoot.top
+        val benchTops = benchCards.fetchSemanticsNodes().map { it.boundsInRoot.top }.sorted()
+        assertTrue(benchTops[0] < squatTop)
+        assertTrue(squatTop < benchTops[1])
         fun tile(text: String) = ui.onNode(hasContentDescription(text)).fetchSemanticsNode().boundsInRoot.top
-        assertTrue(benchTops[0] < tile("Подход 1: 20 кг × 2, выполнен") && tile("Подход 1: 20 кг × 2, выполнен") < top(squat))
+        val latestBenchSet = tile("Подход 1: 20 кг × 2, выполнен")
+        assertTrue(benchTops[0] < latestBenchSet && latestBenchSet < squatTop)
         assertTrue(benchTops[1] < tile("Подход 1: 40 кг × 10, выполнен"))
     }
 
     @Test fun chainOfThreeIsOneCardInTimeOrder() {
         show(workout(set(1, "A", bench, "40", "10"), set(2, "B", bench, "30", "8"), set(3, "C", bench, "20", "2")))
-        ui.onAllNodesWithText(bench).assertCountEquals(1)
+        ui.onAllNodes(exerciseTitle(bench)).assertCountEquals(1)
         ui.onNode(hasContentDescription("Подход 1: 40 кг × 10, выполнен")).assertExists()
         ui.onNode(hasContentDescription("Подход 2: 30 кг × 8, выполнен")).assertExists()
         ui.onNode(hasContentDescription("Подход 3: 20 кг × 2, выполнен")).assertExists()
@@ -98,7 +104,6 @@ class MergedExerciseCardsTest {
 
     @Test fun metricsStayPerSet() {
         show(workout(*two))
-        reveal(hasText("2/2")).assertIsDisplayed()
-        reveal(hasText("440 кг")).assertIsDisplayed()
+        ui.onNodeWithText("· 2 · 440 кг", substring = true).assertIsDisplayed()
     }
 }

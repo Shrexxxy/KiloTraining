@@ -137,7 +137,7 @@ class WorkoutFeedTest {
         await("42:08").assertIsDisplayed()
         await("Продолжить").performClick()
         ui.awaitUntil(10_000) { model.uiState.value.opened == active }
-        await("Завершить тренировку").performClick()
+        reveal("Завершить тренировку").performClick()
         await("Завершить").performClick()
         await("Тренировка завершена").assertIsDisplayed()
         ui.onNodeWithContentDescription("Закрыть").performClick()
