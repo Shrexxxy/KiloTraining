@@ -348,7 +348,8 @@ private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(draft.name, style = MaterialTheme.typography.titleLarge)
                 val basis = if (draft.weighted) "На 100 г" else "За порцию"
-                Text("$basis · ${draft.energy} ккал · ${draft.macros.label()}",
+                val macros = draft.macros.forPortion(BigDecimal.ONE)
+                Text("$basis · ${draft.energy.shortNutritionAmount()} ккал · ${macros.label()}",
                     style = MaterialTheme.typography.bodyMedium)
                 if (draft.venueName.isNotBlank() || draft.photoPath != null) {
                     Row(verticalAlignment = Alignment.CenterVertically,
@@ -477,12 +478,14 @@ private fun FoodEditor(draft: FoodDraft, state: FoodUiState, onEvent: (FoodEvent
                     TextButton(onClick = { labelOpen = true }, enabled = !state.busy) { Text("Ввести с этикетки") }
                 }
                 Text("Если значение неизвестно, оставьте поле пустым", style = MaterialTheme.typography.bodySmall)
-                AmountField(if (draft.weighted) "Ккал на 100 г" else "Ккал на порцию", draft.energy, true) {
-                    edit(draft.copy(energy = it))
+                key(draft.id, draft.weighted) {
+                    NutritionAmountField(if (draft.weighted) "Ккал на 100 г" else "Ккал на порцию", draft.energy) {
+                        edit(draft.copy(energy = it))
+                    }
+                    NutritionAmountField("Белки, г", draft.macros.protein) { edit(draft.copy(macros = draft.macros.copy(protein = it))) }
+                    NutritionAmountField("Жиры, г", draft.macros.fat) { edit(draft.copy(macros = draft.macros.copy(fat = it))) }
+                    NutritionAmountField("Углеводы, г", draft.macros.carbs) { edit(draft.copy(macros = draft.macros.copy(carbs = it))) }
                 }
-                AmountField("Белки, г", draft.macros.protein, true) { edit(draft.copy(macros = draft.macros.copy(protein = it))) }
-                AmountField("Жиры, г", draft.macros.fat, true) { edit(draft.copy(macros = draft.macros.copy(fat = it))) }
-                AmountField("Углеводы, г", draft.macros.carbs, true) { edit(draft.copy(macros = draft.macros.copy(carbs = it))) }
                 if (draft.calories != null) Text("БЖУ порции · ${draft.portionMacros.label()}")
                 if (draft.weighted) draft.calories?.let { Text("В порции: ${it.display()} ккал") }
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -494,6 +497,18 @@ private fun FoodEditor(draft: FoodDraft, state: FoodUiState, onEvent: (FoodEvent
                 Text("Сохранить")
             }
         }
+    }
+}
+
+private fun String.shortNutritionAmount() = amount()?.roundedNutrition(2) ?: this
+
+@Composable
+private fun NutritionAmountField(label: String, value: String, change: (String) -> Unit) {
+    var edited by rememberSaveable { mutableStateOf(false) }
+    // Пока поле не тронули, округление касается только отображения.
+    AmountField(label, if (edited) value else value.shortNutritionAmount(), true) {
+        edited = true
+        change(it)
     }
 }
 
