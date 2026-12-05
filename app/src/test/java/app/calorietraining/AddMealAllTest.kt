@@ -1,6 +1,7 @@
 package app.calorietraining
 
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -69,6 +70,29 @@ class AddMealAllTest {
             ui.headerBack()
             awaitText("Добавить · Завтрак")
         }
+    }
+
+    @Test fun portionExplainsInvalidTimeAndAllowsValidOrBlankTime() {
+        val initial = FoodUiState(loaded = true, portionDay = LocalDate.now(),
+            draft = FoodDraft(name = "Овсянка", energy = "140", weighted = true, grams = "150"))
+        val state = mutableStateOf(initial)
+        ui.setScreenshotContent {
+            FoodContent(state.value, { event ->
+                if (event is FoodEvent.Edit) state.value = state.value.copy(draft = event.value)
+            })
+        }
+        val time = ui.onNode(hasSetTextAction() and hasText("Время еды"))
+        val hint = ui.onNodeWithText("Введите время в формате ЧЧ:ММ")
+        val save = ui.onNodeWithText("Сохранить")
+        time.performTextReplacement("99:99")
+        hint.assertIsDisplayed()
+        save.assertIsNotEnabled()
+        time.performTextReplacement("08:15")
+        hint.assertDoesNotExist()
+        save.assertIsEnabled()
+        time.performTextClearance()
+        ui.onNodeWithText("Можно оставить пустым").assertIsDisplayed()
+        save.assertIsEnabled()
     }
 
     @Test fun e4TogglesRecentFavoriteWithoutMovingCurrentRow() {
