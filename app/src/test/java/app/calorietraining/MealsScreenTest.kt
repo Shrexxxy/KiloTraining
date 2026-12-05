@@ -88,7 +88,8 @@ class MealsScreenTest {
         }
         ui.mealList().performScrollToNode(hasText(Meal.SNACK.label))
         text("Без категории").assertDoesNotExist()
-        listOf("Сканировать штрихкод", "Найти", "Вручную", "Рецепты", "За этот день пока нет записей")
+        text("Рецепты").assertIsDisplayed()
+        listOf("Сканировать штрихкод", "Найти", "Вручную", "За этот день пока нет записей")
             .forEach { text(it).assertDoesNotExist() }
     }
 

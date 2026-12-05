@@ -1,5 +1,6 @@
 package app.calorietraining
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,6 +17,7 @@ import java.math.RoundingMode
 internal fun RecipeContent(state: FoodUiState, event: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
     val recipe = state.recipe
     fun back() = event(if (recipe == null) FoodEvent.LeaveRecipes else FoodEvent.EditRecipe(null))
+    BackHandler(enabled = state.addingMeal == null) { back() }
     Column(modifier.fillMaxSize().windowInsetsPadding(ScaffoldDefaults.contentWindowInsets).imePadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
         ScreenHeader(if (recipe == null) "Мои рецепты" else "Рецепт", onBack = ::back)
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

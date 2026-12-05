@@ -208,11 +208,19 @@ private fun FoodBody(
                 .onSizeChanged { headerHeight = it.height }
                 .pointerInput(Unit) { detectTapGestures { } }.testTag("nutrition-header")) {
                 ScreenTitleRow("Питание") {
-                    // Место под кнопку занято всегда: при смене дня блоки ниже не сдвигаются.
-                    val shown = !today
-                    Box(Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {})) {
-                        GlassTonalButton(onClick = { onEvent(FoodEvent.Day(LocalDate.now())) }, modifier = Modifier,
-                            contentPadding = ButtonDefaults.ContentPadding, enabled = shown) { Text("К сегодня") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { onEvent(FoodEvent.Recipes) }, enabled = state.loaded && !state.busy,
+                            contentPadding = PaddingValues(horizontal = 6.dp),
+                            colors = ButtonDefaults.textButtonColors(contentColor = LocalDiaryAccents.current.kcal)) {
+                            Text("Рецепты")
+                        }
+                        // Место под кнопку занято всегда: при смене дня блоки ниже не сдвигаются.
+                        val shown = !today
+                        Box(Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {})) {
+                            GlassTonalButton(onClick = { onEvent(FoodEvent.Day(LocalDate.now())) }, modifier = Modifier,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                enabled = shown) { Text("К сегодня") }
+                        }
                     }
                 }
                 DiaryDaySelector(state.day, true, { onEvent(FoodEvent.Day(it)) })
