@@ -31,7 +31,7 @@ internal fun RecipeContent(state: FoodUiState, event: (FoodEvent) -> Unit, modif
                 itemsIndexed(recipe.ingredients) { index, ingredient ->
                     NeutralGlassCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
-                            Text("${ingredient.name} · ${ingredient.grams} г")
+                            Text("${ingredient.name} ·\u00A0${ingredient.grams}\u00A0г")
                             Row {
                                 TextButton(onClick = { event(FoodEvent.Ingredient(index)) }) { Text("Изменить") }
                                 TextButton(onClick = { edit(recipe.copy(ingredients = recipe.ingredients.filterIndexed { i, _ -> i != index })) }) { Text("Убрать", color = MaterialTheme.colorScheme.error) }
