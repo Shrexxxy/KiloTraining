@@ -122,7 +122,7 @@ internal fun VenueScreen(venue: Venue, state: FoodUiState,
                     Text("Здесь пока нет записанных блюд.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(state.venueDishes, key = FoodDraft::name) { dish ->
-                    FoodChoiceRow(dish.name, "${dish.calories?.display().orEmpty()} ккал · ${dish.portionMacros.label()}",
+                    FoodChoiceRow(dish.name, nutrientSummary("${dish.calories?.display().orEmpty()} ккал", dish.portionMacros),
                         onClick = { event(FoodEvent.RepeatFood(dish)) }, enabled = !state.busy,
                         thumbnail = dish.photoPath?.let { path ->
                             { VenueThumbnail(path, 44.dp, description = "Фото блюда") }

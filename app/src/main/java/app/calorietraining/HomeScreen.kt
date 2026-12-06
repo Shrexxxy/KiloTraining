@@ -259,7 +259,8 @@ private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit, onAddMeal: ()
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Сегодня", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (goal == null) {
-                Text("${summary.calories.ringNumber(grouped = false)} ккал", style = MaterialTheme.typography.titleLarge)
+                Text("${summary.calories.ringNumber(grouped = false)} ккал",
+                    style = MaterialTheme.typography.titleLarge, color = nutrients.kcal)
                 TextButton(onClick = onClick) { Text("Задать цель") }
             } else {
                 val fraction = ringState(summary.calories, goal)?.fraction ?: 0f
@@ -271,7 +272,7 @@ private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit, onAddMeal: ()
                         strokeWidth = 4.dp,
                     )
                     Column {
-                        Text("съедено ${summary.calories.ringNumber(grouped = false)} из $goal ккал")
+                        Text(nutrientSummary("${summary.calories.ringNumber(grouped = false)} из $goal ккал", prefix = "съедено "))
                         Text(
                             calorieGoalStatus(summary.calories, goal, today = true, grouped = false),
                             style = MaterialTheme.typography.bodySmall,
