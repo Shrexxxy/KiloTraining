@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.math.BigDecimal
 import java.time.LocalDate
 
 sealed interface CatalogSearch {
@@ -65,6 +66,8 @@ data class FoodUiState(
     val dayPreviews: Map<LocalDate, FoodDayPreview> = emptyMap(),
     val openingDay: Boolean = false,
     val loadingDay: LocalDate? = null,
+    val goalKind: GoalKind? = null,
+    val latestWeight: BigDecimal? = null,
 )
 
 sealed interface FoodEvent {
@@ -103,6 +106,7 @@ sealed interface FoodEvent {
     data object BadBarcode : FoodEvent
     data class Goal(
         val kcal: Int?, val macros: MacroGoals, val targetWeight: String? = null, val updateTargetWeight: Boolean = false,
+        val goalKind: GoalKind? = null,
     ) : FoodEvent
     data class CopyMeal(val source: LocalDate, val destination: LocalDate, val meal: Meal) : FoodEvent
     data object Close : FoodEvent
@@ -194,7 +198,7 @@ class FoodViewModel internal constructor(
             is FoodEvent.Goal -> refresh(current.day) {
                 val goals = DailyGoals(event.kcal, event.macros)
                 if (!event.updateTargetWeight || goals != current.goals) setGoals(current.day, goals)
-                if (event.updateTargetWeight) setTargetWeight(event.targetWeight)
+                if (event.updateTargetWeight) setWeightGoal(event.targetWeight, event.goalKind)
             }
             is FoodEvent.CopyMeal -> if (current.day == event.source && current.rows.any { it.meal == event.meal }) {
                 refresh(event.destination) { copyMeal(event.source, event.destination, event.meal) }
@@ -588,7 +592,9 @@ class FoodViewModel internal constructor(
                             myProducts = current.myProducts.takeIf { showRecipes }.orEmpty(),
                             frequent = current.frequent.takeIf { showRecipes }.orEmpty(),
                             recent = current.recent.takeIf { showRecipes }.orEmpty(),
-                                hasProfile = profile != null, targetWeight = profile?.targetWeight, dayPreviews = previews)
+                                hasProfile = profile != null, targetWeight = profile?.targetWeight, dayPreviews = previews,
+                                goalKind = profile?.kind,
+                                latestWeight = profile?.let { store.latestWeightMeasurement(LocalDate.now())?.weight?.amount() })
                         }
                         if (change == null) return@use snapshot()
                         val db = store.writableDatabase

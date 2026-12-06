@@ -8,7 +8,7 @@ internal enum class Sex(val label: String) {
     MALE("Мужской"), FEMALE("Женский")
 }
 
-internal enum class GoalKind(val label: String, val energyFactor: Double, val proteinPerKg: Double) {
+enum class GoalKind(val label: String, val energyFactor: Double, val proteinPerKg: Double) {
     LOSE("Похудеть", 0.85, 1.7),
     MAINTAIN("Поддерживать вес", 1.0, 1.6),
     GAIN("Набрать массу", 1.10, 1.8)

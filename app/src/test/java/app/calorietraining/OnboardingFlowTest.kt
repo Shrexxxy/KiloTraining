@@ -173,6 +173,36 @@ class OnboardingFlowTest {
 
     @Test fun savesOptionalTargetInDarkTheme() = checkOptionalTarget(ThemeMode.DARK)
 
+    @Test fun conflictingTargetBlocksOnboarding() {
+        enterConflictingTarget()
+
+        ui.onNodeWithText("Далее").assertIsNotEnabled()
+        ui.onNodeWithText(directionError).performScrollTo().assertIsDisplayed()
+        screen.captureScreen("weight-goal-direction-onboarding.png").recycle()
+    }
+
+    @Test fun switchesGoalWithoutChangingTarget() {
+        enterConflictingTarget()
+
+        ui.onNodeWithText("Сменить цель на «Набрать массу»").performScrollTo().performClick()
+        ui.onNodeWithText(directionError).assertDoesNotExist()
+        ui.onNodeWithText("Далее").assertIsEnabled()
+        field("Целевой вес, кг").assertTextContains("90")
+        click("Назад")
+        click("Назад")
+        ui.onNode(hasText("Набрать массу") and isSelectable()).assertIsSelected()
+    }
+
+    private val directionError = "Для цели «Похудеть» целевой вес должен быть меньше текущего (82 кг)"
+
+    private fun enterConflictingTarget() {
+        launch()
+        enterHeight("180", goal = "Похудеть")
+        click("Далее")
+        field("Вес, кг").performTextReplacement("82")
+        field("Целевой вес, кг").performTextReplacement("90")
+    }
+
     private fun checkOptionalTarget(mode: ThemeMode) {
         launch(mode)
         enterHeight("180")
@@ -211,9 +241,9 @@ class OnboardingFlowTest {
         click("Далее")
     }
 
-    private fun enterHeight(height: String) {
+    private fun enterHeight(height: String, goal: String = "Поддерживать вес") {
         ui.onNodeWithText("Ваша цель").assertIsDisplayed()
-        click("Поддерживать вес")
+        click(goal)
         click("Далее")
         click("Мужской")
         field("Год рождения").performTextInput(birthYear)
