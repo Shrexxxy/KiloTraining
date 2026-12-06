@@ -547,6 +547,8 @@ private fun WorkoutDetailPanel(content: @Composable () -> Unit) {
     )
 }
 
+private enum class ExercisePickerMode { Choose, Return }
+
 @Composable
 private fun SetEditor(
     state: WorkoutState,
@@ -571,12 +573,22 @@ private fun SetEditor(
     }
     val toComplete = state.editingToComplete
     fun edit(value: SetDraft) = event(WorkoutEvent.Edit(session, value, toComplete = toComplete))
-    var choosing by rememberSaveable(draft.group) { mutableStateOf(false) }
-    if (choosing) {
-        ExercisePicker(onSelect = { name ->
-            edit(draft.copy(exercise = name))
-            choosing = false
-        }, onClose = { choosing = false })
+    val pickerState = rememberExercisePickerState()
+    var pickerMode by rememberSaveable(draft.group) { mutableStateOf<ExercisePickerMode?>(null) }
+    var selectedFromPicker by rememberSaveable(draft.group) { mutableStateOf(false) }
+    if (pickerMode != null) {
+        ExercisePicker(
+            onSelect = { name ->
+                edit(draft.copy(exercise = name))
+                selectedFromPicker = true
+                pickerMode = null
+            },
+            onClose = {
+                if (pickerMode == ExercisePickerMode.Return) event(WorkoutEvent.Close)
+                pickerMode = null
+            },
+            state = pickerState,
+        )
         return
     }
     val group = state.list.firstOrNull { it.id == session }?.sets.orEmpty()
@@ -593,8 +605,11 @@ private fun SetEditor(
             val fields = if (compact) Modifier else Modifier.weight(1f).verticalScroll(scroll)
             SetEditorFields(
                 draft, group, state.previous, state.error, ::edit,
-                onBack = { event(WorkoutEvent.Close) },
-                onChoose = { choosing = true },
+                onBack = {
+                    if (selectedFromPicker) pickerMode = ExercisePickerMode.Return
+                    else event(WorkoutEvent.Close)
+                },
+                onChoose = { pickerMode = ExercisePickerMode.Choose },
                 onDelete = if (editing) ({ confirmDelete = true }) else null,
                 modifier = fields,
             )
