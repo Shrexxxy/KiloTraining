@@ -54,6 +54,8 @@ internal fun NutrientField(
         cursorColor = nutrient.color(LocalNutrientColors.current))
 }
 
+internal fun Macros.filledWithZero() = Macros(protein.ifBlank { "0" }, fat.ifBlank { "0" }, carbs.ifBlank { "0" })
+
 @Composable
 internal fun nutrientSummary(
     energy: String? = null,
@@ -61,12 +63,13 @@ internal fun nutrientSummary(
     prefix: String = "",
     suffix: String = "",
     showGrams: Boolean = true,
+    energyStyle: SpanStyle = SpanStyle(),
 ): AnnotatedString {
     val colors = LocalNutrientColors.current
     return buildAnnotatedString {
         append(prefix)
         if (energy != null) {
-            withStyle(SpanStyle(color = colors.kcal)) { append(energy) }
+            withStyle(energyStyle.copy(color = colors.kcal)) { append(energy) }
             if (macros != null) append(" · ")
         }
         macros?.let {
