@@ -241,7 +241,7 @@ private fun FoodBody(
                         }
                         if (preview != null) {
                             item(key = "nutrition-card", contentType = "nutrition-summary") {
-                                NeutralGlassCard {
+                                KiloCard {
                                     Box(Modifier.padding(16.dp)) {
                                         NutritionCard(total, macros, preview.goals, rows.isNotEmpty(), day == today) {
                                             if (selected) editingGoal = true
