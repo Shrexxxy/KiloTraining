@@ -121,7 +121,7 @@ class KiloKitAppearanceTest {
         var open by mutableStateOf(false)
         val previous = PreviousExercise(workout.day.minusDays(7), listOf(PreviousSet("55", "8")))
         val result = compareExercise(bench.exercise, listOf(bench), previous)
-        val summary = WorkoutSummaryData(listOf(result), muscleLoad(listOf(workout), workout.day) { null },
+        val summary = WorkoutSummaryData(listOf(result), emptyList(), muscleLoad(listOf(workout), workout.day) { null },
             listOf(workout), emptyList())
         val screen = ui.setScreenshotContent(mode, training = true) {
             if (open) WorkoutSummaryDialog(workout, summary, {}, {}, {})

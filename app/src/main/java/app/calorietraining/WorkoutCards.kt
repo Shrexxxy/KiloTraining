@@ -1,6 +1,7 @@
 package app.calorietraining
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -113,8 +114,10 @@ internal fun ExerciseCard(
     onMuscles: (String) -> Unit,
     readOnly: Boolean = false,
     previous: PreviousExercise? = null,
+    isNew: Boolean = false,
     onToggle: (() -> Unit)? = null,
     active: Boolean = false,
+    firstTime: Boolean = false,
     pulse: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     edit: (SetDraft) -> Unit,
@@ -148,12 +151,30 @@ internal fun ExerciseCard(
                 }
                 actions()
             }
-            SetComparisonTable(sets, previous, rests, readOnly, active = active, pulse = pulse,
+            if (firstTime) {
+                val accent = LocalDiaryAccents.current.workout
+                Row(
+                    Modifier.testTag("first-time-badge").background(accent.copy(alpha = .12f), MaterialTheme.shapes.medium)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    FirstExerciseStar()
+                    Text("Впервые! Новое упражнение в вашем дневнике", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            SetComparisonTable(sets, previous, rests, readOnly, isNew, active = active, pulse = pulse,
                 onEdit = edit, onAdd = { edit(sets.draftForNewSet()) })
         }
     }
     if (active) KiloCard(content = content)
     else TintedGlassCard(LocalDiaryAccents.current.workout, content = content)
+}
+
+@Composable
+internal fun FirstExerciseStar() {
+    Icon(painterResource(R.drawable.ic_first_exercise_star), null, Modifier.size(18.dp),
+        tint = LocalDiaryAccents.current.workout)
 }
 
 @Composable

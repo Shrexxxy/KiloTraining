@@ -185,11 +185,11 @@ class WorkoutViewModel(
                         names.mapNotNull { name -> store.previousExercise(day, session, name)?.let { name to it } }.toMap()
                     }
                 }
-            } catch (e: SQLException) { emptyMap() }
+            } catch (_: SQLException) { return@launch }
             val current = state.value
             val actual = current.list.firstOrNull { it.id == current.opened }
             if (actual != null && actual.id == session && actual.day == day && actual.exerciseNames() == names) {
-                state.value = current.copy(history = WorkoutHistory(session, day, found))
+                state.value = current.copy(history = WorkoutHistory(session, day, found, names.toSet()))
             }
         }
     }

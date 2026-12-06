@@ -223,6 +223,57 @@ class WorkoutStatusTest {
         await("· Завершена", substring = true)
     }
 
+    @Test fun finishingWorkoutListsNewExercisesBeforeTheComparison() {
+        clock.set("2026-11-20T19:00:00")
+        val row = "Тяга гантели одной рукой"
+        val bench = "Жим штанги лёжа"
+        val id = FoodStore(app, clock = clock).use { store ->
+            val old = store.fixture("Прошлая", "2026-11-19T18:00")
+            store.fixtureSet(old, "bench", bench, "40", "8", null)
+            val live = store.fixture("Сегодня", "2026-11-20T18:00", live = true)
+            store.fixtureSet(live, "bench", bench, "60", "8", null)
+            store.fixtureSet(live, "row", row, "25", "10", null)
+            live
+        }
+        val model = show()
+        model.event(WorkoutEvent.Open(id))
+        reveal("Завершить тренировку").performClick()
+        ui.onNodeWithText("Завершить").performClick()
+        await("Тренировка завершена")
+        await("Дальше").performClick()
+        await("По сравнению с прошлым разом")
+        val badge = await("Впервые: $row")
+        badge.assertIsDisplayed()
+        ui.onNodeWithTag("summary-first-time").assertExists()
+        val comparison = ui.onNode(hasText(bench) and hasAnyAncestor(isDialog()))
+        comparison.assertIsDisplayed()
+        assertTrue(badge.fetchSemanticsNode().boundsInWindow.top < comparison.fetchSemanticsNode().boundsInWindow.top)
+        ui.onNode(hasText(row) and hasAnyAncestor(isDialog())).assertDoesNotExist()
+        ui.onNodeWithText("В следующий раз здесь будет сравнение").assertDoesNotExist()
+    }
+
+    @Test fun allNewExercisesReplaceComparisonAndShortenLongList() {
+        val names = listOf("Жим лёжа", "Тяга гантели", "Присед", "Подтягивания")
+        val id = FoodStore(app, clock = clock).use { store ->
+            store.fixture("Первая тренировка", "2026-11-20T18:00").also { id ->
+                names.reversed().forEachIndexed { index, name ->
+                    store.fixtureSet(id, "$index", name, "20", "8", null)
+                }
+            }
+        }
+        val model = show()
+        model.event(WorkoutEvent.Open(id))
+        reveal("Итоги").performClick()
+        await("Тренировка завершена")
+        await("Дальше").performClick()
+        await("По сравнению с прошлым разом")
+        await("Впервые: Жим лёжа, Тяга гантели, Присед …и ещё 1").assertIsDisplayed()
+        ui.onNodeWithTag("summary-first-time").assertExists()
+        ui.onNodeWithText("В следующий раз здесь будет сравнение").assertIsDisplayed()
+        ui.onNodeWithText("0 лучше").assertDoesNotExist()
+        ui.onNode(hasText("Подтягивания") and hasAnyAncestor(isDialog())).assertDoesNotExist()
+    }
+
     @Test fun summaryPagesSwipeAndCloseBackToWorkout() {
         completed()
         val model = show()
