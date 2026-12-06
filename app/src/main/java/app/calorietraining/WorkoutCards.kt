@@ -121,7 +121,7 @@ internal fun ExerciseCard(
 ) {
     val exercise = sets.first().exercise
     val photo = remember(exercise) { photoForExercise(exercise) }
-    TintedGlassCard(LocalDiaryAccents.current.workout) {
+    val content: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().padding(if (active) 8.dp else 12.dp),
             verticalArrangement = Arrangement.spacedBy(if (active) 4.dp else 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (active) 4.dp else 10.dp)) {
@@ -152,6 +152,8 @@ internal fun ExerciseCard(
                 onEdit = edit, onAdd = { edit(sets.draftForNewSet()) })
         }
     }
+    if (active) KiloCard(content = content)
+    else TintedGlassCard(LocalDiaryAccents.current.workout, content = content)
 }
 
 @Composable

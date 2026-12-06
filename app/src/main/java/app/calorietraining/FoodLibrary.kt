@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -298,6 +299,13 @@ private fun ProductRow(food: FoodDraft, onChoose: (FoodDraft) -> Unit, favorite:
 
 @Composable
 internal fun FoodChoiceRow(title: String, subtitle: String, onClick: () -> Unit,
+    enabled: Boolean = true, onClickLabel: String? = null,
+    thumbnail: (@Composable () -> Unit)? = null, action: (@Composable () -> Unit)? = null) {
+    FoodChoiceRow(title, AnnotatedString(subtitle), onClick, enabled, onClickLabel, thumbnail, action)
+}
+
+@Composable
+internal fun FoodChoiceRow(title: String, subtitle: AnnotatedString, onClick: () -> Unit,
     enabled: Boolean = true, onClickLabel: String? = null,
     thumbnail: (@Composable () -> Unit)? = null, action: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClickLabel = onClickLabel, onClick = onClick)

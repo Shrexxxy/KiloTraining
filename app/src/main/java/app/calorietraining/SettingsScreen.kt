@@ -34,7 +34,7 @@ internal fun SettingsScreen(
     onBackup: () -> Unit,
     onBack: () -> Unit,
     photoProgress: PhotoProgress? = null,
-) {
+) = WithKiloKitGallery { openGallery ->
     Scaffold(containerColor = Color.Transparent) { padding ->
         Column(
             Modifier.padding(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -63,6 +63,11 @@ internal fun SettingsScreen(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Резервная копия", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     photoProgress?.let { Text(it.label()) }
+                }
+            }
+            if (openGallery != null) {
+                KiloCard(Modifier.fillMaxWidth(), onClick = openGallery) {
+                    Text("Витрина элементов", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
                 }
             }
             Text(versionLabel(LocalContext.current), style = MaterialTheme.typography.bodySmall,
