@@ -113,6 +113,8 @@ fun FoodContent(
     }
 }
 
+private data class FoodHeaderRequest(val day: LocalDate, val event: FoodEvent)
+
 @Composable
 private fun FoodBody(
     state: FoodUiState,
@@ -160,14 +162,25 @@ private fun FoodBody(
         return
     }
     val today = LocalDate.now()
-    var pendingHeaderEvent by remember { mutableStateOf<FoodEvent?>(null) }
+    val selectedDay = state.loadingDay ?: state.day
+    var pendingHeaderEvent by remember { mutableStateOf<FoodHeaderRequest?>(null) }
     var returningToToday by remember { mutableStateOf(false) }
     val showTodayFade = returningToToday && state.day == today && state.loaded
     val dayOpacity = remember(showTodayFade) { Animatable(if (showTodayFade) .55f else 1f) }
-    LaunchedEffect(pendingHeaderEvent, state.busy) {
-        val event = pendingHeaderEvent ?: return@LaunchedEffect
+    fun leaveDay() {
+        pendingHeaderEvent = null
+        returningToToday = false
+    }
+
+    LaunchedEffect(pendingHeaderEvent, state.busy, selectedDay) {
+        val request = pendingHeaderEvent ?: return@LaunchedEffect
+        if (request.day != selectedDay) {
+            pendingHeaderEvent = null
+            return@LaunchedEffect
+        }
         if (state.busy) return@LaunchedEffect
         pendingHeaderEvent = null
+        val event = request.event
         if (event is FoodEvent.Day && state.day == event.value) return@LaunchedEffect
         returningToToday = event is FoodEvent.Day
         onEvent(event)
@@ -178,8 +191,8 @@ private fun FoodBody(
             returningToToday = false
         }
     }
-    LaunchedEffect(state.error) {
-        if (state.error != null) returningToToday = false
+    LaunchedEffect(state.day, state.loadingDay, state.error) {
+        if (state.error != null || state.day != today && state.loadingDay != today) returningToToday = false
     }
     var editingGoal by rememberSaveable(state.day.toEpochDay()) { mutableStateOf(false) }
     if (editingGoal) GoalDialog(
@@ -203,25 +216,38 @@ private fun FoodBody(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             val shown = state.day != today
                             Box(Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {})) {
-                                GlassTonalButton(onClick = { pendingHeaderEvent = FoodEvent.Day(today) },
+                                GlassTonalButton(onClick = {
+                                    pendingHeaderEvent = FoodHeaderRequest(selectedDay, FoodEvent.Day(today))
+                                },
                                     modifier = Modifier,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     enabled = shown && state.loaded) { Text("К сегодня") }
                             }
-                            TextButton(onClick = { pendingHeaderEvent = FoodEvent.Recipes },
+                            TextButton(onClick = {
+                                pendingHeaderEvent = FoodHeaderRequest(selectedDay, FoodEvent.Recipes)
+                            },
                                 contentPadding = PaddingValues(horizontal = 6.dp),
                                 colors = ButtonDefaults.textButtonColors(contentColor = LocalDiaryAccents.current.kcal)) {
                                 Text("Рецепты")
                             }
                         }
                     }
-                    DiaryDaySelector(state.day, state.loaded, { onEvent(FoodEvent.Day(it)) })
+                    DiaryDaySelector(state.day, state.loaded, {
+                        leaveDay()
+                        onEvent(FoodEvent.Day(it))
+                    })
                 }
             }.single().measure(constraints.copy(minHeight = 0))
             val headerHeight = header.height.toDp()
             val list = subcompose("list") {
-                FoodDayPager(state.day, onDaySwipe.takeIf { state.loaded },
+                FoodDayPager(state.day, onDaySwipe?.takeIf { state.loaded }?.let { swipe ->
+                    { delta ->
+                        leaveDay()
+                        swipe(delta)
+                    }
+                },
                     Modifier.fillMaxSize().underHeaderFade(header.height) { dayOpacity.value },
+                    swipeEnabled = state.day.minusDays(1) in state.dayPreviews && state.day.plusDays(1) in state.dayPreviews,
                 ) { day, selected ->
                     val preview = if (selected) {
                         if (state.loaded) FoodDayPreview(state.rows, state.goals) else null
