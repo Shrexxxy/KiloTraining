@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,7 +60,7 @@ internal fun compareRows(today: List<SetDraft>, previous: PreviousExercise?): Li
     val prevWork = previous?.sets.orEmpty().filterNot { it.warmup }
     fun rows(warmup: Boolean, now: List<IndexedValue<SetDraft>>, was: List<PreviousSet>, count: Int) = List(count) { i ->
         val set = now.getOrNull(i)
-        CompareRow(if (warmup) "Р" else (i + 1).toString(), warmup, was.getOrNull(i), set?.value, set?.let { it.index + 1 }, false)
+        CompareRow(if (warmup) "" else (i + 1).toString(), warmup, was.getOrNull(i), set?.value, set?.let { it.index + 1 }, false)
     }
     val rows = (rows(true, todayWarm, prevWarm, maxOf(todayWarm.size, prevWarm.size)) +
         rows(false, todayWork, prevWork, maxOf(todayWork.size, prevWork.size))).toMutableList()
@@ -67,7 +69,7 @@ internal fun compareRows(today: List<SetDraft>, previous: PreviousExercise?): Li
         rows[index] = rows[index].copy(next = true)
     } else {
         val warmup = todayWork.isEmpty() && todayWarm.isNotEmpty()
-        val label = if (warmup) "Р" else (todayWork.size + 1).toString()
+        val label = if (warmup) "" else (todayWork.size + 1).toString()
         val extra = CompareRow(label, warmup, null, null, null, true)
         rows.add(if (warmup) todayWarm.size else rows.size, extra)
     }
@@ -89,15 +91,18 @@ internal fun SetComparisonTable(
     val accent = LocalDiaryAccents.current.workout
     val warm = if (LocalDiaryDark.current) Color(0xFFE9C27A) else Color(0xFFB07A12)
     val labels = MaterialTheme.typography.labelMedium
+    val hasPrevious = previous != null
+    val todayWeight = if (hasPrevious) .43f else .86f
     val rows = compareRows(sets, previous)
     val rowHeight = if (active) 34.dp else 40.dp
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
             Text("№", Modifier.weight(.14f), style = labels, color = colors.onSurfaceVariant)
-            Text("Было", Modifier.weight(.43f), style = labels, color = colors.onSurfaceVariant)
-            Text("Сегодня", Modifier.weight(.43f), style = labels, color = colors.onSurfaceVariant)
+            if (hasPrevious) Text("Было", Modifier.weight(.43f), style = labels, color = colors.onSurfaceVariant)
+            Text("Сегодня", Modifier.weight(todayWeight), style = labels, color = colors.onSurfaceVariant)
         }
         rows.forEachIndexed { index, row ->
+            if (!hasPrevious && readOnly && row.today == null) return@forEachIndexed
             val highlighted = row.next && !readOnly
             val color = if (row.warmup) warm else colors.onSurface
             Row(
@@ -106,13 +111,21 @@ internal fun SetComparisonTable(
                     .heightIn(min = rowHeight).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(row.label, Modifier.weight(.14f), style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold, color = color)
-                val was = row.previous
-                val previousLabel = was?.let { workoutSetLabel(it.weight, it.reps) } ?: "—"
-                Text(previousLabel, Modifier.weight(.43f), style = MaterialTheme.typography.bodyMedium,
-                    color = if (was == null) colors.onSurfaceVariant else color.copy(alpha = .8f))
-                Box(Modifier.weight(.43f)) {
+                if (row.warmup) {
+                    Box(Modifier.weight(.14f)) {
+                        Icon(painterResource(R.drawable.ic_warmup), "Разминка", Modifier.size(16.dp), tint = warm)
+                    }
+                } else {
+                    Text(row.label, Modifier.weight(.14f), style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold, color = color)
+                }
+                if (hasPrevious) {
+                    val was = row.previous
+                    val previousLabel = was?.let { workoutSetLabel(it.weight, it.reps) } ?: "—"
+                    Text(previousLabel, Modifier.weight(.43f), style = MaterialTheme.typography.bodyMedium,
+                        color = if (was == null) colors.onSurfaceVariant else color.copy(alpha = .8f))
+                }
+                Box(Modifier.weight(todayWeight)) {
                     val set = row.today
                     when {
                         set != null -> {

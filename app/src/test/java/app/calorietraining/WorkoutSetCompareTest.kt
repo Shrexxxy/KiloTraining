@@ -37,7 +37,7 @@ class WorkoutSetCompareTest {
     @Test fun pairsWarmupWithWarmupAndWorkingWithWorking() {
         val rows = compareRows(listOf(t(1, "20", "25", warmup = true), t(2, "60", "10")),
             prev(p("20", "2", true), p("40", "10"), p("40", "10")))
-        assertEquals(listOf("Р", "1", "2"), rows.map { it.label })
+        assertEquals(listOf("", "1", "2"), rows.map { it.label })
         assertEquals(listOf("20", "40", "40"), rows.map { it.previous?.weight })
         assertEquals(listOf(1L, 2L, null), rows.map { it.today?.id })
         assertEquals(listOf(false, false, true), rows.map { it.next })
@@ -47,7 +47,7 @@ class WorkoutSetCompareTest {
     @Test fun unequalWarmupsDoNotShiftWorkingRows() {
         val rows = compareRows(listOf(t(1, "20", "10", warmup = true), t(2, "30", "10", warmup = true), t(3, "60", "5")),
             prev(p("20", "5", true), p("40", "8"), p("45", "8")))
-        assertEquals(listOf("Р", "Р", "1", "2"), rows.map { it.label })
+        assertEquals(listOf("", "", "1", "2"), rows.map { it.label })
         assertEquals(listOf("20", null, "40", "45"), rows.map { it.previous?.weight })
         assertEquals(listOf(1L, 2L, 3L, null), rows.map { it.today?.id })
         assertEquals(3, rows.indexOfFirst { it.next })
@@ -72,7 +72,7 @@ class WorkoutSetCompareTest {
 
     @Test fun finishedWarmupsMoveNextToWorkingRowOfHistory() {
         val rows = compareRows(listOf(t(1, "20", "10", warmup = true)), prev(p("20", "5", true), p("40", "8")))
-        assertEquals(listOf("Р", "1"), rows.map { it.label })
+        assertEquals(listOf("", "1"), rows.map { it.label })
         assertEquals(1, rows.indexOfFirst { it.next })
     }
 
@@ -115,6 +115,7 @@ class WorkoutSetCompareTest {
         reveal(hasText("+ записать")).assertIsDisplayed()
         ui.onAllNodesWithText("+ записать").assertCountEquals(1)
         ui.onNodeWithText("Было").assertExists()
+        ui.onNodeWithTag("first-time-badge").assertDoesNotExist()
         ui.onNodeWithText("Сегодня").assertExists()
         ui.onAllNodesWithText("20 кг × 2").assertCountEquals(1)
         ui.onAllNodesWithText("40 кг × 10").assertCountEquals(2)
@@ -123,7 +124,7 @@ class WorkoutSetCompareTest {
         ui.onNode(hasContentDescription("Подход 1: 20 кг × 25, разминка")).assertExists()
         ui.onNode(hasContentDescription("Подход 2: 60 кг × 10, выполнен")).assertExists()
         ui.onNodeWithTag("compare-row-2").assert(hasAnyDescendant(hasText("+ записать")))
-        ui.onNodeWithTag("compare-row-0").assert(hasAnyDescendant(hasText("Р")))
+        ui.onNodeWithTag("compare-row-0").assert(hasAnyDescendant(hasContentDescription("Разминка")))
     }
 
     @Test fun addRowRunsExistingAddAndKeepsTileEditing() {
@@ -138,11 +139,66 @@ class WorkoutSetCompareTest {
         assertEquals(1L, (event as WorkoutEvent.Edit).draft.id)
     }
 
-    @Test fun missingHistoryKeepsTableWorking() {
-        show(workout(t(1, "60", "10")), emptyMap())
+    @Test fun firstExerciseHasOnlyTodayColumn() {
+        show(workout(t(1, "25", "10", exercise = "Тяга гантели одной рукой")), emptyMap())
         reveal(hasText("+ записать")).assertIsDisplayed()
-        ui.onNodeWithText("60 кг × 10").assertExists()
-        ui.onAllNodesWithText("—").assertCountEquals(2)
+        ui.onNodeWithText("25 кг × 10").assertExists()
+        ui.onNodeWithText("Сегодня").assertExists()
+        ui.onNodeWithText("Было").assertDoesNotExist()
+        ui.onNodeWithText("—").assertDoesNotExist()
+    }
+
+    @Test fun eachWarmupRowUsesAnIconAndKeepsItsSpokenDescription() {
+        show(workout(t(1, "20", "10", warmup = true), t(2, "30", "8", warmup = true),
+            t(3, "60", "5")), emptyMap())
+        reveal(hasText("60 кг × 5")).assertExists()
+        ui.onAllNodesWithContentDescription("Разминка").assertCountEquals(2)
+        ui.onNodeWithText("Р").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Подход 1: 20 кг × 10, разминка").assertExists()
+        ui.onNodeWithContentDescription("Подход 2: 30 кг × 8, разминка").assertExists()
+    }
+
+    @Test fun recordingFirstSetShowsBadgeUntilCardIsCollapsed() {
+        val today = FoodStore(app, clock = clock).use { store ->
+            store.fixture("Сегодня", start.toString(), live = true).also { id ->
+                store.saveSet(id, t(1, "20", "10", planned = true).copy(id = null), planned = true)
+            }
+        }
+        val model = model()
+        ui.setContent { MaterialTheme { WorkoutContent(model.uiState.collectAsState().value, model::event) } }
+        ui.awaitUntil(10_000) { !model.uiState.value.busy }
+        model.event(WorkoutEvent.Open(today))
+        model.awaitHistory(today)
+        reveal(hasText("+ записать")).assertIsDisplayed()
+        ui.onNodeWithTag("first-time-badge").assertDoesNotExist()
+        ui.onNodeWithText("+ записать").performClick()
+        ui.awaitUntil(5_000) { ui.onAllNodesWithText("Записать подход").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Записать подход").performClick()
+        ui.awaitUntil(10_000) { model.uiState.value.list.first { it.id == today }.sets.any { !it.planned } }
+        reveal(hasText("Впервые! Новое упражнение в вашем дневнике")).assertIsDisplayed()
+        ui.onNodeWithTag("first-time-badge").assertExists()
+        reveal(hasText(bench)).performClick()
+        ui.onNodeWithTag("first-time-badge").assertDoesNotExist()
+    }
+
+    @Test fun finishedFirstExerciseHasOnlyTodayColumnAndNoBadge() {
+        val (first, later) = FoodStore(app, clock = clock).use { store ->
+            val initial = store.fixture("Первая тренировка", "2026-11-27T18:00")
+            val later = store.fixture("Повторная", start.toString())
+            store.saveSet(initial, t(1, "25", "10").copy(id = null))
+            store.saveSet(later, t(2, "35", "8").copy(id = null))
+            initial to later
+        }
+        val model = model()
+        ui.setContent { MaterialTheme { WorkoutContent(model.uiState.collectAsState().value, model::event) } }
+        ui.awaitUntil(10_000) { model.uiState.value.list.any { it.id == later } && !model.uiState.value.busy }
+        reveal(hasText("Первая тренировка")).performClick()
+        model.awaitHistory(first)
+        reveal(hasText("25 кг × 10")).assertExists()
+        ui.onNodeWithText("Сегодня").assertExists()
+        ui.onNodeWithText("Было").assertDoesNotExist()
+        ui.onNodeWithTag("compare-row-0").assert(!hasAnyDescendant(hasText("—")))
+        ui.onNodeWithTag("first-time-badge").assertDoesNotExist()
     }
 
     @Test fun ownWeightIsShownWithExistingLabelNotZero() {

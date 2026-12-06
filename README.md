@@ -63,4 +63,4 @@ dotnet test server/tests/CalorieTraining.Server.Tests
 
 ## Лицензии сторонних материалов
 
-Шрифт Exo 2 (OFL) и каталог упражнений free-exercise-db (Unlicense), тексты лицензий в папке [licenses](licenses). Данные о продуктах: [Open Food Facts](https://world.openfoodfacts.org) (ODbL).
+Шрифт Exo 2 (OFL) и каталог упражнений free-exercise-db (Unlicense), тексты лицензий в папке [licenses](licenses). Иконки термометра и звезды из [Google Material Symbols](https://github.com/google/material-design-icons) ([Apache 2.0](licenses/MaterialSymbols-Apache-2.0.txt)). Данные о продуктах: [Open Food Facts](https://world.openfoodfacts.org) (ODbL).

@@ -1,7 +1,11 @@
 package app.calorietraining
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,4 +61,40 @@ class WorkoutSetCompareScreenshotTest {
 
     @Test fun longDark() = capture(ThemeMode.DARK, "long", long, longHistory)
     @Test fun longLight() = capture(ThemeMode.LIGHT, "long", long, longHistory)
+
+    @Test
+    @Config(qualifiers = "ru-rRU-w393dp-h850dp")
+    fun firstAndReturningDark() = firstAndReturning(ThemeMode.DARK, 393)
+
+    @Test
+    @Config(qualifiers = "ru-rRU-w393dp-h850dp")
+    fun firstAndReturningLight() = firstAndReturning(ThemeMode.LIGHT, 393)
+
+    @Test
+    @Config(qualifiers = "ru-rRU-w320dp-h800dp")
+    fun firstAndReturningNarrowDark() = firstAndReturning(ThemeMode.DARK, 320)
+
+    @Test
+    @Config(qualifiers = "ru-rRU-w320dp-h800dp")
+    fun firstAndReturningNarrowLight() = firstAndReturning(ThemeMode.LIGHT, 320)
+
+    private fun firstAndReturning(mode: ThemeMode, width: Int) {
+        val row = "Тяга гантели одной рукой"
+        val sets = listOf(set(1, bench, "60", "8"), set(2, row, "10", "12", warmup = true), set(3, row, "20", "10"))
+        val workout = Workout(1, sets, "Спина и грудь", day = start.toLocalDate(), startedAt = start, live = true)
+        val clock = WorkoutTestClock().apply { set("2026-11-30T18:42:00") }
+        val state = WorkoutState(list = listOf(workout), opened = 1, clock = clock,
+            history = WorkoutHistory(1, workout.day, mapOf(bench to prev(PreviousSet("55", "8")))),
+            activeExercises = ActiveWorkoutExercises(expanded = mapOf(bench to true, row to true)))
+        val screen = ui.setScreenshotContent(mode, training = true) { WorkoutContent(state, {}) }
+        ui.onNodeWithTag("first-time-badge").assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        ui.onNodeWithText("Впервые! Новое упражнение в вашем дневнике")
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertTrue("Строк при ${width} dp: ${layout.lineCount}", layout.lineCount <= if (width == 393) 1 else 2)
+        assertFalse(layout.hasVisualOverflow)
+        ui.onNodeWithText("55 кг × 8").assertIsDisplayed()
+        screen.captureScreen("first-time-cards-$width-${mode.name.lowercase()}.png").recycle()
+    }
 }

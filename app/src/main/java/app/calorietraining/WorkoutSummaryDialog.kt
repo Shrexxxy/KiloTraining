@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +49,7 @@ import java.time.format.DateTimeFormatter
 
 internal data class WorkoutSummaryData(
     val comparisons: List<ExerciseComparison>,
+    val firstTime: List<String>,
     val muscles: MuscleLoad,
     val volumeHistory: List<Workout>,
     val records: List<String>,
@@ -61,6 +63,7 @@ internal fun rememberWorkoutSummary(workout: Workout, workouts: List<Workout>): 
     val history = remember(workout, workouts) { workout.volumeHistory(workouts) }
     val records = remember(workout, workouts) { workout.workoutRecords(workouts) }
     var comparisons by remember(workout, workouts) { mutableStateOf(emptyList<ExerciseComparison>()) }
+    var firstTime by remember(workout, workouts) { mutableStateOf(emptyList<String>()) }
     var muscles by remember(workout) { mutableStateOf(initialMuscles) }
     LaunchedEffect(workout, workouts, app) {
         val (past, load) = withContext(Dispatchers.IO) {
@@ -71,13 +74,20 @@ internal fun rememberWorkoutSummary(workout: Workout, workouts: List<Workout>): 
                     history to muscleLoad(listOf(workout), workout.day) { photoForExercise(it)?.technique ?: custom[it.searchKey()] }
                 }
             } catch (_: SQLException) {
-                emptyMap<String, PreviousExercise?>() to initialMuscles
+                null to initialMuscles
             }
         }
-        comparisons = exercises.map { (name, sets) -> compareExercise(name, sets, past[name]) }
+        if (past != null) {
+            comparisons = exercises.mapNotNull { (name, sets) ->
+                past[name]?.let { compareExercise(name, sets, it) }
+            }
+            firstTime = exercises.mapNotNull { (name, sets) ->
+                name.takeIf { past[name] == null && sets.any { !it.planned } }
+            }
+        }
         muscles = load
     }
-    return WorkoutSummaryData(comparisons, muscles, history, records)
+    return WorkoutSummaryData(comparisons, firstTime, muscles, history, records)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -144,7 +154,7 @@ internal fun WorkoutSummaryDialog(
                     HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
                         val blocks = when (page) {
                             0 -> overviewBlocks(workout, summary.muscles)
-                            1 -> comparisonBlocks(summary.comparisons)
+                            1 -> comparisonBlocks(summary)
                             2 -> volumeBlocks(workout, summary)
                             else -> nextBlocks(workout, onSaveTemplate, onRepeat)
                         }
@@ -264,10 +274,27 @@ private fun SummaryMuscles(load: MuscleLoad, height: Dp, showCaptions: Boolean =
     }
 }
 
-private fun comparisonBlocks(comparisons: List<ExerciseComparison>): List<SummaryBlock> = buildList {
+private fun comparisonBlocks(summary: WorkoutSummaryData): List<SummaryBlock> = buildList {
     add { SummaryHeading("По сравнению с прошлым разом") }
-    add { ComparisonCounts(comparisons) }
-    comparisons.forEach { comparison -> add { ComparisonCard(comparison) } }
+    if (summary.firstTime.isNotEmpty()) {
+        val names = summary.firstTime.take(3).joinToString()
+        val remaining = summary.firstTime.size - 3
+        val suffix = if (remaining > 0) " …и ещё $remaining" else ""
+        add {
+            Row(Modifier.testTag("summary-first-time"), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FirstExerciseStar()
+                Text("Впервые: $names$suffix", style = MaterialTheme.typography.titleSmall)
+            }
+        }
+        if (summary.comparisons.isEmpty()) {
+            add { Text("В следующий раз здесь будет сравнение", style = MaterialTheme.typography.bodyMedium) }
+        }
+    }
+    if (summary.comparisons.isNotEmpty()) {
+        add { ComparisonCounts(summary.comparisons) }
+        summary.comparisons.forEach { comparison -> add { ComparisonCard(comparison) } }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -296,9 +323,11 @@ private fun ComparisonCard(comparison: ExerciseComparison) {
             if (comparison.current == null) {
                 SecondaryText("Без рабочих подходов")
             } else {
-                ResultLabel(comparison.status.label, comparison.status)
-                comparison.previous?.let { previous ->
-                    SummaryMetric(comparison.previousDay?.caption().orEmpty(), previous.caption())
+                if (comparison.previous == null) {
+                    SecondaryText("В прошлый раз без рабочих подходов")
+                } else {
+                    ResultLabel(comparison.status.label, comparison.status)
+                    SummaryMetric(comparison.previousDay?.caption().orEmpty(), comparison.previous.caption())
                 }
                 SummaryMetric("Сегодня", comparison.current.caption())
                 if (comparison.delta.isNotEmpty()) ResultLabel(comparison.delta, comparison.status)

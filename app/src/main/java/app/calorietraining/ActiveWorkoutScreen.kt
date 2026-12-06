@@ -125,7 +125,8 @@ internal fun ActiveWorkoutBody(
                     }
                     if (expanded) {
                         ExerciseCard(sets, rests, onMuscles, previous = previous, onToggle = toggle,
-                            active = true, pulse = hasNext || (next == null && sets === current), actions = pin, edit = ::edit)
+                            active = true, firstTime = history != null && previous == null && started,
+                            pulse = hasNext || (next == null && sets === current), actions = pin, edit = ::edit)
                     } else {
                         CollapsedWorkoutExercise(sets, previous, toggle, pin)
                     }
