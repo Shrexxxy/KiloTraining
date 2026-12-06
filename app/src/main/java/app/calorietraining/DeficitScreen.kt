@@ -264,7 +264,9 @@ private fun MonthDeficitSummary(totals: DeficitTotals) {
 private fun DeficitRow(day: DeficitDay) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(day.day.caption(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        if (day.eaten == null) Text("нет записей", style = MaterialTheme.typography.bodySmall)
+        if (day.eaten == null) {
+            Text("Нет записей о еде. День не учитывается в статистике.", style = MaterialTheme.typography.bodySmall)
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             DeficitCell("Съедено", day.eaten?.ringNumber())
             DeficitCell("Поддержание", day.maintenance?.toBigDecimal()?.ringNumber(), weight = 1.2f)

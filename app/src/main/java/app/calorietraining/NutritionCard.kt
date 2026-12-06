@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -62,7 +61,11 @@ internal fun calorieGoalStatus(calories: BigDecimal, goal: Int, today: Boolean, 
     }
 }
 
-private data class MacroMetric(val name: String, val total: BigDecimal?, val goal: Int?, val color: Color)
+private data class MacroMetric(val name: String, val total: BigDecimal?, val goal: Int?, val color: Color) {
+    val progress = ringState(total, goal)
+    val totalText = total?.ringNumber() ?: "—"
+    val amountText = goal?.let { "$totalText / ${it.toBigDecimal().ringNumber()} г" } ?: "$totalText г"
+}
 
 /** Показывает итоги питания и прогресс по целям выбранного дня. */
 @Composable
@@ -100,8 +103,11 @@ internal fun NutritionCard(
                     metrics.forEach { MacroProgress(it, Modifier.fillMaxWidth()) }
                 }
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    metrics.forEach { MacroProgress(it, Modifier.weight(1f)) }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MacroRow(metrics) { MetricLabel(it.name, it.color) }
+                    MacroRow(metrics) { Text(it.amountText, style = MaterialTheme.typography.labelLarge) }
+                    if (metrics.any { it.progress != null }) MacroRow(metrics) { MacroBar(it) }
+                    if (metrics.any { it.progress?.over != null }) MacroRow(metrics) { MacroExcess(it) }
                 }
             }
         }
@@ -131,31 +137,41 @@ private fun CalorieSummary(calories: BigDecimal, goal: Int?, today: Boolean, col
 }
 
 @Composable
+private fun MacroRow(metrics: List<MacroMetric>, content: @Composable (MacroMetric) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        metrics.forEach { metric -> Box(Modifier.weight(1f)) { content(metric) } }
+    }
+}
+
+@Composable
 private fun MacroProgress(metric: MacroMetric, modifier: Modifier) {
-    val state = ringState(metric.total, metric.goal)
-    val total = metric.total?.ringNumber() ?: "—"
-    val amount = metric.goal?.let { "$total / ${it.toBigDecimal().ringNumber()} г" } ?: "$total г"
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         MetricLabel(metric.name, metric.color)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(amount, Modifier.alignByBaseline(), style = MaterialTheme.typography.labelLarge)
-            state?.over?.let {
-                Text("+${it.toBigDecimal().ringNumber()}", Modifier.alignByBaseline(), color = metric.color,
-                    style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        if (state != null) {
-            val goal = "${metric.name} ${metric.total?.ringNumber() ?: "нет данных"} из ${metric.goal} г"
-            val description = state.over?.let { "$goal, сверх ${it.toBigDecimal().ringNumber()} г" } ?: goal
-            LinearProgressIndicator(
-                progress = { state.fraction.coerceAtMost(1f) },
-                modifier = Modifier.fillMaxWidth().height(5.dp).testTag("nutrition-macro-progress")
-                    .semantics { contentDescription = description },
-                color = metric.color, trackColor = MaterialTheme.colorScheme.outlineVariant,
-                strokeCap = StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {},
-            )
-        }
+        Text(metric.amountText, style = MaterialTheme.typography.labelLarge)
+        MacroBar(metric)
+        MacroExcess(metric)
     }
+}
+
+@Composable
+private fun MacroBar(metric: MacroMetric) {
+    val state = metric.progress ?: return
+    val total = if (metric.total != null) metric.totalText else "нет данных"
+    val goal = "${metric.name} $total из ${metric.goal} г"
+    val description = state.over?.let { "$goal, сверх ${it.toBigDecimal().ringNumber()} г" } ?: goal
+    LinearProgressIndicator(
+        progress = { state.fraction.coerceAtMost(1f) },
+        modifier = Modifier.fillMaxWidth().height(5.dp).testTag("nutrition-macro-progress")
+            .semantics { contentDescription = description },
+        color = metric.color, trackColor = MaterialTheme.colorScheme.outlineVariant,
+        strokeCap = StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {},
+    )
+}
+
+@Composable
+private fun MacroExcess(metric: MacroMetric) {
+    val excess = metric.progress?.over ?: return
+    Text("+${excess.toBigDecimal().ringNumber()}", color = metric.color, style = MaterialTheme.typography.labelMedium)
 }
 
 @Composable
@@ -174,7 +190,7 @@ internal fun NutrientDot(color: Color) {
 @Composable
 private fun CalorieRing(calories: BigDecimal, goal: Int, color: Color) {
     val fraction = requireNotNull(ringState(calories, goal)).fraction
-    val contrast = if (LocalDiaryDark.current) Color.White else MaterialTheme.colorScheme.onSurface
+    val overflowColor = if (LocalDiaryDark.current) Color(0xFFFFC067) else Color(0xFFB22D4D)
     val description = "Калории ${calories.ringNumber(false)} из $goal ккал"
     Canvas(Modifier.size(88.dp).testTag("nutrition-calorie-ring").semantics {
         contentDescription = description
@@ -197,7 +213,6 @@ private fun CalorieRing(calories: BigDecimal, goal: Int, color: Color) {
             val tip = center + Offset(cos(radians).toFloat(), sin(radians).toFloat()) * radius
             val shadowCenter = tip + Offset(-sin(radians).toFloat(), cos(radians).toFloat()) * 2.dp.toPx()
             val shadowRadius = 8.dp.toPx()
-            val overflowColor = lerp(color, contrast, .45f)
             if (fraction == 2f) drawCircle(overflowColor, radius, style = overflowStroke)
             drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = .72f), Color.Transparent),
                 shadowCenter, shadowRadius), shadowRadius, shadowCenter)

@@ -1,11 +1,14 @@
 package app.calorietraining
 
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Assert.*
 import org.junit.Rule
@@ -13,7 +16,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "ru-rRU-w360dp-h800dp")
@@ -74,6 +81,44 @@ class NutritionRingsTest {
         ui.onNodeWithText("сверх 300 ккал").assertIsDisplayed()
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun lightThemeUsesCoralForCalorieOverflow() =
+        checkOverflowColors(ThemeMode.LIGHT, 0xFF2B6E5C.toInt(), 0xFFB22D4D.toInt())
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun darkThemeUsesAmberForCalorieOverflow() =
+        checkOverflowColors(ThemeMode.DARK, 0xFFA6DCC8.toInt(), 0xFFFFC067.toInt())
+
+    private fun checkOverflowColors(mode: ThemeMode, baseColor: Int, overflowColor: Int) {
+        val calories = mutableIntStateOf(2500)
+        val screen = ui.setScreenshotContent(mode) {
+            NutritionCard(calories.intValue.toBigDecimal(), Macros(), DailyGoals(2000), hasEntries = true, today = true) {}
+        }
+        val ring = ui.onNodeWithTag("nutrition-calorie-ring")
+        val center = ring.fetchSemanticsNode().boundsInRoot.center
+        val radius = with(ui.density) { 36.dp.toPx() }
+        fun pixel(bitmap: android.graphics.Bitmap, angle: Double): Int = bitmap.getPixel(
+            (center.x + cos(angle) * radius).roundToInt(),
+            (center.y + sin(angle) * radius).roundToInt(),
+        )
+        val quarter = screen.captureScreen("calorie-overflow-${mode.name.lowercase()}-quarter.png")
+        try {
+            assertEquals("Дуга сверх цели", overflowColor, pixel(quarter, -Math.PI / 4))
+            assertEquals("Участок кольца после дуги", baseColor, pixel(quarter, Math.PI / 4))
+        } finally {
+            quarter.recycle()
+        }
+
+        ui.runOnIdle { calories.intValue = 4500 }
+        ui.onNodeWithText("сверх 2\u00a0500 ккал").assertIsDisplayed()
+        val full = screen.captureScreen("calorie-overflow-${mode.name.lowercase()}-full.png")
+        try {
+            assertEquals("Замкнутый второй оборот", overflowColor, pixel(full, Math.PI))
+        } finally {
+            full.recycle()
+        }
+    }
+
     @Test fun withoutGoalsOnlyLegendAppears() {
         show(DailyGoals())
         ui.onNodeWithTag("nutrition-calorie-ring").assertDoesNotExist()
@@ -108,6 +153,23 @@ class NutritionRingsTest {
         ui.onAllNodesWithTag("nutrition-macro-progress").assertCountEquals(3)
         for (text in listOf("1 362", " / 1 880", "осталось 518 ккал", "51 / 130 г", "+1", "175 / 300 г")) {
             ui.onNodeWithText(text).assertIsDisplayed()
+        }
+    }
+
+    @Config(qualifiers = "ru-rRU-w393dp-h850dp")
+    @Test fun macroExcessStaysBelowAlignedBarsWhenTotalsDiffer() {
+        val food = entry(2772).copy(macros = Macros("166", "83", "338"))
+        show(DailyGoals(1910, MacroGoals(138, 65, 193)), listOf(food))
+
+        val indicators = ui.onAllNodesWithTag("nutrition-macro-progress").fetchSemanticsNodes()
+        // Material 3 расширяет область доступности. Здесь нужны границы самой полоски.
+        val bars = ui.runOnIdle { indicators.map { it.layoutInfo.coordinates.boundsInRoot() } }
+        assertEquals(3, bars.size)
+        assertEquals("Полоски БЖУ на одной высоте", 1, bars.map { it.top }.distinct().size)
+        for ((bar, label) in bars.zip(listOf("+28", "+18", "+145"))) {
+            val excess = ui.onNodeWithText(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("$label ниже своей полоски", excess.top >= bar.bottom)
+            assertTrue("$label в том же столбце", excess.left >= bar.left && excess.right <= bar.right)
         }
     }
 

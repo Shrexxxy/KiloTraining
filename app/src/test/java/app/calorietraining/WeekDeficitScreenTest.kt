@@ -95,6 +95,8 @@ class WeekDeficitScreenTest {
         ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
         ui.onNodeWithContentDescription("07.12, нет записей еды").assertIsDisplayed()
         ui.onNodeWithContentDescription("13.12, будущий день").assertIsDisplayed()
+        ui.onAllNodesWithText("Нет записей о еде. День не учитывается в статистике.")
+            .onFirst().assertIsDisplayed().assert(!hasClickAction())
     }
 
     @Test fun savesWeightAndUsesItWhenTheFoodDayIsFinished() {
