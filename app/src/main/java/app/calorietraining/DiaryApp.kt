@@ -108,11 +108,10 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     }
     val workout: WorkoutViewModel = viewModel(key = "workout-${backupState.revision}") { WorkoutViewModel(app) }
     val workoutState by workout.uiState.collectAsStateWithLifecycle()
-    var showingDeficit by rememberSaveable { mutableStateOf(false) }
     val editing = when (tab) {
         "Тренировки" -> workoutState.draft != null
         "Питание" -> foodState.draft != null || foodState.scanning || foodState.recipes != null || foodState.addingMeal != null
-        else -> showingDeficit
+        else -> false
     }
     var refreshWeightGoal by rememberSaveable { mutableStateOf(false) }
     var requestedDay by rememberSaveable { mutableStateOf<String?>(null) }
@@ -187,9 +186,6 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                     }
                 )
                 else if (tab == "Главная") HomeScreen(app, workoutState, home = home,
-                    showingDeficit = showingDeficit,
-                    openDeficit = { showingDeficit = true },
-                    closeDeficit = { showingDeficit = false },
                     onWeightGoalApplied = { refreshWeightGoal = true },
                     openNutrition = { day ->
                         selectTab("Питание")

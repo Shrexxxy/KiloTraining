@@ -55,9 +55,6 @@ internal fun HomeScreen(
     addFood: (LocalDate, Meal) -> Unit,
     openWorkout: (Workout?) -> Unit,
     home: HomeData = remember { HomeData() },
-    showingDeficit: Boolean = false,
-    openDeficit: () -> Unit = {},
-    closeDeficit: () -> Unit = {},
     onWeightGoalApplied: () -> Unit = {},
 ) {
     val clock = workout.clock
@@ -95,11 +92,6 @@ internal fun HomeScreen(
     }
 
     val scroll = rememberScrollState()
-    if (showingDeficit) {
-        DeficitScreen(history, closeDeficit)
-        return
-    }
-
     Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
         Column(
             Modifier.fillMaxSize().padding(insets).verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 16.dp + LocalDiaryNavigationClearance.current),
@@ -131,7 +123,7 @@ internal fun HomeScreen(
                 })
             }
             TrainingCard(calendar, workout, openWorkout)
-            history?.let { WeekCard(it, openDeficit) }
+            history?.let { WeekCard(it) }
             DelayedProgress(!loadError && home.nutrition == null)
             if (loadError) {
                 Text("Не удалось загрузить сводку", color = MaterialTheme.colorScheme.error)
