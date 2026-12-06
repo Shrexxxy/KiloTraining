@@ -329,27 +329,15 @@ private fun WeightCard(today: LocalDate, state: WeightGoalState, save: suspend (
             if (current == null) Text("Вес ещё не записан")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 progress.start?.let { WeightMetric("Старт", it, Modifier.weight(1f)) }
-                current?.let { WeightMetric("Текущий", it, Modifier.weight(1f)) }
+                if (current != null) {
+                    WeightMetric("Текущий", current, Modifier.weight(1f).testTag("weight-current")) {
+                        progress.start?.let {
+                            val alignment = if (progress.target == null) Alignment.End else Alignment.CenterHorizontally
+                            WeightChange(current - it, alignment)
+                        }
+                    }
+                }
                 progress.target?.let { WeightMetric("Цель", it, Modifier.weight(1f)) }
-            }
-
-            val start = progress.start
-            if (current != null && start != null) {
-                val delta = current - start
-                val change = when (delta.signum()) {
-                    1 -> "+${delta.display()} кг"
-                    -1 -> "−${delta.abs().display()} кг"
-                    else -> "без изменений"
-                }
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = .12f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Text(change, Modifier.semantics {
-                        contentDescription = "Изменение от стартового веса: $change"
-                    }.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
-                }
             }
 
             if (progress.achieved) Text("Цель достигнута", style = MaterialTheme.typography.bodyMedium)
@@ -394,10 +382,36 @@ private fun WeightCard(today: LocalDate, state: WeightGoalState, save: suspend (
 }
 
 @Composable
-private fun WeightMetric(label: String, weight: BigDecimal, modifier: Modifier) {
+private fun WeightMetric(
+    label: String,
+    weight: BigDecimal,
+    modifier: Modifier,
+    change: @Composable () -> Unit = {},
+) {
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("${weight.display()} кг", style = MaterialTheme.typography.titleLarge)
+        change()
+    }
+}
+
+@Composable
+private fun WeightChange(delta: BigDecimal, overflowAlignment: Alignment.Horizontal) {
+    val change = when (delta.signum()) {
+        1 -> "+${delta.display()} кг"
+        -1 -> "−${delta.abs().display()} кг"
+        else -> "без изменений"
+    }
+    Surface(
+        // Под соседними значениями свободно: используем место для крупного текста.
+        modifier = Modifier.wrapContentWidth(overflowAlignment, unbounded = true).padding(top = 8.dp),
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = .12f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Text(change, Modifier.semantics {
+            contentDescription = "Изменение от стартового веса: $change"
+        }.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
     }
 }
 
