@@ -16,7 +16,11 @@ class FoodCategoryTest {
             "Говядина тушёная" to FoodCategory.MEAT, "Огурцы солёные" to FoodCategory.CUCUMBER,
             "Морковь по-корейски" to FoodCategory.CARROT, "Картофель отварной" to FoodCategory.POTATO,
             "Яблоко зелёное" to FoodCategory.FRUIT, "Лук репчатый" to FoodCategory.VEGETABLES,
-            "Греча" to FoodCategory.GRAINS,
+            "Греча" to FoodCategory.GRAINS, "Курага" to FoodCategory.FRUIT, "Лимонад" to FoodCategory.DRINKS,
+            "Чай с лимоном" to FoodCategory.DRINKS, "Кофе с молоком" to FoodCategory.DRINKS,
+            "Апельсиновый сок" to FoodCategory.DRINKS, "Томатный сок" to FoodCategory.DRINKS,
+            "Куриная печень" to FoodCategory.CHICKEN, "Печень говяжья" to FoodCategory.MEAT,
+            "Печенье овсяное" to FoodCategory.SWEETS,
         )
         for ((name, expected) in cases) assertEquals(name, expected, foodCategory(name, ""))
     }

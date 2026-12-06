@@ -4,6 +4,6 @@
     android:viewportWidth="960" android:viewportHeight="960">
     <group android:rotation="45" android:pivotX="480" android:pivotY="480">
     <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-        android:pathData="M370,210a110,110 0 0,1 110,-110h0a110,110 0 0,1 110,110v540a110,110 0 0,1 -110,110h0a110,110 0 0,1 -110,-110ZM450,210a30,30 0 0,1 30,-30h0a30,30 0 0,1 30,30v540a30,30 0 0,1 -30,30h0a30,30 0 0,1 -30,-30Z" />
+        android:pathData="M340,200a140,140 0 0,1 140,-140h0a140,140 0 0,1 140,140v560a140,140 0 0,1 -140,140h0a140,140 0 0,1 -140,-140ZM448,260a32,32 0 1,0 64,0a32,32 0 1,0 -64,0ZM448,480a32,32 0 1,0 64,0a32,32 0 1,0 -64,0ZM448,700a32,32 0 1,0 64,0a32,32 0 1,0 -64,0Z" />
     </group>
 </vector>

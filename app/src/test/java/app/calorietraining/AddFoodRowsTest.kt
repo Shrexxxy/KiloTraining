@@ -123,6 +123,20 @@ class AddFoodRowsTest {
         screen.captureScreen("food-rows-products-dark-393.png").recycle()
     }
 
+    @Test fun drawnCategoryIconsDark() = drawnIcons(ThemeMode.DARK)
+    @Test fun drawnCategoryIconsLight() = drawnIcons(ThemeMode.LIGHT)
+
+    private fun drawnIcons(mode: ThemeMode) {
+        val screen = ui.setScreenshotContent(mode) {
+            FoodLibrary(listOf("Сыр Российский", "Огурцы свежие", "Морковь", "Картофель", "Помидоры черри", "Куриное филе")
+                .map { FoodDraft(name = it, energy = "100") }, {}, {}, search = {}, online = CatalogSearch.Idle)
+        }
+        for (tag in listOf("cheese", "cucumber", "carrot", "potato", "tomato", "chicken")) {
+            ui.onNodeWithTag("food-icon-$tag", useUnmergedTree = true).assertIsDisplayed()
+        }
+        screen.captureScreen("food-rows-drawn-icons-${mode.name.lowercase()}.png").recycle()
+    }
+
     private val field get() = ui.onNodeWithTag("diary-field", useUnmergedTree = true)
     private val progress get() = ui.onNodeWithContentDescription("Идёт поиск", useUnmergedTree = true)
 
