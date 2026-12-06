@@ -111,6 +111,7 @@ internal fun NextSetCard(set: SetDraft, enabled: Boolean, edit: () -> Unit, comp
 internal fun ExerciseCard(
     sets: List<SetDraft>,
     rests: Map<Long?, Duration>,
+    setColumnTitle: String,
     onMuscles: (String) -> Unit,
     readOnly: Boolean = false,
     previous: PreviousExercise? = null,
@@ -163,7 +164,7 @@ internal fun ExerciseCard(
                     Text("Впервые! Новое упражнение в вашем дневнике", style = MaterialTheme.typography.labelMedium)
                 }
             }
-            SetComparisonTable(sets, previous, rests, readOnly, isNew, active = active, pulse = pulse,
+            SetComparisonTable(sets, previous, rests, readOnly, setColumnTitle, isNew, active = active, pulse = pulse,
                 onEdit = edit, onAdd = { edit(sets.draftForNewSet()) })
         }
     }

@@ -84,13 +84,15 @@ class WorkoutFlowTest {
     }
 
     @Test fun startCreatesLiveWorkoutAndOnlyOneCanRun() {
+        clock.set("2026-11-23T18:42:31")
         show()
         ui.onNodeWithText("Добавить прошедшую тренировку").assertIsEnabled()
         ui.onNodeWithText("Начать тренировку").performClick()
         ui.onNodeWithText("Без шаблона").performClick()
         await("Завершить тренировку")
+        ui.onNodeWithText("0:00").assertIsDisplayed()
         FoodStore(app).use { store ->
-            assertEquals(listOf("2026-11-23", "2026-11-23T19:05", "1", null),
+            assertEquals(listOf("2026-11-23", "2026-11-23T18:42:31", "1", null),
                 store.row("SELECT day,started_at,live,finished_at FROM workout"))
         }
         ui.headerBack()
@@ -98,6 +100,57 @@ class WorkoutFlowTest {
         ui.onNodeWithText("Идёт тренировка").assertIsDisplayed()
         ui.onNodeWithText("Добавить прошедшую тренировку").assertDoesNotExist()
         ui.onNodeWithText("Начать тренировку").assertDoesNotExist()
+    }
+
+    @Test fun templateWorkoutTimerStartsAtZero() {
+        clock.set("2026-11-23T18:42:31")
+        FoodStore(app).use { store ->
+            val source = store.newWorkout(LocalDate.parse("2026-11-20"))
+            store.saveSet(source, SetDraft(exercise = "Жим", weight = "60", reps = "8"))
+            store.saveTemplate(source, "Верх А")
+        }
+        show()
+        ui.onNodeWithText("Начать тренировку").performClick()
+        ui.onNodeWithText("Верх А").performClick()
+        await("Завершить тренировку")
+        ui.onNodeWithText("0:00").assertIsDisplayed()
+        FoodStore(app).use { store ->
+            assertEquals(listOf("2026-11-23T18:42:31"), store.row("SELECT started_at FROM workout WHERE live=1"))
+        }
+    }
+
+    @Test fun legacyStartShowsMinuteAndTimerWithoutRewritingStoredTime() {
+        clock.set("2026-11-23T19:00:31")
+        val id = FoodStore(app).use { it.fixture("Силовая", "2026-11-23T18:42", live = true) }
+        show()
+        awaitActiveWorkoutCard().performClick()
+        await("18:31").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Действия тренировки").performClick()
+        ui.onNodeWithText("18:42").assertIsDisplayed()
+        FoodStore(app, clock = clock).use { store ->
+            assertEquals(listOf("2026-11-23T18:42"), store.row("SELECT started_at FROM workout WHERE id=$id"))
+            store.finishWorkout(id)
+            assertEquals(listOf("2026-11-23T18:42", "19"),
+                store.row("SELECT started_at,minutes FROM workout WHERE id=$id"))
+        }
+    }
+
+    @Test fun manualStartEditStoresMinutesAndDisplaysTheSelectedTime() {
+        val id = FoodStore(app).use { it.fixture("Силовая", "2026-11-21T18:42:31") }
+        val model = WorkoutViewModel(app, clock)
+        show(model)
+        reveal("Силовая").performClick()
+        reveal("Начало").assertIsDisplayed()
+        ui.onNodeWithText("18:42").assertExists()
+        ui.onNodeWithText("18:42:31", substring = true).assertDoesNotExist()
+        ui.onNodeWithText("Начало").performClick()
+        ui.onNodeWithText("Часы").performTextReplacement("17")
+        ui.onNodeWithText("Минуты").performTextReplacement("05")
+        ui.onNodeWithText("Сохранить").performClick()
+        await("17:05").assertIsDisplayed()
+        FoodStore(app).use { store ->
+            assertEquals(listOf("2026-11-21T17:05"), store.row("SELECT started_at FROM workout WHERE id=$id"))
+        }
     }
 
     @Test fun recordingUsesSelectedPastDateAndTime() {

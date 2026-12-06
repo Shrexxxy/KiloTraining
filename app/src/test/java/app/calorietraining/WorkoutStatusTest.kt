@@ -595,7 +595,7 @@ class WorkoutStatusTest {
                 MaterialTheme {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         names.forEach { name ->
-                            ExerciseCard(listOf(SetDraft(1, name, name, "60", "8")), emptyMap(), {}, edit = {})
+                            ExerciseCard(listOf(SetDraft(1, name, name, "60", "8")), emptyMap(), "Сегодня", {}, edit = {})
                         }
                     }
                 }

@@ -58,6 +58,60 @@ class WorkoutListTest {
         }
     }
 
+    @Test fun workoutFeedSortsMixedStartPrecisionsWithinTheSameDay() {
+        FoodStore(app).use { store ->
+            val last = store.fixture("Последняя", "2026-12-05T18:43")
+            val first = store.fixture("Первая", "2026-12-05T18:42")
+            val middle = store.fixture("Вторая", "2026-12-05T18:42:10")
+            assertEquals(listOf(last, middle, first), store.workouts().map { it.id })
+        }
+    }
+
+    @Test fun movingWorkoutPreservesBothStartPrecisions() {
+        FoodStore(app).use { store ->
+            val date = LocalDate.parse("2026-12-04")
+            for (time in listOf("18:42", "18:42:31")) {
+                val id = store.fixture("Силовая", "2026-12-05T$time")
+                store.moveWorkout(id, date)
+                assertEquals(listOf(date.toString(), "${date}T$time"),
+                    store.row("SELECT day,started_at FROM workout WHERE id=$id"))
+                assertEquals(LocalDateTime.parse("${date}T$time"), store.workouts(session = id).single().startedAt)
+            }
+        }
+    }
+
+    @Test fun repeatingWorkoutStoresClockSecondsEvenThoughItIsNotLive() {
+        val clock = WorkoutTestClock().apply { set("2026-12-06T18:42:31") }
+        FoodStore(app, clock = clock).use { store ->
+            val source = store.fixture("Силовая", "2026-12-03T18:42")
+            val date = LocalDate.parse("2026-12-04")
+            val id = store.repeatWorkout(store.workouts(session = source).single(), date)
+            assertEquals(listOf("2026-12-04T18:42:31", "0"),
+                store.row("SELECT started_at,live FROM workout WHERE id=$id"))
+        }
+    }
+
+    @Test fun backupsRoundTripBothStartPrecisionsAsStored() {
+        FoodStore(app).use { source ->
+            val starts = listOf("2026-12-05T18:42", "2026-12-05T18:42:31")
+            val ids = starts.map { source.fixture("Силовая", it) }
+            val backup = source.backup()
+            val json = JSONObject(backup)
+            assertEquals("calorietraining/22", json.getString("format"))
+            val rows = json.getJSONArray("workout")
+            assertEquals(starts, (0 until rows.length()).map { rows.getJSONObject(it).getString("started_at") })
+            FoodStore(app, "mixed-precision").use { restored ->
+                restored.readBackup(backup.reader())
+                assertEquals(starts, ids.map {
+                    restored.row("SELECT started_at FROM workout WHERE id=$it").single()
+                })
+                assertEquals(starts.map(LocalDateTime::parse), ids.map {
+                    restored.workouts(session = it).single().startedAt
+                })
+            }
+        }
+    }
+
     @Test fun backup13KeepsDatesAndSets() {
         val backup = """{"format":"calorietraining/13","workout":[{"id":"7","day":"2026-11-20","title":"Старая","minutes":"30"}],
             "lifting":[{"id":"8","session":"7","exercise_group":"bench","exercise":"Жим","weight":"40","reps":"10","planned":"0","warmup":"0"}],

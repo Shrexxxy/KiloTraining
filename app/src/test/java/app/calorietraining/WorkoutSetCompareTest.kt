@@ -181,10 +181,13 @@ class WorkoutSetCompareTest {
         ui.onNodeWithTag("first-time-badge").assertDoesNotExist()
     }
 
-    @Test fun finishedFirstExerciseHasOnlyTodayColumnAndNoBadge() {
+    @Test fun finishedFirstExerciseHasOnlyDatedColumnAndNoBadge() {
+        clock.set("2026-12-06T19:00")
         val (first, later) = FoodStore(app, clock = clock).use { store ->
-            val initial = store.fixture("Первая тренировка", "2026-11-27T18:00")
-            val later = store.fixture("Повторная", start.toString())
+            val initial = store.fixture("Первая тренировка", "2026-12-05T18:00:31", live = true)
+            store.finishWorkout(initial, LocalDateTime.parse("2026-12-05T18:30"))
+            store.moveWorkout(initial, LocalDate.parse("2026-12-04"))
+            val later = store.fixture("Повторная", "2026-12-06T18:00")
             store.saveSet(initial, t(1, "25", "10").copy(id = null))
             store.saveSet(later, t(2, "35", "8").copy(id = null))
             initial to later
@@ -195,7 +198,8 @@ class WorkoutSetCompareTest {
         reveal(hasText("Первая тренировка")).performClick()
         model.awaitHistory(first)
         reveal(hasText("25 кг × 10")).assertExists()
-        ui.onNodeWithText("Сегодня").assertExists()
+        ui.onNodeWithText("4 дек.").assertIsDisplayed()
+        ui.onNodeWithText("Сегодня").assertDoesNotExist()
         ui.onNodeWithText("Было").assertDoesNotExist()
         ui.onNodeWithTag("compare-row-0").assert(!hasAnyDescendant(hasText("—")))
         ui.onNodeWithTag("first-time-badge").assertDoesNotExist()

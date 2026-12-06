@@ -38,6 +38,23 @@ class WorkoutSetCompareScreenshotTest {
         }.captureScreen("set-compare-$name-${mode.name.lowercase()}.png")
     }
 
+    @Test
+    @Config(qualifiers = "ru-rRU-w320dp-h800dp")
+    fun pastWorkoutShowsYearInComparisonColumn() {
+        val date = LocalDate.parse("2025-12-04")
+        val workout = Workout(1, listOf(set(1, bench, "60", "10")), "Спина и грудь", day = date,
+            startedAt = date.atTime(18, 42, 31))
+        val clock = WorkoutTestClock().apply { set("2026-12-06T19:00") }
+        val state = WorkoutState(list = listOf(workout), opened = 1, clock = clock,
+            history = WorkoutHistory(1, date, mapOf(bench to PreviousExercise(date.minusDays(2),
+                listOf(PreviousSet("55", "8")))), setOf(bench)))
+        val screen = ui.setScreenshotContent(ThemeMode.DARK, training = true) { WorkoutContent(state, {}) }
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("60 кг × 10"))
+        ui.onNodeWithText("4 дек. 2025").assertIsDisplayed()
+        ui.onNodeWithText("Было").assertIsDisplayed()
+        screen.captureScreen("set-compare-past-year-320-dark.png").recycle()
+    }
+
     private val standard = listOf(set(1, bench, "20", "25", warmup = true), set(2, bench, "60", "10"),
         set(3, pullups, "", "8"), set(4, pullups, "", "7"))
     private val standardHistory = mapOf(

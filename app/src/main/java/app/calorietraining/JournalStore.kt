@@ -218,7 +218,7 @@ fun FoodStore.setDuration(session: Long, minutes: Int?) {
 
 fun FoodStore.newWorkout(day: LocalDate): Long = writableDatabase.insertOrThrow("workout",null,ContentValues().apply { put("day",day.toString()) })
 
-internal fun FoodStore.newWorkout(start: LocalDateTime, live: Boolean): Long {
+internal fun FoodStore.newWorkout(start: LocalDateTime, live: Boolean, withSeconds: Boolean = true): Long {
     var session = 0L
     writableDatabase.atomic {
         if (live) {
@@ -229,7 +229,7 @@ internal fun FoodStore.newWorkout(start: LocalDateTime, live: Boolean): Long {
         }
         if (session == 0L) session = writableDatabase.insertOrThrow("workout", null, ContentValues().apply {
             put("day", start.toLocalDate().toString())
-            put("started_at", start.format(workoutMinuteFormat))
+            put("started_at", start.format(if (withSeconds) workoutSecondFormat else workoutMinuteFormat))
             put("live", if (live) 1 else 0)
         })
     }
