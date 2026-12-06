@@ -57,17 +57,12 @@ internal fun ActiveWorkoutMenu(
         IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = "Действия тренировки" }) {
             Text("⋯", style = MaterialTheme.typography.headlineSmall)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Дата и время") },
-                trailingIcon = time?.let { { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
-                onClick = { open = false; onTime() })
-            DropdownMenuItem(text = { Text("Повторить тренировку") }, enabled = canRepeat,
-                onClick = { open = false; onRepeat() })
-            DropdownMenuItem(text = { Text("Сохранить как шаблон") }, enabled = canSaveTemplate,
-                onClick = { open = false; onSaveTemplate() })
-            HorizontalDivider()
-            DropdownMenuItem(text = { Text("Удалить тренировку", color = MaterialTheme.colorScheme.error) },
-                onClick = { open = false; onDelete() })
+        KiloMenu(expanded = open, onDismissRequest = { open = false }) {
+            KiloMenuItem("Дата и время", value = time, onClick = { open = false; onTime() })
+            KiloMenuItem("Повторить тренировку", enabled = canRepeat, onClick = { open = false; onRepeat() })
+            KiloMenuItem("Сохранить как шаблон", enabled = canSaveTemplate, onClick = { open = false; onSaveTemplate() })
+            KiloMenuDivider()
+            KiloMenuItem("Удалить тренировку", destructive = true, onClick = { open = false; onDelete() })
         }
     }
 }
@@ -270,7 +265,7 @@ private fun CollapsedWorkoutExercise(
         val best = old.maxWith(compareBy({ it.weight.amount() ?: BigDecimal.ZERO }, { it.reps.toIntOrNull() ?: 0 }))
         "прошлый раз ${old.size} × ${workoutSetLabel(best.weight, best.reps)}"
     }
-    TintedGlassCard(LocalDiaryAccents.current.workout) {
+    KiloCard {
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(

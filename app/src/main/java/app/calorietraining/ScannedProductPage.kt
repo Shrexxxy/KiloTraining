@@ -193,7 +193,7 @@ private fun TableRow(label: String, unit: String, unitWidth: Dp, value: String, 
 }
 
 @Composable
-private fun NumberField(value: String, accent: Color, tag: String, description: String, modifier: Modifier,
+internal fun NumberField(value: String, accent: Color, tag: String, description: String, modifier: Modifier,
     style: androidx.compose.ui.text.TextStyle, align: TextAlign, ime: ImeAction, change: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }

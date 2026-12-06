@@ -42,7 +42,7 @@ internal fun CalendarWeek.dateRange(): String =
 
 @Composable
 internal fun WeekCard(history: DeficitHistory, openHistory: () -> Unit) {
-    NeutralGlassCard(Modifier.fillMaxWidth(), onClick = openHistory) {
+    KiloCard(Modifier.fillMaxWidth(), onClick = openHistory) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             WeekHeading("Неделя", history.calendar.dateRange())
             WeekOverview(history)
