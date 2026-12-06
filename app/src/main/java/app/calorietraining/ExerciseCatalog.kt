@@ -2,6 +2,7 @@ package app.calorietraining
 
 import android.database.SQLException
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -77,33 +78,67 @@ private val catalogByName = exerciseCatalog.associateBy { it.name }
 
 private val exerciseGroups = listOf("Грудь", "Спина", "Ноги", "Плечи", "Руки", "Пресс")
 
+internal class ExercisePickerState(
+    val query: MutableState<String>,
+    val group: MutableState<String?>,
+    val equipment: MutableState<Equipment?>,
+    val groupScroll: ScrollState,
+    val equipmentScroll: ScrollState,
+    val listState: LazyListState,
+    private val listGeneration: MutableState<Int>,
+) {
+    val atListStart: Boolean
+        get() = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+
+    fun resetListAtStart() {
+        // Без сброса список при сортировке удержит прежнюю первую строку, даже если она уедет вниз.
+        if (atListStart) listGeneration.value++
+    }
+}
+
 @Composable
-internal fun ExercisePicker(onSelect: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var group by rememberSaveable { mutableStateOf<String?>(null) }
-    var equipment by rememberSaveable { mutableStateOf<Equipment?>(null) }
+internal fun rememberExercisePickerState(): ExercisePickerState {
+    val query = rememberSaveable { mutableStateOf("") }
+    val group = rememberSaveable { mutableStateOf<String?>(null) }
+    val equipment = rememberSaveable { mutableStateOf<Equipment?>(null) }
+    val groupScroll = rememberScrollState()
+    val equipmentScroll = rememberScrollState()
+    val listGeneration = rememberSaveable { mutableStateOf(0) }
+    val listState = rememberSaveable(listGeneration.value, saver = LazyListState.Saver) { LazyListState() }
+    return remember(listState) {
+        ExercisePickerState(query, group, equipment, groupScroll, equipmentScroll, listState, listGeneration)
+    }
+}
+
+@Composable
+internal fun ExercisePicker(
+    onSelect: (String) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    state: ExercisePickerState = rememberExercisePickerState(),
+) {
+    var query by state.query
+    var group by state.group
+    var equipment by state.equipment
     var details by rememberSaveable { mutableStateOf<String?>(null) }
     val app = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var history by remember { mutableStateOf<ExerciseHistory?>(null) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    // С приходом истории строки переставляются, и прежнее состояние держалось бы за уехавшую вниз первую строку.
-    // Поэтому список, стоящий в начале, получает новое состояние; восстановленная прокрутка остаётся.
-    var listGeneration by rememberSaveable { mutableStateOf(0) }
-    val listState = rememberSaveable(listGeneration, saver = LazyListState.Saver) { LazyListState() }
+    val listState = state.listState
+    // Восстановленная позиция относится к списку, отсортированному по истории.
+    val waitForHistory = remember { !state.atListStart }
     LaunchedEffect(app) {
         try {
             val loaded = withContext(Dispatchers.IO) { FoodStore(app).use { it.exerciseHistory() } }
-            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listGeneration++
+            state.resetListAtStart()
             history = loaded
         } catch (e: SQLException) {
             error = "Не удалось загрузить избранное и историю упражнений"
         }
     }
     val stackActions = LocalDensity.current.fontScale >= 1.5f
-    val groupScroll = rememberScrollState()
-    val equipmentScroll = rememberScrollState()
     details?.let { name ->
         val exercise = catalogByName[name]
         if (exercise != null) ExerciseMusclesScreen(exercise, onBack = { details = null }, modifier = modifier)
@@ -150,7 +185,7 @@ internal fun ExercisePicker(onSelect: (String) -> Unit, onClose: () -> Unit, mod
             resetList()
         }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("Название или группа мышц") })
-        Row(Modifier.fillMaxWidth().horizontalScroll(groupScroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(state.groupScroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DiaryFilterChip(selected = group == null, onClick = {
                 group = null
                 resetList()
@@ -166,7 +201,7 @@ internal fun ExercisePicker(onSelect: (String) -> Unit, onClose: () -> Unit, mod
                 )
             }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(equipmentScroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(state.equipmentScroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Equipment.entries.forEach { value ->
                 DiaryFilterChip(
                     selected = equipment == value,
@@ -197,7 +232,7 @@ internal fun ExercisePicker(onSelect: (String) -> Unit, onClose: () -> Unit, mod
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        LazyColumn(Modifier.weight(1f), state = listState) {
+        if (!waitForHistory || history != null || error != null) LazyColumn(Modifier.weight(1f), state = listState) {
             if (matches.isEmpty()) item { Text("Совпадений нет", Modifier.padding(vertical = 16.dp)) }
             items(matches, key = { it }) { name ->
                 val item = catalogByName[name]

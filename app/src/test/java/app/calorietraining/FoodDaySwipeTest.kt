@@ -194,7 +194,7 @@ class FoodDaySwipeTest {
         val screen = ui.setScreenshotContent { FoodScreen(model = model) }
         ui.awaitUntil(10_000) { model.uiState.value.loaded }
         ui.runOnIdle { model.onEvent(FoodEvent.Day(today)) }
-        ui.awaitUntil(10_000) { model.uiState.value.let { it.day == today && !it.busy } }
+        ui.awaitUntil(10_000) { model.uiState.value.let { it.day == today && !it.busy && it.dayPreviews.size == 4 } }
         awaitDay(today, "Сегодняшний завтрак")
         return screen
     }

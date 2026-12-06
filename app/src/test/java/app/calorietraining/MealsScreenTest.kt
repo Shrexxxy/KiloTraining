@@ -113,9 +113,13 @@ class MealsScreenTest {
                     macros = Macros("5", "3", "22")))
             }
             save(day.minusDays(1), FoodDraft(name = "Банан", energy = "90"))
+            repeat(10) { index ->
+                save(day.minusDays(10L + index), FoodDraft(name = "Продукт $index", energy = "80"))
+            }
         }
         add(Meal.BREAKFAST)
-        ui.onNode(hasText("Из дневника") and isSelectable()).performClick().assertIsSelected()
+        ui.mealList().performScrollToNode(hasText("Показать все"))
+        text("Показать все").performClick()
         assertTrue(text("Овсянка").fetchSemanticsNode().boundsInRoot.top <
             text("Банан").fetchSemanticsNode().boundsInRoot.top)
         text("Овсянка").performClick()
@@ -158,7 +162,7 @@ class MealsScreenTest {
         val yesterday = day.minusDays(1)
         seed { saveMyProduct(MyProduct(name = "Творог", weighted = true, energy = "120")) }
         add(Meal.LUNCH)
-        text("Мои продукты").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("творог")
         text("Творог").performClick()
         text("Сохранить").assertIsNotEnabled()
         text("Порция").assertIsDisplayed()
@@ -186,7 +190,7 @@ class MealsScreenTest {
     @Test fun incompleteSavedProductOpensFullEditor() {
         seed { saveMyProduct(MyProduct(name = "Основа", weighted = true, energy = "")) }
         add(Meal.LUNCH)
-        text("Мои продукты").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("основа")
         text("Основа").performClick()
         text("Ккал на 100 г").assertExists()
         text("Сохранить").assertIsNotEnabled()
@@ -197,7 +201,8 @@ class MealsScreenTest {
         add(Meal.DINNER)
         ui.onNodeWithContentDescription("Сканировать штрихкод").performClick()
         ui.deliverScan("12345678")
-        waitFor("Йогурт")
+        waitFor("Вес порции, г")
+        text("Йогурт").assertIsDisplayed()
         text("Ужин").assertIsSelected()
         text("Вес порции, г").performTextInput("75")
         save("Йогурт", Meal.DINNER)
@@ -209,7 +214,7 @@ class MealsScreenTest {
                 listOf(FoodDraft(name = "Рис", weighted = true, energy = "350", grams = "100"))))
         }
         add(Meal.SNACK)
-        text("Рецепты").performScrollTo().performClick()
+        text("Рецепты").assertIsDisplayed().performClick()
         waitFor("Рисовая каша")
         text("Рисовая каша").performClick()
         text("Порция").assertIsDisplayed()
@@ -251,9 +256,15 @@ class MealsScreenTest {
     }
 
     @Test fun diarySuggestionBackReturnsToLunchWithoutSaving() {
-        seed { save(day.minusDays(1), FoodDraft(name = "Гречка", energy = "165", meal = Meal.LUNCH)) }
+        seed {
+            save(day.minusDays(1), FoodDraft(name = "Гречка", energy = "165", meal = Meal.LUNCH))
+            repeat(11) { index ->
+                save(day.minusDays(2L + index), FoodDraft(name = "Продукт $index", energy = "80"))
+            }
+        }
         add(Meal.LUNCH)
-        ui.onNode(hasText("Из дневника") and isSelectable()).performClick().assertIsSelected()
+        ui.mealList().performScrollToNode(hasText("Показать все"))
+        text("Показать все").performClick()
         text("Гречка").performClick()
         text("Порция").assertIsDisplayed()
         text("Гречка").assertIsDisplayed()

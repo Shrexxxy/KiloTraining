@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -63,6 +64,7 @@ data class FoodUiState(
     val targetWeight: String? = null,
     val dayPreviews: Map<LocalDate, FoodDayPreview> = emptyMap(),
     val openingDay: Boolean = false,
+    val loadingDay: LocalDate? = null,
 )
 
 sealed interface FoodEvent {
@@ -122,6 +124,7 @@ class FoodViewModel internal constructor(
     private val state = MutableStateFlow(FoodUiState())
     val uiState = state.asStateFlow()
     private val daySwipes = Mutex()
+    private var previewsJob: Job? = null
 
     private var unsavedPhoto: String? = null
 
@@ -165,7 +168,7 @@ class FoodViewModel internal constructor(
             FoodEvent.BackFromVenue -> state.value = current.copy(openVenue = null, venueDishes = emptyList(), error = null)
             is FoodEvent.VenuePhoto -> importVenuePhoto(current, event)
             FoodEvent.VenuePhotoFailed -> state.value = current.copy(error = "Не удалось открыть камеру или галерею")
-            FoodEvent.Recipes -> refresh(current.day, showRecipes = true)
+            FoodEvent.Recipes -> if (current.addingMeal != null) openMealRecipes() else refresh(current.day, showRecipes = true)
             FoodEvent.LeaveRecipes -> state.value = current.copy(recipes = null, recipe = null, error = null)
             is FoodEvent.EditRecipe -> editRecipe(current, event.value)
             is FoodEvent.UseRecipeDraft -> updateRecipe(current) {
@@ -215,7 +218,8 @@ class FoodViewModel internal constructor(
             is FoodEvent.ToggleFavorite -> toggleFavorite(event.favorite)
             is FoodEvent.FindFood -> findFood(event.term.trim())
             FoodEvent.BackToEditor -> state.value = current.copy(library = null)
-            FoodEvent.ManageProducts -> state.value = current.copy(managingProducts = true)
+            FoodEvent.ManageProducts -> if (current.library == null) openProducts()
+                else state.value = current.copy(managingProducts = true)
             FoodEvent.LeaveProducts -> state.value = current.copy(managingProducts = false, error = null)
             is FoodEvent.SaveProduct -> changeProducts(sync = true) { saveMyProduct(event.product) }
             is FoodEvent.DeleteProduct -> changeProducts { deleteMyProduct(event.id) }
@@ -337,6 +341,7 @@ class FoodViewModel internal constructor(
                     }
                 }
                 state.value = snapshot
+                if (day != current.day) loadDayPreviews(day)
             } catch (e: SQLException) {
                 state.value = state.value.copy(busy = false, error = "Не удалось загрузить продукты")
             }
@@ -409,6 +414,30 @@ class FoodViewModel internal constructor(
     override fun onCleared() {
         if (!state.value.busy) discardUnsavedPhoto()
         super.onCleared()
+    }
+
+    private fun openMealRecipes() {
+        state.value = state.value.copy(busy = true, error = null)
+        viewModelScope.launch {
+            try {
+                val recipes = withContext(io) { FoodStore(getApplication()).use { it.recipes() } }
+                state.value = state.value.copy(busy = false, recipes = recipes)
+            } catch (_: SQLException) {
+                state.value = state.value.copy(busy = false, error = "Не удалось загрузить рецепты")
+            }
+        }
+    }
+
+    private fun openProducts() {
+        state.value = state.value.copy(busy = true, managingProducts = true, error = null)
+        viewModelScope.launch {
+            try {
+                val products = withContext(io) { FoodStore(getApplication()).use { it.myProducts() } }
+                state.value = state.value.copy(busy = false, myProducts = products)
+            } catch (_: SQLException) {
+                state.value = state.value.copy(busy = false, error = "Не удалось загрузить список продуктов")
+            }
+        }
     }
 
     private fun changeProducts(sync: Boolean = false, change: FoodStore.() -> Unit) {
@@ -534,24 +563,24 @@ class FoodViewModel internal constructor(
     ) {
         val current = state.value
         val pendingPhoto = unsavedPhoto
+        previewsJob?.cancel()
+        val neighbors = previewDates(day)
+        val cached = if (current.loaded && current.day in neighbors) {
+            current.dayPreviews + (current.day to FoodDayPreview(current.rows, current.goals))
+        } else current.dayPreviews
+        val previews = cached.filterKeys { it in neighbors }
         state.value = if (showDayWhileLoading && day != current.day) {
-            val preview = current.dayPreviews[day]
-            val previews = if (current.loaded) current.dayPreviews + (current.day to FoodDayPreview(current.rows, current.goals))
-                else current.dayPreviews
+            val preview = cached[day]
             current.copy(day = day, rows = preview?.rows.orEmpty(), goals = preview?.goals ?: DailyGoals(),
                 loaded = preview != null, busy = true, error = null, confirmingDelete = false,
-                dayPreviews = previews, openingDay = preview == null)
-        } else current.copy(busy = true, error = null, confirmingDelete = false)
+                dayPreviews = previews, openingDay = preview == null, loadingDay = day)
+        } else current.copy(busy = true, error = null, confirmingDelete = false, loadingDay = day)
         viewModelScope.launch {
             try {
                 val snapshot = withContext(io) {
                     FoodStore(getApplication()).use { store ->
                         fun snapshot(): FoodUiState {
                             val profile = store.userProfile()
-                            // Второй сосед нужен, если пользователь продолжает листать до обновления снимка.
-                            val previews = (-2L..2L).filter { it != 0L }.map(day::plusDays).associateWith { date ->
-                                FoodDayPreview(store.entries(date), store.goalsFor(date))
-                            }
                             return FoodUiState(day = day, rows = store.entries(day),
                             goals = store.goalsFor(day), loaded = true, venues = store.venues(), favorites = store.favoriteFoods(),
                             recipes = if (showRecipes) store.recipes() else null,
@@ -575,13 +604,36 @@ class FoodViewModel internal constructor(
                 }
                 if (change == null) discardUnsavedPhoto() else unsavedPhoto = null
                 state.value = snapshot
+                if (state.value.day == day && state.value.loadingDay == null) loadDayPreviews(day)
                 if (sync) {
                     ProductServerSettings.queueChanged()
                     syncProducts()
                 }
             } catch (e: SQLException) {
-                state.value = state.value.copy(busy = false, error = "Не удалось открыть или сохранить дневник. Попробуйте ещё раз.")
+                state.value = state.value.copy(busy = false, loadingDay = null,
+                    error = "Не удалось открыть или сохранить дневник. Попробуйте ещё раз.")
             }
+        }
+    }
+
+    // Запас на второй свайп, пока после первого ещё читается выбранный день.
+    private fun previewDates(day: LocalDate) = listOf(day.minusDays(1), day.plusDays(1), day.minusDays(2), day.plusDays(2))
+
+    private fun loadDayPreviews(day: LocalDate) {
+        previewsJob?.cancel()
+        previewsJob = viewModelScope.launch {
+            val previews = try {
+                withContext(Dispatchers.IO) {
+                    FoodStore(getApplication()).use { store ->
+                        previewDates(day).associateWith { date -> FoodDayPreview(store.entries(date), store.goalsFor(date)) }
+                    }
+                }
+            } catch (e: SQLException) {
+                android.util.Log.w("FoodViewModel", "Не удалось загрузить соседние дни", e)
+                return@launch
+            }
+            val current = state.value
+            if (current.day == day) state.value = current.copy(dayPreviews = previews)
         }
     }
 }

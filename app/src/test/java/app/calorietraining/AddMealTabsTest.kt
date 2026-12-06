@@ -1,18 +1,19 @@
 package app.calorietraining
 
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -21,6 +22,24 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "ru-rRU-w360dp-h800dp")
 class AddMealTabsTest {
     @get:Rule val ui = createComposeRule()
+
+    @Test fun productsManagementOpensFromNutritionHeader() {
+        val app = RuntimeEnvironment.getApplication()
+        FoodStore(app).use { it.saveMyProduct(MyProduct(name = "Домашний хлеб", energy = "210")) }
+        val model = FoodViewModel(app, Dispatchers.IO, { null }) { emptyList() }
+        ui.setScreenshotContent { FoodContent(model.uiState.collectAsState().value, model::onEvent) }
+        ui.awaitUntil(10_000) { model.uiState.value.loaded }
+        val recipes = ui.onNode(hasText("Рецепты") and hasClickAction()).assertIsDisplayed()
+        val products = ui.onNode(hasText("Мои продукты") and hasClickAction()).assertIsDisplayed()
+        val recipeBounds = recipes.getUnclippedBoundsInRoot()
+        val productBounds = products.getUnclippedBoundsInRoot()
+        assertEquals((recipeBounds.top + recipeBounds.bottom).value,
+            (productBounds.top + productBounds.bottom).value, 1f)
+        products.performClick()
+        ui.awaitUntil(10_000) { model.uiState.value.managingProducts && !model.uiState.value.busy }
+        ui.onNodeWithText("Домашний хлеб").assertIsDisplayed()
+        ui.onNodeWithText("Ваши сохранённые карточки продуктов. Здесь их можно изменить или удалить").assertIsDisplayed()
+    }
 
     @Test fun tabsAtDefaultFontScale() = checkTabs(1f)
     @Test fun tabsAtLargeFontScale() = checkTabs(1.3f)
@@ -78,14 +97,18 @@ class AddMealTabsTest {
             }
             CompositionLocalProvider(LocalDensity provides density) {
                 FoodContent(state, { event ->
-                    if (event == FoodEvent.Venues) {
-                        state = state.copy(venueTab = true, venues = listOf(Venue(1, "Тестовое кафе", null, 1)))
+                    state = when (event) {
+                        FoodEvent.Venues -> state.copy(venueTab = true, venues = listOf(Venue(1, "Тестовое кафе", null, 1)))
+                        FoodEvent.LeaveVenues -> state.copy(venueTab = false)
+                        else -> state
                     }
                 })
             }
         }
         ui.onNodeWithText("Добавить · Обед").assertIsDisplayed()
-        val labels = listOf("Всё", "Избранное", "Из дневника", "Мои продукты", "Рецепты", "Заведения")
+        val labels = listOf("Всё", "Избранное", "Рецепты")
+        ui.onAllNodes(isSelectable()).assertCountEquals(3)
+        labels.forEach { ui.onNode(hasText(it) and isSelectable()).assertIsDisplayed() }
         ui.onNodeWithText("Всё").assertIsSelected()
         ui.onNodeWithText("Избранное").performClick()
         ui.onNodeWithText("Отметьте продукт звёздочкой, и он появится здесь").assertIsDisplayed()
@@ -98,8 +121,11 @@ class AddMealTabsTest {
         assertEquals(labels.associateWith { 1 }, lineCounts)
         if (fontScale == 1f) screen.captureScreen("add-meal-tabs-dark.png").recycle()
 
-        ui.onNodeWithText("Заведения").performScrollTo().assertIsDisplayed().performClick()
-        ui.onNodeWithText("Заведения").assertIsSelected()
+        ui.onNodeWithText("Из заведения").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Заведения").assertIsDisplayed()
         ui.onNodeWithText("Тестовое кафе").assertIsDisplayed()
+        ui.headerBack()
+        ui.onNodeWithText("Добавить · Обед").assertIsDisplayed()
+        ui.onNodeWithText("Избранное").assertIsSelected()
     }
 }

@@ -215,6 +215,8 @@ class DiaryNavigationFrostTest {
         val list = ui.mealList()
         val dinner = ui.onNodeWithText("Ужин")
         ui.awaitUntil(10_000) { ui.onAllNodesWithText("Блюдо · Завтрак").fetchSemanticsNodes().isNotEmpty() }
+        // Узел, уже попавший в область списка, не прокручивается, поэтому сначала уходим к последнему приёму.
+        list.performScrollToNode(hasText("Перекус"))
         list.performScrollToNode(hasText("Ужин"))
         fun dinnerButton() = ui.onAllNodesWithText("+ Добавить").fetchSemanticsNodes()
             .first { it.boundsInRoot.top >= dinner.fetchSemanticsNode().boundsInRoot.bottom }.boundsInRoot

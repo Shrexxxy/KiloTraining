@@ -173,7 +173,7 @@ class MyProductsTest {
             })
         }
         ui.addInMeal(Meal.BREAKFAST)
-        ui.onNodeWithText("Мои продукты").performClick()
+        ui.mealList().performScrollToNode(hasText(cheese.name))
         ui.onNodeWithText(cheese.name).assertIsDisplayed()
         screen.captureScreen("food-search-dark.png")
         ui.onNode(hasSetTextAction()).performTextInput("сыр")

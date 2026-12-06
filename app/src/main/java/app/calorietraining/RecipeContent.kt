@@ -46,8 +46,8 @@ internal fun RecipeContent(state: FoodUiState, event: (FoodEvent) -> Unit, modif
                 item { GlassButton({ event(FoodEvent.Ingredient(null)) }, LocalDiaryAccents.current.kcal) { Text("Добавить ингредиент") } }
                 if (food != null) item {
                     val kcal = food.energy.amount()?.setScale(2, RoundingMode.HALF_UP)?.display()
-                    Text("На 100 г · $kcal ккал")
-                    Text(food.copy(grams="100").portionMacros.label())
+                    Text(nutrientSummary("$kcal ккал", prefix = "На 100 г · "))
+                    Text(nutrientSummary(macros = food.copy(grams = "100").portionMacros))
                 }
             }
             GlassButton({ event(FoodEvent.SaveRecipe) }, LocalDiaryAccents.current.kcal, enabled = food != null,
@@ -81,7 +81,11 @@ internal fun RecipeList(recipes: List<Recipe>, event: (FoodEvent) -> Unit, modif
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
             if (recipes.isEmpty()) item { Text("Добавьте первое домашнее блюдо") }
             items(recipes) { item ->
-                FoodChoiceRow(item.name, "Выход · ${item.cooked} г",
+                val subtitle = if (item.cooked.isBlank()) "Выход не указан" else buildString {
+                    append("Выход ${item.cooked} г")
+                    item.food()?.energy?.amount()?.roundedNutrition(0)?.let { append(" · $it ккал на 100 г") }
+                }
+                FoodChoiceRow(item.name, subtitle,
                     onClick = { event(FoodEvent.LogRecipe(item)) }, onClickLabel = "Записать порцию",
                     action = {
                         IconButton(onClick = { event(FoodEvent.EditRecipe(item)) }) {
@@ -90,7 +94,11 @@ internal fun RecipeList(recipes: List<Recipe>, event: (FoodEvent) -> Unit, modif
                     })
             }
         }
-        Button(onClick = { event(FoodEvent.EditRecipe(Recipe())) }) { Text("Создать рецепт") }
+        OutlinedButton(onClick = { event(FoodEvent.EditRecipe(Recipe())) },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)) {
+            Text("Создать рецепт")
+        }
     }
 }
 

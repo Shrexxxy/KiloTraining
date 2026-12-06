@@ -106,7 +106,9 @@ class PolishScreenshotTest {
             .fetchSemanticsNode().boundsInRoot
         val button = ui.onNode(hasText("К сегодня") and hasClickAction()).fetchSemanticsNode().boundsInRoot
         assertTrue("Заголовок и рецепты не пересекаются", !title.overlaps(recipes))
-        assertTrue("Кнопка возврата слева от рецептов", button.right <= recipes.left)
+        val products = ui.onNode(hasText("Мои продукты") and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        assertTrue("Заголовок и мои продукты не пересекаются", !title.overlaps(products))
+        assertTrue("Кнопка возврата не налезает на рецепты и мои продукты", !button.overlaps(recipes) && !button.overlaps(products))
         assertTrue("Дата и кнопка возврата не пересекаются", !date.overlaps(button))
         screen.captureScreen(filename).recycle()
     }

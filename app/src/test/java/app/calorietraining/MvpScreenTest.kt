@@ -53,7 +53,7 @@ class MvpScreenTest {
         ui.addInMeal(Meal.BREAKFAST)
         ui.onNodeWithContentDescription("Сканировать штрихкод").performClick()
         ui.deliverScan("12345678")
-        waitText("Йогурт")
+        waitText("Вес порции, г")
         node("Вес порции, г").performTextInput("75")
         node("Сохранить").performClick()
         waitText("90")
