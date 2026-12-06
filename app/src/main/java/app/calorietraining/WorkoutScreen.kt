@@ -28,11 +28,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -141,19 +141,27 @@ private fun WorkoutStartActions(enabled: Boolean, onStart: () -> Unit, onRecord:
             shape = MaterialTheme.shapes.large,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("Начать тренировку", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("С нуля или по шаблону", style = MaterialTheme.typography.bodySmall)
-            }
+            Text("Начать тренировку", Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Box(Modifier.padding(start = 8.dp).size(40.dp)
                 .background(colors.onPrimary.copy(alpha = .14f), CircleShape).clearAndSetSemantics {},
                 contentAlignment = Alignment.Center) {
                 Text("▶", style = MaterialTheme.typography.titleSmall)
             }
         }
-        TextButton(onClick = onRecord, enabled = enabled) {
-            Text("Добавить прошедшую тренировку", textAlign = TextAlign.Center,
-                textDecoration = TextDecoration.Underline)
+        val recordLabel = "Добавить прошедшую тренировку"
+        val recordHint = "Внести в историю уже сделанную тренировку"
+        TextButton(
+            onClick = onRecord,
+            enabled = enabled,
+            modifier = Modifier.semantics { contentDescription = "$recordLabel. $recordHint" },
+            colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant),
+            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(recordLabel, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                Text(recordHint, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            }
         }
     }
 }
@@ -164,37 +172,42 @@ private fun ActiveWorkoutCard(workout: Workout, now: LocalDateTime, onOpen: () -
     val styles = MaterialTheme.typography
     val green = diaryAccents(LocalDiaryDark.current).protein
     val exerciseCount = remember(workout.sets) { workout.sets.map { it.exercise }.distinct().size }
-    val title = workout.title.ifBlank { "Тренировка" } +
-        if (exerciseCount > 0) " · ${exerciseCountCaption(exerciseCount)}" else ""
+    val name = workout.title.ifBlank { "Тренировка" }
+    val title = name + if (exerciseCount > 0) " · ${exerciseCountCaption(exerciseCount)}" else ""
+    val elapsed = workout.startedAt?.let { start ->
+        formatRestElapsed(Duration.between(start, now).seconds.coerceAtLeast(0))
+    }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth().testTag("active-workout-card").semantics {
+            role = Role.Button
+            contentDescription = listOfNotNull("Открыть идущую тренировку", name, elapsed).joinToString(". ")
+        },
         shape = MaterialTheme.shapes.large,
         color = green.copy(alpha = .12f).compositeOver(colors.surfaceContainer),
         border = BorderStroke(1.dp, green.copy(alpha = .55f)),
     ) {
-        Column(Modifier.padding(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(7.dp).background(green, CircleShape))
-                Text("Идёт тренировка", style = styles.labelLarge, color = green)
-            }
-            FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(title, Modifier.weight(1f).padding(end = 8.dp),
-                    style = styles.titleMedium, fontWeight = FontWeight.Bold)
-                workout.startedAt?.let { start ->
-                    Text(formatRestElapsed(Duration.between(start, now).seconds.coerceAtLeast(0)),
-                        style = styles.headlineSmall, fontWeight = FontWeight.Bold, color = green)
+        Row(
+            Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(7.dp).background(green, CircleShape))
+                    Text("Идёт тренировка", style = styles.labelLarge, color = green)
                 }
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(workout.completedSetsCaption(), Modifier.weight(1f),
-                    style = styles.bodySmall, color = colors.onSurfaceVariant)
-                TextButton(onClick = onOpen, colors = ButtonDefaults.textButtonColors(contentColor = green),
-                    contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text("Продолжить")
-                    Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(16.dp))
+                FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(title, Modifier.weight(1f).padding(end = 8.dp),
+                        style = styles.titleMedium, fontWeight = FontWeight.Bold)
+                    if (elapsed != null) {
+                        Text(elapsed, style = styles.headlineSmall, fontWeight = FontWeight.Bold, color = green)
+                    }
                 }
+                Text(workout.completedSetsCaption(), style = styles.bodySmall, color = colors.onSurfaceVariant)
             }
+            Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), tint = green)
         }
     }
 }

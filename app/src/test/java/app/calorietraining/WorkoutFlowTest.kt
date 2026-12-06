@@ -40,6 +40,12 @@ class WorkoutFlowTest {
         }
     }
 
+    private fun awaitActiveWorkoutCard(): SemanticsNodeInteraction {
+        val card = ui.onNodeWithTag("active-workout-card")
+        ui.awaitUntil(5_000) { card.isDisplayed() }
+        return card
+    }
+
     private fun await(text: String): SemanticsNodeInteraction {
         ui.awaitUntil(5_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
         return ui.onNodeWithText(text)
@@ -88,7 +94,7 @@ class WorkoutFlowTest {
                 store.row("SELECT day,started_at,live,finished_at FROM workout"))
         }
         ui.headerBack()
-        await("Продолжить").assertIsDisplayed()
+        awaitActiveWorkoutCard().assertIsDisplayed()
         ui.onNodeWithText("Идёт тренировка").assertIsDisplayed()
         ui.onNodeWithText("Добавить прошедшую тренировку").assertDoesNotExist()
         ui.onNodeWithText("Начать тренировку").assertDoesNotExist()
@@ -123,7 +129,7 @@ class WorkoutFlowTest {
         }
         clock.set("2026-11-23T19:16:40")
         show()
-        await("Продолжить").performClick()
+        awaitActiveWorkoutCard().performClick()
         ui.onNodeWithText("1:40").assertIsDisplayed()
         reveal("Тяга").assertIsDisplayed()
         val row = ui.onNodeWithText("Тяга").fetchSemanticsNode().boundsInRoot.top
@@ -226,7 +232,7 @@ class WorkoutFlowTest {
         }
         clock.set("2026-11-23T19:12:30")
         show()
-        await("Продолжить").performClick()
+        awaitActiveWorkoutCard().performClick()
         reveal("60 кг × 8").performClick()
         ui.onNodeWithContentDescription("Повторы").performTextReplacement("7")
         ui.onNodeWithText("Сохранить изменения").assertIsDisplayed().performClick()

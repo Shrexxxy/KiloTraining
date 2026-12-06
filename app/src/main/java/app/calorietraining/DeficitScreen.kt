@@ -41,8 +41,8 @@ internal fun CalendarWeek.dateRange(): String =
     "${monday.format(dayMonth)}–${dates.last().format(dayMonth)}"
 
 @Composable
-internal fun WeekCard(history: DeficitHistory, openHistory: () -> Unit) {
-    NeutralGlassCard(Modifier.fillMaxWidth(), onClick = openHistory) {
+internal fun WeekCard(history: DeficitHistory) {
+    KiloCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             WeekHeading("Неделя", history.calendar.dateRange())
             WeekOverview(history)
@@ -256,7 +256,8 @@ private fun MonthDeficitSummary(totals: DeficitTotals) {
         if (deficit?.signum() == 1) totals.fatGrams?.let { Text("Жира ушло ≈ ${it.toBigDecimal().ringNumber()} г") }
         Text("Норма белка выполнена ${totals.proteinMet} из ${totals.proteinDays} дней",
             style = MaterialTheme.typography.bodySmall)
-        Text("Всего белка ${totals.proteinGrams.display()} г", style = MaterialTheme.typography.bodySmall)
+        Text("Всего белка ${totals.proteinGrams.display()} г", style = MaterialTheme.typography.bodySmall,
+            color = LocalNutrientColors.current.protein)
     }
 }
 
@@ -268,7 +269,7 @@ private fun DeficitRow(day: DeficitDay) {
             Text("Нет записей о еде. День не учитывается в статистике.", style = MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            DeficitCell("Съедено", day.eaten?.ringNumber())
+            DeficitCell("Съедено", day.eaten?.ringNumber(), color = LocalNutrientColors.current.kcal)
             DeficitCell("Поддержание", day.maintenance?.toBigDecimal()?.ringNumber(), weight = 1.2f)
             DeficitCell("Дефицит", day.deficit?.let {
                 val sign = if (it.signum() < 0) "−" else "+"
@@ -281,12 +282,12 @@ private fun DeficitRow(day: DeficitDay) {
 }
 
 @Composable
-private fun RowScope.DeficitCell(label: String, value: String?, weight: Float = 1f) {
+private fun RowScope.DeficitCell(label: String, value: String?, weight: Float = 1f, color: Color = Color.Unspecified) {
     Box(Modifier.weight(weight)) {
         if (value != null) Column(Modifier.clearAndSetSemantics { contentDescription = "$label $value ккал" }) {
             Text(label, style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("$value\u00a0ккал", style = MaterialTheme.typography.bodySmall)
+            Text("$value\u00a0ккал", style = MaterialTheme.typography.bodySmall, color = color)
         } else if (label == "Поддержание") {
             Text("Поддержание неизвестно", style = MaterialTheme.typography.labelSmall)
         }

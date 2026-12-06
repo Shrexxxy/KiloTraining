@@ -30,8 +30,18 @@ class NoArrowsTest {
     }
 
     @Test fun sameWeightShowsNoChange() {
-        homeWithWeight("82", "82")
-        ui.onNodeWithText("без изменений").assertIsDisplayed()
+        FoodStore(RuntimeEnvironment.getApplication()).use { store ->
+            store.saveOnboarding(
+                UserProfile(Sex.MALE, today.year - 35, 180, ActivityLevel.MODERATE, GoalKind.LOSE, targetWeight = "78"),
+                Measurement(today.minusDays(2), "82"), DailyGoals(2100),
+            )
+        }
+        val screen = homeWithWeight("82", "82")
+        ui.onNodeWithText("Цель").assertIsDisplayed()
+        val current = hasTestTag("weight-current")
+        ui.onNode(hasText("Текущий") and hasAnyAncestor(current)).assertIsDisplayed()
+        ui.onNode(hasText("без изменений") and hasAnyAncestor(current)).assertIsDisplayed()
+        screen.captureScreen("home-weight-no-change-dark.png").recycle()
     }
 
     @Test fun weightLossUsesMinusSign() {

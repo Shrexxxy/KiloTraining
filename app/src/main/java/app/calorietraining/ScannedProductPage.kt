@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -55,6 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -157,7 +157,6 @@ private fun CodePlate(code: String, outcome: ScanOutcome, busy: Boolean, retry: 
 @Composable
 private fun NutritionTable(draft: FoodDraft, edit: (FoodDraft) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val nutrients = LocalNutrientColors.current
     val unitWidthPx = rememberTextMeasurer().measure("ккал", style = MaterialTheme.typography.bodySmall).size.width
     val unitWidth = with(LocalDensity.current) { unitWidthPx.toDp() }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(BorderStroke(1.dp, colors.outlineVariant), RoundedCornerShape(16.dp))) {
@@ -166,26 +165,26 @@ private fun NutritionTable(draft: FoodDraft, edit: (FoodDraft) -> Unit) {
             Text("Пищевая ценность", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             Text("на 100 г", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1, softWrap = false)
         }
-        TableRow("Энергия", "ккал", unitWidth, draft.energy, nutrients.kcal, "kcal", big = true) { edit(draft.copy(energy = it)) }
-        TableRow("Белки", "г", unitWidth, draft.macros.protein, nutrients.protein, "protein") { edit(draft.copy(macros = draft.macros.copy(protein = it))) }
-        TableRow("Жиры", "г", unitWidth, draft.macros.fat, nutrients.fat, "fat") { edit(draft.copy(macros = draft.macros.copy(fat = it))) }
-        TableRow("Углеводы", "г", unitWidth, draft.macros.carbs, nutrients.carbs, "carbs") { edit(draft.copy(macros = draft.macros.copy(carbs = it))) }
+        TableRow("Энергия", "ккал", unitWidth, draft.energy, NutrientKind.KCAL, big = true) { edit(draft.copy(energy = it)) }
+        TableRow("Белки", "г", unitWidth, draft.macros.protein, NutrientKind.PROTEIN) { edit(draft.copy(macros = draft.macros.copy(protein = it))) }
+        TableRow("Жиры", "г", unitWidth, draft.macros.fat, NutrientKind.FAT) { edit(draft.copy(macros = draft.macros.copy(fat = it))) }
+        TableRow("Углеводы", "г", unitWidth, draft.macros.carbs, NutrientKind.CARBS) { edit(draft.copy(macros = draft.macros.copy(carbs = it))) }
     }
 }
 
 @Composable
-private fun TableRow(label: String, unit: String, unitWidth: Dp, value: String, color: Color, tag: String, big: Boolean = false,
+private fun TableRow(label: String, unit: String, unitWidth: Dp, value: String, nutrient: NutrientKind, big: Boolean = false,
     change: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val color = nutrient.color(LocalNutrientColors.current)
     HorizontalDivider(color = colors.outlineVariant)
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(Modifier.size(8.dp).background(color, CircleShape))
+        NutrientLabel(nutrient, Modifier.weight(1f)) {
             Text(label, style = if (big) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                 fontWeight = if (big) FontWeight.Bold else FontWeight.Normal)
         }
-        NumberField(value, color, "field-$tag", "$label, $unit", Modifier.width(88.dp),
+        NumberField(value, color, "field-${nutrient.tag}", "$label, $unit", Modifier.width(88.dp),
             if (big) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium, TextAlign.End, ImeAction.Next, change)
         Text(unit, Modifier.width(unitWidth), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
             maxLines = 1, softWrap = false)
@@ -193,7 +192,7 @@ private fun TableRow(label: String, unit: String, unitWidth: Dp, value: String, 
 }
 
 @Composable
-private fun NumberField(value: String, accent: Color, tag: String, description: String, modifier: Modifier,
+internal fun NumberField(value: String, accent: Color, tag: String, description: String, modifier: Modifier,
     style: androidx.compose.ui.text.TextStyle, align: TextAlign, ime: ImeAction, change: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
@@ -280,18 +279,18 @@ private fun ScannedFooter(draft: FoodDraft, busy: Boolean, onSave: () -> Unit) {
     val energy = draft.energy.amount()
     val total: BigDecimal? = if (energy != null && weight != null) (energy * weight).movePointLeft(2) else null
     val hint = when {
-        draft.name.isBlank() || energy == null -> "Заполните название и энергию"
-        weight == null -> "Укажите вес порции"
-        !draft.macros.valid -> "Проверьте белки, жиры и углеводы"
-        !validMealTime(draft.mealTime) -> "Проверьте время еды"
-        else -> draft.macros.filledWithZero().forPortion(weight.movePointLeft(2)).let {
-            "В порции · Б ${it.protein} · Ж ${it.fat} · У ${it.carbs}"
-        }
+        draft.name.isBlank() || energy == null -> AnnotatedString("Заполните название и энергию")
+        weight == null -> AnnotatedString("Укажите вес порции")
+        !draft.macros.valid -> AnnotatedString("Проверьте белки, жиры и углеводы")
+        !validMealTime(draft.mealTime) -> AnnotatedString("Проверьте время еды")
+        else -> nutrientSummary(macros = draft.macros.filledWithZero().forPortion(weight.movePointLeft(2)),
+            prefix = "В порции · ", showGrams = false)
     }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
             Text(hint, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            Text("${(draft.calories ?: total)?.display() ?: "—"} ккал", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("${(draft.calories ?: total)?.display() ?: "—"} ккал", style = MaterialTheme.typography.titleLarge,
+                color = LocalNutrientColors.current.kcal, fontWeight = FontWeight.Bold)
         }
         GlassButton(onSave, LocalDiaryAccents.current.kcal, Modifier.fillMaxWidth().heightIn(min = 52.dp),
             draft.calories != null && !busy, GlassButtonStyle.Liquid) { Text("Сохранить") }

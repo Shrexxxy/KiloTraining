@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -30,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
@@ -57,17 +59,12 @@ internal fun ActiveWorkoutMenu(
         IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = "Действия тренировки" }) {
             Text("⋯", style = MaterialTheme.typography.headlineSmall)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Дата и время") },
-                trailingIcon = time?.let { { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
-                onClick = { open = false; onTime() })
-            DropdownMenuItem(text = { Text("Повторить тренировку") }, enabled = canRepeat,
-                onClick = { open = false; onRepeat() })
-            DropdownMenuItem(text = { Text("Сохранить как шаблон") }, enabled = canSaveTemplate,
-                onClick = { open = false; onSaveTemplate() })
-            HorizontalDivider()
-            DropdownMenuItem(text = { Text("Удалить тренировку", color = MaterialTheme.colorScheme.error) },
-                onClick = { open = false; onDelete() })
+        KiloMenu(expanded = open, onDismissRequest = { open = false }) {
+            KiloMenuItem("Дата и время", value = time, onClick = { open = false; onTime() })
+            KiloMenuItem("Повторить тренировку", enabled = canRepeat, onClick = { open = false; onRepeat() })
+            KiloMenuItem("Сохранить как шаблон", enabled = canSaveTemplate, onClick = { open = false; onSaveTemplate() })
+            KiloMenuDivider()
+            KiloMenuItem("Удалить тренировку", destructive = true, onClick = { open = false; onDelete() })
         }
     }
 }
@@ -196,6 +193,16 @@ private fun ActiveWorkoutDock(
     val rest = workout.lastDoneAt
     val seconds = (rest ?: workout.startedAt)?.let { Duration.between(it, now).seconds.coerceAtLeast(0) }
     val shape = MaterialTheme.shapes.large
+    val restLabel = "ОТДЫХ"
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+    val timerStyle = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold)
+    val measurer = rememberTextMeasurer()
+    val timerWidth = with(LocalDensity.current) {
+        maxOf(
+            measurer.measure("88:88", style = timerStyle, maxLines = 1, softWrap = false).size.width,
+            measurer.measure(restLabel, style = labelStyle).size.width,
+        ).toDp()
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -205,19 +212,18 @@ private fun ActiveWorkoutDock(
         shadowElevation = 5.dp,
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.widthIn(min = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (rest == null) "ВРЕМЯ" else "ОТДЫХ", style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold, color = live)
+            Column(Modifier.widthIn(min = timerWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (rest == null) "ВРЕМЯ" else restLabel, style = labelStyle, color = live)
                 Text(seconds?.let(::formatRestElapsed) ?: "—",
-                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Bold, color = live, maxLines = 1)
+                    style = timerStyle, color = live, maxLines = 1, softWrap = false)
             }
             if (set != null) {
+                Spacer(Modifier.width(10.dp))
                 VerticalDivider(Modifier.height(32.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(
                     Modifier.weight(1f).clip(MaterialTheme.shapes.small)
                         .testTag(if (planned) "set-edit-planned" else "set-edit-free")
@@ -235,6 +241,7 @@ private fun ActiveWorkoutDock(
                             fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = onRecord,
                     enabled = enabled,
@@ -270,7 +277,7 @@ private fun CollapsedWorkoutExercise(
         val best = old.maxWith(compareBy({ it.weight.amount() ?: BigDecimal.ZERO }, { it.reps.toIntOrNull() ?: 0 }))
         "прошлый раз ${old.size} × ${workoutSetLabel(best.weight, best.reps)}"
     }
-    TintedGlassCard(LocalDiaryAccents.current.workout) {
+    KiloCard {
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(

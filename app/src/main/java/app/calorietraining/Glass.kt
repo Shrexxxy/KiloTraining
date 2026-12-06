@@ -70,20 +70,7 @@ internal fun DiaryBackground(
     val colors = MaterialTheme.colorScheme
     val accents = LocalDiaryAccents.current
     val backgroundTop = if (dark) DarkDiaryBackgroundTop else colors.background
-    val flat = trainingBackground(dark)
-    val background = Modifier.drawWithCache {
-        if (training) {
-            val (top, bottom) = trainingGlows(dark, accents)
-            val radius = hypot(size.width, size.height) * .6f
-            val spots = listOf(
-                Brush.radialGradient(listOf(top, Color.Transparent), Offset(size.width, 0f), radius),
-                Brush.radialGradient(listOf(bottom, Color.Transparent), Offset(0f, size.height * .9f), radius),
-            )
-            return@drawWithCache onDrawBehind {
-                drawRect(flat)
-                spots.forEach { drawRect(it) }
-            }
-        }
+    val background = if (training) Modifier.trainingBackdrop(dark) else Modifier.drawWithCache {
         if (food || mintAndCobalt) {
             val base = if (dark) Color(0xFF101313) else Color(0xFFF2F5F4)
             val top = accents.kcal.copy(alpha = if (dark) .18f else .12f).compositeOver(base)
@@ -132,6 +119,19 @@ internal fun DiaryBackground(
     }
 }
 
+internal fun Modifier.trainingBackdrop(dark: Boolean): Modifier = drawWithCache {
+    val (top, bottom) = trainingGlows(dark, diaryAccents(dark))
+    val radius = hypot(size.width, size.height) * .6f
+    val spots = listOf(
+        Brush.radialGradient(listOf(top, Color.Transparent), Offset(size.width, 0f), radius),
+        Brush.radialGradient(listOf(bottom, Color.Transparent), Offset(0f, size.height * .9f), radius),
+    )
+    onDrawBehind {
+        drawRect(trainingBackground(dark))
+        spots.forEach { drawRect(it) }
+    }
+}
+
 /** Цвета цветных пятен фона вместе с прозрачностью: углеводы, ккал, жиры, белки. */
 internal fun diaryGlows(dark: Boolean, accents: DiaryAccents): List<Color> = listOf(
     accents.carbs.copy(alpha = if (dark) .11f else .12f),
@@ -175,7 +175,7 @@ internal fun NeutralGlassCard(
     val dark = LocalDiaryDark.current
     val shape = MaterialTheme.shapes.large
     val colors = MaterialTheme.colorScheme
-    val fill = (if (dark) Color(0xFF181C1C) else Color.White).copy(alpha = .82f)
+    val fill = kiloCardColor(dark).copy(alpha = .82f)
     GlassFrame(modifier, onClick, enabled, shape) {
         Box(Modifier.background(fill).border(1.dp, colors.outlineVariant, shape)) { content() }
     }
@@ -212,7 +212,7 @@ internal fun TintedGlassCard(
 
 /** Общая рамка карточки: тень, клик, disabled и тег; заливку и край рисует [inside]. */
 @Composable
-private fun GlassFrame(
+internal fun GlassFrame(
     modifier: Modifier,
     onClick: (() -> Unit)?,
     enabled: Boolean,
