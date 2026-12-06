@@ -46,8 +46,8 @@ internal fun RecipeContent(state: FoodUiState, event: (FoodEvent) -> Unit, modif
                 item { GlassButton({ event(FoodEvent.Ingredient(null)) }, LocalDiaryAccents.current.kcal) { Text("Добавить ингредиент") } }
                 if (food != null) item {
                     val kcal = food.energy.amount()?.setScale(2, RoundingMode.HALF_UP)?.display()
-                    Text("На 100 г · $kcal ккал")
-                    Text(food.copy(grams="100").portionMacros.label())
+                    Text(nutrientSummary("$kcal ккал", prefix = "На 100 г · "))
+                    Text(nutrientSummary(macros = food.copy(grams = "100").portionMacros))
                 }
             }
             GlassButton({ event(FoodEvent.SaveRecipe) }, LocalDiaryAccents.current.kcal, enabled = food != null,

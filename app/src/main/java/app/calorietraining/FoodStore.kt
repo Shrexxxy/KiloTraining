@@ -40,9 +40,15 @@ data class Macros(val protein: String = "", val fat: String = "", val carbs: Str
         return Macros(scale(protein), scale(fat), scale(carbs))
     }
 
-    fun label(): String {
-        fun grams(value: String) = if (value.isBlank()) "—" else "$value г"
-        return "Б ${grams(protein)} · Ж ${grams(fat)} · У ${grams(carbs)}"
+    fun label(): String = labelParts().joinToString(" · ")
+
+    internal fun labelParts(showGrams: Boolean = true): List<String> {
+        fun grams(value: String) = when {
+            value.isBlank() -> "—"
+            showGrams -> "$value г"
+            else -> value
+        }
+        return listOf("Б ${grams(protein)}", "Ж ${grams(fat)}", "У ${grams(carbs)}")
     }
 }
 

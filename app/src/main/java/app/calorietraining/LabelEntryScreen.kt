@@ -15,7 +15,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -38,6 +41,7 @@ internal fun LabelEntryScreen(
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
+    val nutrients = LocalNutrientColors.current
     fun paste(text: String) {
         pasted = text
         val result = parseLabel(text)
@@ -83,17 +87,15 @@ internal fun LabelEntryScreen(
                     val value = input.entries[index]
                     val invalid = value.isNotBlank() && (value.length > 50 || value.amount() == null)
                     val support = if (invalid) "Введите число от нуля" else input.notes[index]?.description
-                    DiaryTextField(value, { input = input.change(index, it) }, Modifier.fillMaxWidth(),
-                        label = { Text(label) }, singleLine = true, isError = invalid,
-                        supportingText = support?.let { { Text(it) } },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    NutrientField(label, value, NutrientKind.entries[index], isError = invalid,
+                        supportingText = support?.let { { Text(it) } }) { input = input.change(index, it) }
                 }
                 HorizontalDivider(Modifier.padding(top = 4.dp))
                 Text("Итог на 100 г", style = typography.titleMedium)
                 val (kcal, protein, fat, carbs) = input.values.map { it?.formAmount().orEmpty() }
-                Text("${if (kcal.isBlank()) "— ккал" else "$kcal ккал"} · ${Macros(protein, fat, carbs).label()}")
+                Text(nutrientSummary("${kcal.ifBlank { "—" }} ккал", Macros(protein, fat, carbs)))
                 input.estimate(analysis)?.let {
-                    Text("По БЖУ примерно ${it.formAmount()} ккал", style = typography.bodySmall,
+                    Text(nutrientSummary("${it.formAmount()} ккал", prefix = "По БЖУ примерно "), style = typography.bodySmall,
                         color = colors.onSurfaceVariant)
                 }
                 if (input.impossibleMass) Text(LabelProblem.IMPOSSIBLE_MASS.description, color = colors.error)
@@ -110,7 +112,13 @@ internal fun LabelEntryScreen(
                     result.fields().forEachIndexed { index, value ->
                         if (value?.note == LabelNote.REVIEW) {
                             val label = listOf("Энергия, ккал", "Белки, г", "Жиры, г", "Углеводы, г")[index]
-                            Text("$label: ${value.value.formAmount()} · ${value.note.description}", style = typography.bodySmall)
+                            Text(buildAnnotatedString {
+                                append("$label: ")
+                                withStyle(SpanStyle(color = NutrientKind.entries[index].color(nutrients))) {
+                                    append(value.value.formAmount())
+                                }
+                                append(" · ${value.note.description}")
+                            }, style = typography.bodySmall)
                         }
                     }
                     if (pasteBlocked) Text("Проверьте введённые числа и массу порции, затем повторите вставку.",
