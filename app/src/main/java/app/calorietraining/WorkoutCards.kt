@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.time.Duration
@@ -115,6 +114,7 @@ internal fun ExerciseCard(
     onMuscles: (String) -> Unit,
     readOnly: Boolean = false,
     previous: PreviousExercise? = null,
+    isNew: Boolean = false,
     onToggle: (() -> Unit)? = null,
     active: Boolean = false,
     firstTime: Boolean = false,
@@ -155,18 +155,15 @@ internal fun ExerciseCard(
                 val accent = LocalDiaryAccents.current.workout
                 Row(
                     Modifier.testTag("first-time-badge").background(accent.copy(alpha = .12f), MaterialTheme.shapes.medium)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     FirstExerciseStar()
-                    Text(
-                        "Впервые! Новое упражнение в вашем дневнике",
-                        style = MaterialTheme.typography.labelLarge.copy(textGeometricTransform = TextGeometricTransform(scaleX = .9f)),
-                    )
+                    Text("Впервые! Новое упражнение в вашем дневнике", style = MaterialTheme.typography.labelMedium)
                 }
             }
-            SetComparisonTable(sets, previous, rests, readOnly, active = active, pulse = pulse,
+            SetComparisonTable(sets, previous, rests, readOnly, isNew, active = active, pulse = pulse,
                 onEdit = edit, onAdd = { edit(sets.draftForNewSet()) })
         }
     }

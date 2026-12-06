@@ -109,6 +109,7 @@ internal fun ActiveWorkoutBody(
                     val group = sets.first().group
                     val exercise = sets.first().exercise
                     val previous = history?.byExercise?.get(exercise.trim())
+                    val isNew = history?.isNew(exercise.trim()) == true
                     val hasNext = next != null && sets.any { it.group == next.group }
                     val started = sets.any { !it.planned }
                     val pinned = group in presentation.pinned
@@ -121,8 +122,8 @@ internal fun ActiveWorkoutBody(
                         ExercisePin(exercise, pinned) { event(WorkoutEvent.ToggleExercisePin(workout.id, group)) }
                     }
                     if (expanded) {
-                        ExerciseCard(sets, rests, onMuscles, previous = previous, onToggle = toggle,
-                            active = true, firstTime = history != null && previous == null && started,
+                        ExerciseCard(sets, rests, onMuscles, previous = previous, isNew = isNew, onToggle = toggle,
+                            active = true, firstTime = isNew && started,
                             pulse = hasNext || (next == null && sets === current), actions = pin, edit = ::edit)
                     } else {
                         CollapsedWorkoutExercise(sets, previous, toggle, pin)

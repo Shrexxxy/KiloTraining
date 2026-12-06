@@ -189,7 +189,7 @@ class WorkoutViewModel(
             val current = state.value
             val actual = current.list.firstOrNull { it.id == current.opened }
             if (actual != null && actual.id == session && actual.day == day && actual.exerciseNames() == names) {
-                state.value = current.copy(history = WorkoutHistory(session, day, found))
+                state.value = current.copy(history = WorkoutHistory(session, day, found, names.toSet()))
             }
         }
     }
@@ -248,10 +248,8 @@ class WorkoutViewModel(
                     is WorkoutEvent.Open -> workout?.takeUnless { it.completed }?.id
                     else -> current.editing
                 }
-                val previousWorkout = current.list.firstOrNull { it.id == selected }
-                val history = current.history?.takeIf { previousWorkout?.exerciseNames() == workout?.exerciseNames() }
                 state.value = rows.copy(opened = workout?.id,
-                    editing = editing?.takeIf { it == workout?.id }, history = history,
+                    editing = editing?.takeIf { it == workout?.id }, history = current.history,
                     activeExercises = updatedActiveExercises(current, rows.activeWorkout))
                 loadHistory()
             } catch(e:SQLException) {state.value=state.value.copy(busy=false,error="Не удалось открыть или сохранить тренировку")}

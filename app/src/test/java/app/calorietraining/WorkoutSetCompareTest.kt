@@ -100,7 +100,7 @@ class WorkoutSetCompareTest {
 
     private fun show(workout: Workout, history: Map<String, PreviousExercise>, editing: Long? = null) {
         val state = WorkoutState(list = listOf(workout), opened = workout.id, editing = editing, clock = clock,
-            history = WorkoutHistory(workout.id, workout.day, history))
+            history = WorkoutHistory(workout.id, workout.day, history, workout.sets.map { it.exercise }.toSet()))
         ui.setContent { MaterialTheme { WorkoutContent(state, { event = it }) } }
     }
 
@@ -339,6 +339,47 @@ class WorkoutSetCompareTest {
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("+ записать"))
         ui.onNodeWithTag("compare-row-2").assert(hasAnyDescendant(hasText("65 кг × 8")))
         ui.onNodeWithTag("compare-row-3").assert(hasAnyDescendant(hasText("+ записать")))
+    }
+
+    @Test fun wasColumnStaysWhileHistoryLoadsAndWhenExerciseIsAdded() {
+        val (_, today) = fixtureHistory()
+        val squat = "Присед"
+        val first = CompletableDeferred<Unit>()
+        val second = CompletableDeferred<Unit>()
+        val loader: suspend (LocalDate, Long, List<String>) -> Map<String, PreviousExercise> = { _, _, names ->
+            (if (squat in names) second else first).await()
+            names.filter { it == bench }.associateWith { prev(p("40", "10")) }
+        }
+        val m = model(loader)
+        ui.setContent { MaterialTheme { WorkoutContent(m.uiState.collectAsState().value, m::event) } }
+        ui.awaitUntil(10_000) { !m.uiState.value.busy }
+        m.event(WorkoutEvent.Open(today))
+        ui.onAllNodesWithText(bench)[0].assertExists()
+        ui.onNodeWithText("Было").assertExists()
+        ui.onNodeWithTag("first-time-badge").assertDoesNotExist()
+        first.complete(Unit)
+        m.awaitHistory(today)
+        ui.onNodeWithText("Было").assertExists()
+        m.event(WorkoutEvent.Edit(today, SetDraft(exercise = squat, weight = "50", reps = "5")))
+        m.event(WorkoutEvent.Save())
+        ui.awaitUntil(10_000) { m.uiState.value.list.first { it.id == today }.sets.any { it.exercise == squat } }
+        ui.awaitUntil(10_000) { !m.uiState.value.busy }
+        ui.waitForIdle()
+        ui.onAllNodesWithText(bench)[0].assertExists()
+        ui.onNodeWithText("Было").assertExists()
+        ui.onNodeWithTag("first-time-badge").assertDoesNotExist()
+        second.complete(Unit)
+        ui.awaitUntil(10_000) { ui.onAllNodesWithTag("first-time-badge").fetchSemanticsNodes().isNotEmpty() }
+        ui.onAllNodesWithText("Было").assertCountEquals(0)
+        m.event(WorkoutEvent.SetExerciseExpanded(today, "x", true))
+        ui.awaitUntil(5_000) { ui.onAllNodesWithText("Было").fetchSemanticsNodes().size == 1 }
+    }
+
+    @Test fun exerciseWithoutLoadedHistoryIsNotFirstTime() {
+        val history = WorkoutHistory(7, start.toLocalDate(), emptyMap(), loaded = emptySet())
+        assertFalse(history.isNew(bench))
+        assertTrue(history.copy(loaded = setOf(bench)).isNew(bench))
+        assertFalse(history.copy(loaded = setOf(bench), byExercise = mapOf(bench to prev(p("40", "10")))).isNew(bench))
     }
 
     // endregion

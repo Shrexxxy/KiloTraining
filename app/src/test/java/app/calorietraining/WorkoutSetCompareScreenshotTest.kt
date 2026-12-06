@@ -34,7 +34,7 @@ class WorkoutSetCompareScreenshotTest {
         val clock = WorkoutTestClock().apply { set("2026-11-30T18:42:00") }
         ui.setScreenshotContent(mode, training = true) {
             WorkoutContent(WorkoutState(list = listOf(workout), opened = 1, clock = clock,
-                history = WorkoutHistory(1, workout.day, history)), {})
+                history = WorkoutHistory(1, workout.day, history, sets.map { it.exercise }.toSet())), {})
         }.captureScreen("set-compare-$name-${mode.name.lowercase()}.png")
     }
 
@@ -84,7 +84,7 @@ class WorkoutSetCompareScreenshotTest {
         val workout = Workout(1, sets, "Спина и грудь", day = start.toLocalDate(), startedAt = start, live = true)
         val clock = WorkoutTestClock().apply { set("2026-11-30T18:42:00") }
         val state = WorkoutState(list = listOf(workout), opened = 1, clock = clock,
-            history = WorkoutHistory(1, workout.day, mapOf(bench to prev(PreviousSet("55", "8")))),
+            history = WorkoutHistory(1, workout.day, mapOf(bench to prev(PreviousSet("55", "8"))), setOf(bench, row)),
             activeExercises = ActiveWorkoutExercises(expanded = mapOf(bench to true, row to true)))
         val screen = ui.setScreenshotContent(mode, training = true) { WorkoutContent(state, {}) }
         ui.onNodeWithTag("first-time-badge").assertIsDisplayed()
@@ -92,8 +92,9 @@ class WorkoutSetCompareScreenshotTest {
         ui.onNodeWithText("Впервые! Новое упражнение в вашем дневнике")
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val layout = layouts.single()
-        assertTrue("Строк при ${width} dp: ${layout.lineCount}", layout.lineCount <= if (width == 393) 1 else 2)
-        assertFalse(layout.hasVisualOverflow)
+        assertTrue("Строк при $width dp: ${layout.lineCount}", layout.lineCount <= if (width == 393) 1 else 2)
+        assertFalse(layout.multiParagraph.didExceedMaxLines)
+        assertTrue("Текст обрезан по ширине", (0 until layout.lineCount).all { layout.getLineRight(it) <= layout.size.width })
         ui.onNodeWithText("55 кг × 8").assertIsDisplayed()
         screen.captureScreen("first-time-cards-$width-${mode.name.lowercase()}.png").recycle()
     }

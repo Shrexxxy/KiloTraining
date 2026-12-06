@@ -503,7 +503,8 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
         }
         items(exercises, key = { it.newestGroup() }) { sets ->
             val previous = history?.byExercise?.get(sets.first().exercise.trim())
-            ExerciseCard(sets, rests, onMuscles = { exerciseDetails = it }, readOnly = viewing, previous = previous) {
+            val isNew = history?.isNew(sets.first().exercise.trim()) == true
+            ExerciseCard(sets, rests, onMuscles = { exerciseDetails = it }, readOnly = viewing, previous = previous, isNew = isNew) {
                 event(WorkoutEvent.Edit(workout.id, it))
             }
         }

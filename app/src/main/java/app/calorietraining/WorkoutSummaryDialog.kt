@@ -328,11 +328,9 @@ private fun ComparisonCard(comparison: ExerciseComparison) {
             if (comparison.current == null) {
                 SecondaryText("Без рабочих подходов")
             } else {
-                if (comparison.previous == null) {
-                    SecondaryText("В прошлый раз без рабочих подходов")
-                } else {
-                    ResultLabel(comparison.status.label, comparison.status)
-                    SummaryMetric(comparison.previousDay?.caption().orEmpty(), comparison.previous.caption())
+                ResultLabel(comparison.status.label, comparison.status)
+                comparison.previous?.let { previous ->
+                    SummaryMetric(comparison.previousDay?.caption().orEmpty(), previous.caption())
                 }
                 SummaryMetric("Сегодня", comparison.current.caption())
                 if (comparison.delta.isNotEmpty()) ResultLabel(comparison.delta, comparison.status)

@@ -32,8 +32,19 @@ import androidx.compose.ui.unit.dp
 import java.time.Duration
 import java.time.LocalDate
 
-/** Прошлые подходы упражнений открытой тренировки; [session] и [day] защищают от чужого результата. */
-data class WorkoutHistory(val session: Long, val day: LocalDate, val byExercise: Map<String, PreviousExercise>)
+/**
+ * Прошлые подходы упражнений открытой тренировки; [session] и [day] защищают от чужого результата.
+ * [loaded] - упражнения, для которых история уже прочитана: без этого «нет в [byExercise]» не отличить от «ещё грузится».
+ */
+data class WorkoutHistory(
+    val session: Long,
+    val day: LocalDate,
+    val byExercise: Map<String, PreviousExercise>,
+    val loaded: Set<String>,
+) {
+    /** Упражнение впервые: история по нему загружена и прошлых выполнений нет. */
+    fun isNew(exercise: String) = exercise in loaded && exercise !in byExercise
+}
 
 /**
  * Строка таблицы «было - сегодня». [next] - строка, куда пойдёт следующий подход;
@@ -82,6 +93,7 @@ internal fun SetComparisonTable(
     previous: PreviousExercise?,
     rests: Map<Long?, Duration>,
     readOnly: Boolean,
+    isNew: Boolean = false,
     active: Boolean = false,
     pulse: Boolean = false,
     onEdit: (SetDraft) -> Unit,
@@ -91,7 +103,7 @@ internal fun SetComparisonTable(
     val accent = LocalDiaryAccents.current.workout
     val warm = if (LocalDiaryDark.current) Color(0xFFE9C27A) else Color(0xFFB07A12)
     val labels = MaterialTheme.typography.labelMedium
-    val hasPrevious = previous != null
+    val hasPrevious = !isNew
     val todayWeight = if (hasPrevious) .43f else .86f
     val rows = compareRows(sets, previous)
     val rowHeight = if (active) 34.dp else 40.dp
