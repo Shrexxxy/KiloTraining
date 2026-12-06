@@ -4,6 +4,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -80,6 +81,30 @@ class WorkoutFeedTest {
         screen.captureScreen("workouts-feed-metrics-dark.png")
     }
 
+    @Test fun activeWorkoutCountsDistinctExercises() {
+        val workout = mutableStateOf(Workout(1, emptyList(), title = "Тренировка с 0", live = true))
+        ui.setContent { DiaryTheme(ThemeMode.DARK) {
+            WorkoutContent(WorkoutState(list = listOf(workout.value), clock = clock), {})
+        } }
+        val cases = listOf(
+            0 to "Тренировка с 0",
+            1 to "Тренировка с 1 · 1 упражнение",
+            3 to "Тренировка с 3 · 3 упражнения",
+            5 to "Тренировка с 5 · 5 упражнений",
+            12 to "Тренировка с 12 · 12 упражнений",
+            21 to "Тренировка с 21 · 21 упражнение",
+        )
+        val titles = cases.map { (count, _) ->
+            val title = "Тренировка с $count"
+            val sets = List(count * 2) { set("Упражнение ${it % count}") }
+            ui.runOnIdle { workout.value = workout.value.copy(title = title, sets = sets) }
+            val node = ui.onNodeWithText(title, substring = true)
+            ui.awaitUntil(10_000) { node.isDisplayed() }
+            node.fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+        }
+        assertEquals(cases.map { it.second }, titles)
+    }
+
     @Config(qualifiers = "ru-rRU-w320dp-h760dp")
     @Test fun activeWorkoutAppearsOnceTicksContinuesAndReturnsToHistoryAfterFinish() {
         val app = RuntimeEnvironment.getApplication()
@@ -95,7 +120,8 @@ class WorkoutFeedTest {
             WorkoutContent(model.uiState.collectAsState().value, model::event)
         }
         await("Идёт тренировка").assertIsDisplayed()
-        ui.onAllNodesWithText("Живая тренировка").assertCountEquals(1)
+        await("Живая тренировка · 1 упражнение").assertIsDisplayed()
+        ui.onAllNodesWithText("Живая тренировка", substring = true).assertCountEquals(1)
         await("1 подход").assertIsDisplayed()
         await("42:07").assertIsDisplayed()
         await("Руки").assertHasClickAction()
@@ -111,7 +137,7 @@ class WorkoutFeedTest {
         await("42:08").assertIsDisplayed()
         await("Продолжить").performClick()
         ui.awaitUntil(10_000) { model.uiState.value.opened == active }
-        await("Завершить тренировку").performClick()
+        reveal("Завершить тренировку").performClick()
         await("Завершить").performClick()
         await("Тренировка завершена").assertIsDisplayed()
         ui.onNodeWithContentDescription("Закрыть").performClick()

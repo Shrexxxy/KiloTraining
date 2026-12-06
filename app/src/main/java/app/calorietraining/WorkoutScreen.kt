@@ -102,7 +102,7 @@ private fun ColumnScope.WorkoutFeed(
     val history = state.list.filterNot { it.id == active?.id }
     ScreenTitleRow("Тренировки") {
         OutlinedButton(onTemplates, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            border = BorderStroke(1.dp, colors.outlineVariant)) {
+            border = BorderStroke(1.dp, if (LocalDiaryDark.current) colors.outlineVariant else colors.outline)) {
             Text("Мои шаблоны")
         }
     }
@@ -163,6 +163,9 @@ private fun ActiveWorkoutCard(workout: Workout, now: LocalDateTime, onOpen: () -
     val colors = MaterialTheme.colorScheme
     val styles = MaterialTheme.typography
     val green = diaryAccents(LocalDiaryDark.current).protein
+    val exerciseCount = remember(workout.sets) { workout.sets.map { it.exercise }.distinct().size }
+    val title = workout.title.ifBlank { "Тренировка" } +
+        if (exerciseCount > 0) " · ${exerciseCountCaption(exerciseCount)}" else ""
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -176,7 +179,7 @@ private fun ActiveWorkoutCard(workout: Workout, now: LocalDateTime, onOpen: () -
             }
             FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(workout.title.ifBlank { "Тренировка" }, Modifier.weight(1f).padding(end = 8.dp),
+                Text(title, Modifier.weight(1f).padding(end = 8.dp),
                     style = styles.titleMedium, fontWeight = FontWeight.Bold)
                 workout.startedAt?.let { start ->
                     Text(formatRestElapsed(Duration.between(start, now).seconds.coerceAtLeast(0)),
@@ -243,8 +246,7 @@ private fun WorkoutHistoryIcons(exercises: List<String>) {
         Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
             exercises.take(count).forEach { WorkoutExerciseIcon(it) }
             if (more > 0) {
-                val ending = workoutCountWord(more, "упражнение", "упражнения", "упражнений")
-                Box(Modifier.size(size).clearAndSetSemantics { contentDescription = "Ещё $more $ending" },
+                Box(Modifier.size(size).clearAndSetSemantics { contentDescription = "Ещё ${exerciseCountCaption(more)}" },
                     contentAlignment = Alignment.Center) {
                     Text("+$more", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -332,9 +334,22 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
         WorkoutSummaryDialog(workout, summary, onClose = { showingSummary = false },
             onSaveTemplate = saveTemplate, onRepeat = repeatWorkout)
     }
-    ScreenHeader(label, onBack = { event(WorkoutEvent.BackToList) }, subtitle = workout.captionWithStatus()) {
+    val subtitle = if (workout.active) workout.activeCaption(workout.elapsedMinutes(now),
+        state.activeExercises.planned.isNotEmpty() || workout.sets.any { it.planned }) else workout.captionWithStatus()
+    ScreenHeader(label, onBack = { event(WorkoutEvent.BackToList) }, subtitle = subtitle) {
         IconButton(onClick = { title = workout.title; renaming = true }) {
             WorkoutDetailIcon(WorkoutDetailSymbol.Edit, "Переименовать")
+        }
+        if (workout.active) {
+            ActiveWorkoutMenu(
+                time = workout.startedAt?.format(workoutTimeFormat),
+                canRepeat = workout.sets.any { !it.planned },
+                canSaveTemplate = workout.sets.isNotEmpty(),
+                onTime = { editingStart = true },
+                onRepeat = repeatWorkout,
+                onSaveTemplate = saveTemplate,
+                onDelete = { confirm = true },
+            )
         }
     }
     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -425,6 +440,11 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
                     contentColor = MaterialTheme.colorScheme.onError)) { Text("Удалить") }
         },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } })
+    if (workout.active) {
+        ActiveWorkoutBody(state, workout, now, listState, event,
+            onMuscles = { exerciseDetails = it }, onFinish = { finishing = true })
+        return
+    }
     val rests = remember(workout.sets) { workout.restBySet() }
     val exercises = remember(workout.sets) { workout.exerciseCards() }
     val history = state.history?.takeIf { it.session == workout.id && it.day == workout.day }
@@ -447,18 +467,8 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
     }
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp + LocalDiaryNavigationClearance.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (workout.active) {
-            workout.lastDoneAt?.let { done ->
-                item(key = "rest-timer") { WorkoutRestTimer(Duration.between(done, now).seconds.coerceAtLeast(0)) }
-            }
-            item(key = "finish") {
-                GlassButton({ finishing = true }, LocalDiaryAccents.current.workout, Modifier.fillMaxWidth()) {
-                    Text("Завершить тренировку")
-                }
-            }
-        }
         item(key = "metrics") {
-            if (summary == null) GlassCard(LocalDiaryAccents.current.workout) {
+            if (summary == null) TintedGlassCard(LocalDiaryAccents.current.workout) {
                 WorkoutMetrics(workout, workout.elapsedMinutes(now))
             } else WorkoutSummaryPreview(workout, summary) { showingSummary = true }
         }
@@ -559,6 +569,7 @@ private fun SetEditor(
     val group = state.list.firstOrNull { it.id == session }?.sets.orEmpty()
         .filter { it.group == draft.group }.inExecutionOrder()
     val editing = draft.id != null
+    val canSave = draft.valid && !state.busy
     val scroll = rememberScrollState()
     BoxWithConstraints(modifier.fillMaxSize().imePadding()) {
         // В правке обе кнопки могут занимать по две строки.
@@ -575,7 +586,7 @@ private fun SetEditor(
                 modifier = fields,
             )
             Button(
-                enabled = draft.valid,
+                enabled = canSave,
                 onClick = { event(WorkoutEvent.Save(planned = editing && draft.planned && !toComplete)) },
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -586,10 +597,10 @@ private fun SetEditor(
                 }, textAlign = TextAlign.Center)
             }
             if (!toComplete) OutlinedButton(
-                enabled = draft.valid,
+                enabled = canSave,
                 onClick = { event(WorkoutEvent.Save(planned = !draft.planned)) },
                 modifier = Modifier.fillMaxWidth(),
-                border = BorderStroke(1.dp, if (draft.valid) colors.primary else colors.outlineVariant),
+                border = BorderStroke(1.dp, if (canSave) colors.primary else colors.outlineVariant),
             ) {
                 Text(when {
                     !editing -> "Добавить в план"
@@ -661,7 +672,7 @@ private fun SetEditorFields(
         }
         if (newExercise) catalogExercise?.let { ExerciseFrames(it) }
         previous?.let {
-            GlassCard(colors.onSurfaceVariant) {
+            TintedGlassCard(colors.onSurfaceVariant) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                     Text("Прошлая тренировка · ${it.day.caption()}", style = MaterialTheme.typography.titleMedium)
                     it.sets.forEachIndexed { index, set ->
@@ -745,7 +756,7 @@ private fun SetCounter(
     onStep: (Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    GlassCard(colors.primary, modifier.fillMaxWidth()) {
+    TintedGlassCard(colors.primary, modifier.fillMaxWidth()) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

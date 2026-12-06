@@ -100,14 +100,14 @@ private fun ProfileContent(state: ProfileState, event: (ProfileEvent) -> Unit,
                     series.calories.size > 1 && series.calories[0].day.plusMonths(1) == series.calories[1].day -> "по месяцам"
                     else -> "по неделям"
                 }
-                item { ProfileBlock("Калории $caloriePeriod", LocalDiaryAccents.current.kcal) {
+                item { ProfileBlock("Калории $caloriePeriod") {
                     CaloriesChart(series, stats, caloriePeriod)
                     if (profile.todayEntries.isNotEmpty()) {
                         ChartLabel("Сегодня: ${profile.todayEntries.sumOf { it.calories }.groupedNumber()} ккал")
                     }
                 } }
-                item { ProfileBlock("БЖУ", LocalDiaryAccents.current.protein) { MacrosChart(series) } }
-                item { ProfileBlock("Мои замеры", baseAccents(LocalDiaryDark.current).protein) {
+                item { ProfileBlock("БЖУ") { MacrosChart(series) } }
+                item { ProfileBlock("Мои замеры") {
                     val weight = profile.measurements.firstOrNull { it.weight.isNotEmpty() }
                     val fat = profile.measurements.firstOrNull { it.fat.isNotEmpty() }
                     if (weight == null && fat == null) Text("Добавь первый замер.")
@@ -137,7 +137,7 @@ private fun ProfileContent(state: ProfileState, event: (ProfileEvent) -> Unit,
                         }
                     }
                 }
-                item { ProfileBlock("Тренировки", LocalDiaryAccents.current.workout) {
+                item { ProfileBlock("Тренировки") {
                     if (stats.workouts == 0) Text("Добавь тренировку.")
                     else {
                         val color = LocalDiaryAccents.current.workout
@@ -165,7 +165,7 @@ private fun ProfileContent(state: ProfileState, event: (ProfileEvent) -> Unit,
                     }
                 } }
                 state.weeklyMuscles?.let { load -> item { WeeklyMusclesBlock(load) } }
-                item { ProfileBlock("Жим штанги лёжа", LocalDiaryAccents.current.workout) {
+                item { ProfileBlock("Жим штанги лёжа") {
                     if (series.bench.isEmpty()) Text("Добавь рабочий подход жима лёжа.")
                     else {
                         TrendChart("Лучший рабочий вес", "кг", LocalDiaryAccents.current.workout,
@@ -179,11 +179,11 @@ private fun ProfileContent(state: ProfileState, event: (ProfileEvent) -> Unit,
                     }
                 } }
                 profile.previous?.takeIf { state.days == 7 || state.days == 30 }?.let { previous ->
-                    item { ProfileBlock("Сравнение периодов", LocalDiaryAccents.current.kcal) {
+                    item { ProfileBlock("Сравнение периодов") {
                         PeriodComparison(stats, previous, state.days)
                     } }
                 }
-                item { ProfileBlock("Когда я обычно ем", LocalDiaryAccents.current.kcal) { MealHours(profile.hours) } }
+                item { ProfileBlock("Когда я обычно ем") { MealHours(profile.hours) } }
             }
         }
     }
@@ -192,7 +192,7 @@ private fun ProfileContent(state: ProfileState, event: (ProfileEvent) -> Unit,
 @Composable
 private fun WeeklyMusclesBlock(load: MuscleLoad) {
     val accent = LocalDiaryAccents.current.workout
-    ProfileBlock("Мышцы за неделю", accent) {
+    ProfileBlock("Мышцы за неделю") {
         if (load.scores.isNotEmpty()) {
             val ranked = load.scores.entries.sortedWith(
                 compareByDescending<Map.Entry<Muscle, java.math.BigDecimal>> { it.value }.thenBy { it.key },
@@ -219,7 +219,7 @@ private fun WeeklyMusclesBlock(load: MuscleLoad) {
 @Composable
 private fun MyDataBlock(profile: UserProfile?, measurement: Measurement?, savedBmi: Bmi?, recalculate: () -> Unit) {
     val color = baseAccents(LocalDiaryDark.current).kcal
-    ProfileBlock("Мои данные", color) {
+    ProfileBlock("Мои данные") {
         val goal = when (profile?.kind) {
             GoalKind.LOSE -> "Похудеть"
             GoalKind.MAINTAIN -> "Поддерживать"
@@ -259,10 +259,10 @@ private fun MyDataBlock(profile: UserProfile?, measurement: Measurement?, savedB
 @Composable
 internal fun ProfileBlock(
     title: String,
-    accent: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    GlassCard(accent, Modifier.fillMaxWidth()) {
+    // Блок используется в нейтральном Профиле и в тонированных Настройках.
+    GlassCard(MaterialTheme.colorScheme.onSurfaceVariant, Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             content()

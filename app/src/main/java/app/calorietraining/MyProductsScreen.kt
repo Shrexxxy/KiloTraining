@@ -107,7 +107,7 @@ internal fun MyProductsScreen(
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(matches, key = { requireNotNull(it.id) }) { product ->
-                        GlassCard(MaterialTheme.colorScheme.onSurfaceVariant, Modifier.fillMaxWidth(), onClick = { selectedId = product.id }, enabled = !busy) {
+                        NeutralGlassCard(Modifier.fillMaxWidth(), onClick = { selectedId = product.id }, enabled = !busy) {
                             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Column(Modifier.weight(1f)) {
                                     Text(product.name, style = MaterialTheme.typography.titleMedium)

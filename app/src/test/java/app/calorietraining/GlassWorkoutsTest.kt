@@ -47,11 +47,11 @@ class GlassWorkoutsTest {
                 WorkoutContent(WorkoutState(list = listOf(live), opened = live.id, clock = clock), {})
             } }
         }
-        ui.onNode(hasText("42 мин") and hasAnySibling(hasText("ВРЕМЯ"))).assertIsDisplayed()
+        ui.onNodeWithText("42 мин · 1/2 · 0 кг").assertIsDisplayed()
         ui.mainClock.autoAdvance = false
         clock.set("2026-11-23T19:48")
         ui.mainClock.advanceTimeBy(60_000)
-        ui.onNode(hasText("43 мин") and hasAnySibling(hasText("ВРЕМЯ"))).assertIsDisplayed()
+        ui.onNodeWithText("43 мин · 1/2 · 0 кг").assertIsDisplayed()
     }
 
 

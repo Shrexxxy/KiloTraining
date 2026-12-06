@@ -1,6 +1,7 @@
 package app.calorietraining
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -11,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +49,16 @@ internal fun Workout.exerciseCards(): List<List<SetDraft>> {
 internal fun List<SetDraft>.newestGroup(): String =
     groupBy { it.group }.maxBy { (_, group) -> group.minOf { it.id ?: 0L } }.key
 
-private fun SetDraft.tileLabel() = "${if (weight.isBlank()) "Свой вес" else "$weight кг"} × $reps"
+internal fun List<SetDraft>.draftForNewSet(): SetDraft {
+    val group = newestGroup()
+    return filter { it.group == group }.maxBy { it.id ?: 0L }.copy(id = null, planned = false, doneAt = null)
+}
+
+internal fun Workout.lastRecordedSet(preferredGroup: String? = null): SetDraft? {
+    val completed = sets.filterNot { it.planned }.inExecutionOrder()
+    val latest = completed.lastOrNull() ?: return null
+    return completed.lastOrNull { it.group == preferredGroup && it.doneAt == latest.doneAt } ?: latest
+}
 
 internal fun BigDecimal.groupedNumber(): String {
     val number = display()
@@ -77,10 +88,10 @@ internal fun WorkoutMetrics(workout: Workout, minutes: Long?) {
 internal fun NextSetCard(set: SetDraft, enabled: Boolean, edit: () -> Unit, complete: () -> Unit) {
     val accent = LocalDiaryAccents.current.workout
     val colors = MaterialTheme.colorScheme
-    GlassCard(accent) {
+    TintedGlassCard(accent) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Text("Следующий · ${set.exercise}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            Text(set.tileLabel(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(workoutSetLabel(set.weight, set.reps), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 GlassButton(edit, accent, Modifier.testTag("set-edit-planned"), enabled,
                     contentPadding = PaddingValues(horizontal = 14.dp)) {
@@ -102,19 +113,32 @@ internal fun ExerciseCard(
     onMuscles: (String) -> Unit,
     readOnly: Boolean = false,
     previous: PreviousExercise? = null,
+    onToggle: (() -> Unit)? = null,
+    active: Boolean = false,
+    pulse: Boolean = false,
+    actions: @Composable RowScope.() -> Unit = {},
     edit: (SetDraft) -> Unit,
 ) {
     val exercise = sets.first().exercise
     val photo = remember(exercise) { photoForExercise(exercise) }
-    GlassCard(LocalDiaryAccents.current.workout) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                photo?.let { ExerciseListPhoto(it.second, 48.dp, 48.dp) }
-                Column(Modifier.weight(1f)) {
-                    Text(exercise, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    previous?.let {
-                        Text("прошлый раз ${it.day.caption()}", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    TintedGlassCard(LocalDiaryAccents.current.workout) {
+        Column(Modifier.fillMaxWidth().padding(if (active) 8.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (active) 4.dp else 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (active) 4.dp else 10.dp)) {
+                val title = if (onToggle == null) Modifier else Modifier.heightIn(min = 48.dp).clickable(
+                    role = Role.Button, onClickLabel = "Свернуть", onClick = onToggle,
+                )
+                Row(Modifier.weight(1f).then(title), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (active) 8.dp else 10.dp)) {
+                    val size = if (active) 36.dp else 48.dp
+                    photo?.let { ExerciseListPhoto(it.second, size, size) }
+                    Column {
+                        Text(exercise, style = if (active) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold)
+                        previous?.let {
+                            Text("прошлый раз ${it.day.caption()}", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
                 if (exercise.isNotBlank()) {
@@ -122,11 +146,10 @@ internal fun ExerciseCard(
                         onMuscles(exercise)
                     }
                 }
+                actions()
             }
-            SetComparisonTable(sets, previous, rests, readOnly, onEdit = edit, onAdd = {
-                edit(sets.filter { it.group == sets.newestGroup() }.maxBy { it.id ?: 0L }
-                    .copy(id = null, planned = false, doneAt = null))
-            })
+            SetComparisonTable(sets, previous, rests, readOnly, active = active, pulse = pulse,
+                onEdit = edit, onAdd = { edit(sets.draftForNewSet()) })
         }
     }
 }
@@ -148,7 +171,7 @@ internal fun WorkoutSetTile(
         warmup -> Triple(accent.copy(alpha = 0.35f).compositeOver(colors.surfaceContainer), colors.onSurface, "разминка")
         else -> Triple(accent, LocalDiaryAccents.current.onWorkout, "выполнен")
     }
-    val label = "${if (weight.isBlank()) "Свой вес" else "$weight кг"} × $reps"
+    val label = workoutSetLabel(weight, reps)
     val description = when {
         number != null -> "Подход $number: $label, $status"
         warmup -> "Разминка"

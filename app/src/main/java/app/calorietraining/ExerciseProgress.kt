@@ -56,7 +56,7 @@ internal fun ExerciseProgress(exercise: String, sessions: List<SessionHistory>,
     val maximum = points.maxOf { it.value }
     val colors = MaterialTheme.colorScheme
     val workout = LocalDiaryAccents.current.workout
-    GlassCard(LocalDiaryAccents.current.workout, modifier.fillMaxWidth()) {
+    TintedGlassCard(LocalDiaryAccents.current.workout, modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             var expanded by rememberSaveable(exercise) { mutableStateOf(false) }
             if (records.isNotEmpty()) TextButton(

@@ -1,9 +1,14 @@
 package app.calorietraining
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -20,6 +25,48 @@ import java.time.LocalDate
 @Config(sdk = [35])
 class FoodNutritionTest {
     @get:Rule val compose = createComposeRule()
+
+    private val precise = FoodDraft(name = "Курица с йогуртом", weighted = true, grams = "200",
+        energy = "169,6818181818", macros = Macros("8,8227272727", "5,9863636364", "19,7136363636"))
+
+    @Test fun portionDisplaysAtMostTwoFractionalDigits() {
+        val day = LocalDate.now()
+        compose.setContent { MaterialTheme {
+            FoodContent(FoodUiState(day = day, portionDay = day, draft = precise), {})
+        } }
+        compose.onNodeWithText("На 100 г · 169,68 ккал · Б 8,82 г · Ж 5,99 г · У 19,71 г").assertExists()
+    }
+
+    @Test fun editingKeepsExactStoredNutrientsUntilTheirFieldChanges() {
+        val day = LocalDate.now()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        FoodStore(context).use { store ->
+            store.save(day, precise)
+            val saved = store.entries(day).single()
+            val state = mutableStateOf(FoodUiState(day = day, draft = saved.edit()))
+            compose.setContent { MaterialTheme {
+                FoodContent(state.value, { event ->
+                    when (event) {
+                        is FoodEvent.Edit -> state.value = state.value.copy(draft = event.value)
+                        FoodEvent.Save -> store.save(day, requireNotNull(state.value.draft))
+                        else -> Unit
+                    }
+                })
+            } }
+            val kcal = compose.onNode(hasSetTextAction() and hasText("Ккал на 100 г"))
+            kcal.performScrollTo().assertTextContains("169,68")
+            for ((label, value) in listOf("Белки, г" to "8,82", "Жиры, г" to "5,99", "Углеводы, г" to "19,71")) {
+                compose.onNode(hasSetTextAction() and hasText(label)).performScrollTo().assertTextContains(value)
+            }
+            compose.onNodeWithText("Сохранить").performClick()
+            assertEquals(saved, store.entries(day).single())
+            kcal.performScrollTo().performTextReplacement("170,125")
+            compose.onNodeWithText("Сохранить").performClick()
+            val updated = store.entries(day).single()
+            assertEquals("170,125", updated.energy)
+            assertEquals(saved.macros, updated.macros)
+        }
+    }
 
     @Test fun weighedPortionSurvivesCopyAndBackup() {
         val day = LocalDate.now()

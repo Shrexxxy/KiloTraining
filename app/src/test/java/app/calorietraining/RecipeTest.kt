@@ -5,6 +5,9 @@ import android.view.View
 import android.view.WindowInsets
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -122,6 +125,32 @@ class RecipeTest {
         }
     @Test fun recipeHeaderBelowStatusBarInLightTheme() = checkHeader(ThemeMode.LIGHT, "recipe-light.png")
     @Test fun recipeHeaderBelowStatusBarInDarkTheme() = checkHeader(ThemeMode.DARK, "recipe-dark.png")
+
+    @Test
+    @Config(qualifiers = "ru-rRU-w320dp-h800dp")
+    fun ingredientWeightIsBelowBothShortAndWrappedNames() {
+        val short = rice.copy(name = "Грудка", grams = "850")
+        val long = sauce.copy(name = "Греческий йогурт Натуральный 2%", grams = "250")
+        val recipe = pilaf.copy(ingredients = listOf(short, long))
+        val screen = compose.setScreenshotContent(ThemeMode.DARK) {
+            RecipeContent(FoodUiState(recipe = recipe), {})
+        }
+        for (ingredient in recipe.ingredients) {
+            val name = compose.onNodeWithText(ingredient.name)
+            val weight = compose.onNodeWithText("${ingredient.grams}\u00A0г")
+            val layouts = mutableListOf<TextLayoutResult>()
+            name.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            weight.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val (nameLayout, weightLayout) = layouts
+            assertEquals(ingredient == long, nameLayout.lineCount > 1)
+            assertEquals(1, weightLayout.lineCount)
+            val nameBounds = name.fetchSemanticsNode().boundsInRoot
+            val weightBounds = weight.fetchSemanticsNode().boundsInRoot
+            assertTrue(weightBounds.top >= nameBounds.bottom)
+            assertEquals(nameBounds.left, weightBounds.left, .5f)
+        }
+        screen.captureScreen("recipe-ingredient-weight-row-dark.png").recycle()
+    }
 
     private fun checkHeader(mode: ThemeMode, filename: String) {
         lateinit var view: View

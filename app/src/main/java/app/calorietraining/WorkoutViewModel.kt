@@ -14,11 +14,21 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.Clock
 
+/** Состояние карточек одной идущей тренировки. Живёт в модели экрана до завершения тренировки. */
+data class ActiveWorkoutExercises(
+    val pinned: Set<String> = emptySet(),
+    val expanded: Map<String, Boolean> = emptyMap(),
+    val planned: Set<String> = emptySet(),
+    val lastRecordedGroup: String? = null,
+)
+
 data class WorkoutState(val day:LocalDate=LocalDate.now(), val list:List<Workout> = emptyList(),
     val session:Long?=null, val draft:SetDraft?=null, val busy:Boolean=false,val error:String?=null,
     val previous: PreviousExercise? = null, val templates: List<WorkoutTemplate> = emptyList(),
     val opened: Long? = null, val editing: Long? = null, val clock: Clock = Clock.systemDefaultZone(),
-    val editingToComplete: Boolean = false, val history: WorkoutHistory? = null) {
+    val editingToComplete: Boolean = false, val history: WorkoutHistory? = null,
+    val activeExercises: ActiveWorkoutExercises = ActiveWorkoutExercises(),
+) {
     val activeWorkout get() = list.firstOrNull { it.active }
 
     /** Подходы завершённой тренировки вне режима правки только читаются. */
@@ -45,6 +55,8 @@ sealed interface WorkoutEvent {
     data object StopEdit : WorkoutEvent
     data object Refresh : WorkoutEvent
     data class Finish(val id: Long) : WorkoutEvent
+    data class SetExerciseExpanded(val session: Long, val group: String, val expanded: Boolean) : WorkoutEvent
+    data class ToggleExercisePin(val session: Long, val group: String) : WorkoutEvent
     data class ChangeStart(val id: Long, val start: LocalDateTime) : WorkoutEvent
     data object Close:WorkoutEvent
     data class Save(val planned: Boolean = false) : WorkoutEvent
@@ -62,25 +74,27 @@ class WorkoutViewModel(
     val uiState=state.asStateFlow()
     private var historyLookup: Job? = null
     private var screenHistory: Job? = null
-    private var navigatedDuringUpdate = false
+    private var navigationDuringUpdate: WorkoutEvent? = null
     init { update(state.value.day) }
     fun event(event:WorkoutEvent) {
         val s=state.value
         if (event is WorkoutEvent.Open || event == WorkoutEvent.BackToList) {
             val opened = (event as? WorkoutEvent.Open)?.id
             val editing = opened?.takeIf { id -> s.list.any { it.id == id && !it.completed } }
-            navigatedDuringUpdate = s.busy
+            if (s.busy) navigationDuringUpdate = event
             state.value = s.copy(opened = opened, editing = editing, draft = null, session = null, editingToComplete = false)
             if (!s.busy && event == WorkoutEvent.BackToList) update(s.day) else loadHistory()
             return
         }
         if (event is WorkoutEvent.StartEdit) {
-            if (s.busy) navigatedDuringUpdate = true
-            if (s.opened == event.id) state.value = s.copy(editing = event.id)
+            if (s.opened == event.id) {
+                if (s.busy) navigationDuringUpdate = event
+                state.value = s.copy(editing = event.id)
+            }
             return
         }
         if (event == WorkoutEvent.StopEdit) {
-            if (s.busy) navigatedDuringUpdate = true
+            if (s.busy) navigationDuringUpdate = event
             state.value = s.copy(editing = null, draft = null, session = null, error = null, editingToComplete = false)
             return
         }
@@ -117,6 +131,19 @@ class WorkoutViewModel(
             is WorkoutEvent.StartEdit, WorkoutEvent.StopEdit -> Unit
             WorkoutEvent.Refresh -> update(s.day)
             is WorkoutEvent.Finish -> update(s.day, resetEditing = true) { finishWorkout(event.id) }
+            is WorkoutEvent.SetExerciseExpanded -> if (s.activeWorkout?.id == event.session) {
+                val cards = s.activeExercises
+                state.value = s.copy(activeExercises = cards.copy(expanded = cards.expanded + (event.group to event.expanded)))
+            }
+            is WorkoutEvent.ToggleExercisePin -> if (s.activeWorkout?.id == event.session) {
+                val cards = s.activeExercises
+                val group = event.group
+                state.value = s.copy(activeExercises = if (group in cards.pinned) {
+                    cards.copy(pinned = cards.pinned - group)
+                } else {
+                    cards.copy(pinned = cards.pinned + group, expanded = cards.expanded + (group to true))
+                })
+            }
             is WorkoutEvent.ChangeStart -> update(event.start.toLocalDate()) { changeWorkoutStart(event.id, event.start) }
             is WorkoutEvent.Edit -> {
                 val changed = s.session != event.session || s.draft?.exercise != event.draft.exercise || s.draft.id != event.draft.id
@@ -192,7 +219,7 @@ class WorkoutViewModel(
     ) {
         val opened = state.value.opened
         val editing = state.value.editing
-        navigatedDuringUpdate = false
+        navigationDuringUpdate = null
         state.value=state.value.copy(busy=true,error=null)
         viewModelScope.launch {
             try {
@@ -212,12 +239,39 @@ class WorkoutViewModel(
                         } finally { db.endTransaction() }
                     }
                 }
-                val selected = if (navigatedDuringUpdate) state.value.opened else rows.opened
-                val keptEditing = if (navigatedDuringUpdate) state.value.editing else rows.editing
-                state.value = rows.copy(opened = selected?.takeIf { id -> rows.list.any { it.id == id } },
-                    editing = keptEditing?.takeIf { it == selected }, history = state.value.history)
+                val navigation = navigationDuringUpdate
+                val current = state.value
+                val selected = if (navigation == null) rows.opened else current.opened
+                val workout = rows.list.firstOrNull { it.id == selected }
+                val editing = when (navigation) {
+                    null -> rows.editing
+                    is WorkoutEvent.Open -> workout?.takeUnless { it.completed }?.id
+                    else -> current.editing
+                }
+                state.value = rows.copy(opened = workout?.id,
+                    editing = editing?.takeIf { it == workout?.id }, history = current.history,
+                    activeExercises = updatedActiveExercises(current, rows.activeWorkout))
                 loadHistory()
             } catch(e:SQLException) {state.value=state.value.copy(busy=false,error="Не удалось открыть или сохранить тренировку")}
         }
+    }
+
+    private fun updatedActiveExercises(before: WorkoutState, after: Workout?): ActiveWorkoutExercises {
+        if (after == null) return ActiveWorkoutExercises()
+        val planned = after.sets.filter { it.planned }.map { it.group }.toSet()
+        val previous = before.activeWorkout
+        if (previous?.id != after.id) return ActiveWorkoutExercises(planned = planned)
+        val ui = before.activeExercises
+        val completed = previous.sets.filterNot { it.planned }.map { it.id }.toSet()
+        val recorded = after.sets.filterNot { it.planned || it.id in completed }.inExecutionOrder().lastOrNull()
+        val oldGroup = previous.lastRecordedSet(ui.lastRecordedGroup)?.group
+        val changedExercise = recorded != null && after.exerciseCards().none { sets ->
+            sets.any { it.group == oldGroup } && sets.any { it.group == recorded.group }
+        }
+        return ui.copy(
+            planned = ui.planned + planned,
+            lastRecordedGroup = recorded?.group ?: ui.lastRecordedGroup,
+            expanded = if (changedExercise) ui.expanded.filterKeys { it in ui.pinned } else ui.expanded,
+        )
     }
 }

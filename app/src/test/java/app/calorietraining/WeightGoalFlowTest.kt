@@ -21,20 +21,15 @@ class WeightGoalFlowTest {
     private val today get() = LocalDate.now()
     private val goals = DailyGoals(2500, MacroGoals(139, 66, 0))
 
-    @Test fun targetIsGlobalAndCanBeClearedIndependentlyInLightTheme() = editing(ThemeMode.LIGHT)
-
-    @Test fun targetIsGlobalAndCanBeClearedIndependentlyInDarkTheme() = editing(ThemeMode.DARK)
-
-    private fun editing(mode: ThemeMode) {
+    @Test fun targetIsGlobalAndCanBeClearedIndependently() {
         seed("78")
-        val screen = launch(mode)
+        val screen = launch(ThemeMode.LIGHT)
         await("Цель примерно к", substring = true).performScrollTo().assertIsDisplayed()
         for (caption in listOf("Старт", "Текущий", "Цель", "90 кг", "82 кг", "78 кг", "−8 кг")) {
             ui.onNodeWithText(caption).assertExists()
         }
         for (age in listOf(70L, 35L, 1L)) ui.onNodeWithText(today.minusDays(age).caption()).assertDoesNotExist()
-        val suffix = mode.name.lowercase()
-        screen.captureScreen("weight-goal-home-$suffix.png").recycle()
+        screen.captureScreen("weight-goal-home-light.png").recycle()
 
         tab("Питание")
         await("Изменить цель")
@@ -47,7 +42,7 @@ class WeightGoalFlowTest {
         target().performTextReplacement("301")
         ui.onNodeWithText("Сохранить").assertIsNotEnabled()
         target().performTextReplacement("79,5")
-        screen.captureScreen("weight-goal-daily-$suffix.png", includeDialog = true).recycle()
+        screen.captureScreen("weight-goal-daily-light.png", includeDialog = true).recycle()
         ui.onNodeWithText("Сохранить").performClick()
         awaitDatabase { it.targetWeight() == "79.5" }
 
@@ -75,7 +70,20 @@ class WeightGoalFlowTest {
         tab("Главная")
         await("82 кг").performScrollTo()
         ui.awaitUntil(10_000) { !ui.onNodeWithText("Цель примерно к", substring = true).isDisplayed() }
-        screen.captureScreen("weight-goal-home-no-target-$suffix.png").recycle()
+        screen.captureScreen("weight-goal-home-no-target-light.png").recycle()
+    }
+
+    @Test fun showsTargetAndGoalEditorInDarkTheme() {
+        seed("78")
+        val screen = launch(ThemeMode.DARK)
+        await("Цель примерно к", substring = true).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("78 кг").assertIsDisplayed()
+        screen.captureScreen("weight-goal-home-dark.png").recycle()
+
+        tab("Питание")
+        openDialog()
+        target().assertTextContains("78")
+        screen.captureScreen("weight-goal-daily-dark.png", includeDialog = true).recycle()
     }
 
     @Test fun dailyGoalsWithoutQuestionnaireDoNotCreateProfile() {

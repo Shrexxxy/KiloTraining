@@ -45,13 +45,19 @@ class GlassWorkoutScreenshotTest {
     @Test fun newSetLight() = captureEditor(ThemeMode.LIGHT, "set-new-light.png", bench.copy(id = null, doneAt = null))
     @Test fun editSetDark() = captureEditor(ThemeMode.DARK, "set-edit-dark.png", bench)
 
-    @Test fun myProductsDark() = capture(ThemeMode.DARK, "my-products-dark.png") {
-        MyProductsScreen(listOf(
-            MyProduct(id = 1, name = "Сырок глазированный", brand = "Молочная",
-                weighted = true, energy = "410", source = "openfoodfacts"),
-            MyProduct(id = 2, name = "Кофе", energy = "25"),
-        ), {}, {}, {})
-    }
+    @Test fun myProductsDark() = captureProducts(ThemeMode.DARK)
+    @Test fun myProductsLight() = captureProducts(ThemeMode.LIGHT)
+
+    private fun captureProducts(mode: ThemeMode) =
+        capture(mode, "my-products-${mode.name.lowercase()}.png") {
+            DiaryBackground(food = true) {
+                MyProductsScreen(listOf(
+                    MyProduct(id = 1, name = "Сырок глазированный", brand = "Молочная",
+                        weighted = true, energy = "410", source = "openfoodfacts"),
+                    MyProduct(id = 2, name = "Кофе", energy = "25"),
+                ), {}, {}, {})
+            }
+        }
 
     private fun captureLive(mode: ThemeMode, filename: String) {
         captureWorkout(mode, filename, state)

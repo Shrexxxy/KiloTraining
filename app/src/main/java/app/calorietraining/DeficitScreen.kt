@@ -42,7 +42,7 @@ internal fun CalendarWeek.dateRange(): String =
 
 @Composable
 internal fun WeekCard(history: DeficitHistory, openHistory: () -> Unit) {
-    GlassCard(MaterialTheme.colorScheme.outlineVariant, Modifier.fillMaxWidth(), onClick = openHistory) {
+    NeutralGlassCard(Modifier.fillMaxWidth(), onClick = openHistory) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             WeekHeading("Неделя", history.calendar.dateRange())
             WeekOverview(history)
@@ -228,7 +228,7 @@ internal fun DeficitScreen(history: DeficitHistory?, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                GlassCard(MaterialTheme.colorScheme.outlineVariant, Modifier.fillMaxWidth()) {
+                NeutralGlassCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         WeekHeading("Неделя", history.calendar.dateRange())
                         WeekOverview(history)
@@ -264,7 +264,9 @@ private fun MonthDeficitSummary(totals: DeficitTotals) {
 private fun DeficitRow(day: DeficitDay) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(day.day.caption(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        if (day.eaten == null) Text("нет записей", style = MaterialTheme.typography.bodySmall)
+        if (day.eaten == null) {
+            Text("Нет записей о еде. День не учитывается в статистике.", style = MaterialTheme.typography.bodySmall)
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             DeficitCell("Съедено", day.eaten?.ringNumber())
             DeficitCell("Поддержание", day.maintenance?.toBigDecimal()?.ringNumber(), weight = 1.2f)

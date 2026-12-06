@@ -1,5 +1,6 @@
 package app.calorietraining
 
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -8,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -104,7 +106,7 @@ class PolishHeadersTest {
     }
 
     @Config(sdk = [30, 35])
-    @Test fun todayButtonSitsInTitleRowAndKeepsLayout() {
+    @Test fun todayButtonSitsBeforeRecipesInTheTitleRow() {
         open("Питание")
         checkTodayButtonLayoutAndReturn()
     }
@@ -128,11 +130,18 @@ class PolishHeadersTest {
         val today = LocalDate.now()
         val before = ui.awaitLoadedBreakfastTop(today)
         val title = ui.onAllNodes(hasText("Питание") and !isSelectable()).onFirst().fetchSemanticsNode().boundsInRoot
+        val recipes = ui.onNode(hasText("Рецепты") and hasClickAction())
+        val recipesToday = recipes.fetchSemanticsNode().boundsInRoot
+        val header = ui.onNodeWithTag("nutrition-header").fetchSemanticsNode().boundsInRoot
+        assertEquals("Рецепты выровнены по правому краю", header.right, recipesToday.right, 1f)
+        assertTrue("Рецепты справа от заголовка", recipesToday.left > title.right)
         val beforeReturning = yesterday()
         toToday.assertIsDisplayed()
         val button = toToday.fetchSemanticsNode().boundsInRoot
-        assertEquals("Кнопка в строке заголовка", title.center.y, button.center.y, 24.dp.value * ui.density.density)
-        assertEquals("Кнопка справа", true, button.left > title.right)
+        val recipesYesterday = recipes.fetchSemanticsNode().boundsInRoot
+        assertEquals("Кнопка в строке рецептов", recipesYesterday.center.y, button.center.y, 1f)
+        assertTrue("Кнопка слева от рецептов", button.right <= recipesYesterday.left)
+        assertEquals(recipesToday, recipes.fetchSemanticsNode().boundsInRoot)
         assertEquals("Положение завтрака на предыдущем дне", before, beforeReturning, 1f)
         toToday.performClick()
         assertEquals("Положение завтрака после возврата", before, ui.awaitLoadedBreakfastTop(today), 1f)
@@ -155,6 +164,33 @@ class PolishHeadersTest {
 class PolishFoodHeaderLoadingTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun recipesStayEnabledAndOpenAfterPendingDayLoads() {
+        RuntimeEnvironment.setFontScale(1f)
+        val app = RuntimeEnvironment.getApplication()
+        val today = LocalDate.now()
+        val io = StandardTestDispatcher()
+        ui.setScreenshotContent(ThemeMode.LIGHT) {
+            val model: FoodViewModel = viewModel { FoodViewModel(app, io, { null }) { emptyList() } }
+            FoodScreen(model = model)
+        }
+        ui.onNodeWithContentDescription("Выбрать дату, ${today.caption()}").assertIsDisplayed()
+        io.scheduler.runCurrent()
+        ui.awaitLoadedBreakfastTop(today)
+
+        val recipes = ui.onNode(hasText("Рецепты") and hasClickAction())
+        val initialBounds = recipes.assertIsEnabled().fetchSemanticsNode().boundsInRoot
+        ui.onNodeWithContentDescription("Предыдущий день").performClick()
+        assertEquals(initialBounds, recipes.assertIsEnabled().fetchSemanticsNode().boundsInRoot)
+        recipes.performClick()
+        ui.onNodeWithText("Мои рецепты").assertDoesNotExist()
+
+        io.scheduler.runCurrent()
+        ui.awaitLoadedBreakfastTop(today.minusDays(1))
+        ui.waitForIdle()
+        io.scheduler.runCurrent()
+        ui.onNodeWithText("Мои рецепты").assertIsDisplayed()
+    }
+
     @Test fun returnToTodayDoesNotMeasureYesterdayWhileTodayIsLoading() {
         RuntimeEnvironment.setFontScale(1f)
         val app = RuntimeEnvironment.getApplication()
@@ -168,7 +204,8 @@ class PolishFoodHeaderLoadingTest {
         }
 
         val breakfast = ui.onNodeWithText("Завтрак")
-        ui.awaitUntil(10_000) { breakfast.isDisplayed() }
+        ui.awaitUntil(10_000) { ui.onNodeWithContentDescription("Выбрать дату, ${today.caption()}").isDisplayed() }
+        breakfast.assertIsDisplayed()
         io.scheduler.runCurrent()
         val todayTop = ui.awaitLoadedBreakfastTop(today)
         ui.onNodeWithText("Изменить цель").assertIsDisplayed()
@@ -183,14 +220,35 @@ class PolishFoodHeaderLoadingTest {
         ui.onNodeWithContentDescription("Выбрать дату, ${yesterday.caption()}").assertIsDisplayed()
         ui.onNodeWithText("Задать дневную цель").assertIsDisplayed()
         assertEquals(yesterdayTop, breakfast.fetchSemanticsNode().boundsInRoot.top, 1f)
-        screen.captureScreen("food-header-return-pending.png")
+        screen.captureScreen("food-header-return-pending.png").recycle()
         assertNull("Пока загружается сегодня, выборка не должна брать завтрак вчера", ui.loadedBreakfastTopOrNull(today))
 
-        io.scheduler.runCurrent()
+        val header = ui.onNodeWithTag("nutrition-header")
+        val headerBounds = header.fetchSemanticsNode().boundsInRoot
+        ui.mainClock.autoAdvance = false
+        try {
+            io.scheduler.runCurrent()
+            ui.runOnIdle { Snapshot.sendApplyNotifications() }
+            repeat(2) { ui.mainClock.advanceTimeByFrame() }
+            ui.onNodeWithContentDescription("Выбрать дату, ${today.caption()}").assertIsDisplayed()
+            val sampleX = headerBounds.center.x.toInt()
+            val sampleY = breakfast.fetchSemanticsNode().boundsInRoot.center.y.toInt()
+            val fading = screen.captureScreen("food-header-return-fading.png").let {
+                it.getPixel(sampleX, sampleY).also { _ -> it.recycle() }
+            }
+            assertEquals(headerBounds, header.fetchSemanticsNode().boundsInRoot)
+            ui.mainClock.advanceTimeBy(200)
+            val settled = screen.captureScreen("food-header-return-loaded.png").let {
+                it.getPixel(sampleX, sampleY).also { _ -> it.recycle() }
+            }
+            assertNotEquals("Карточки изменяют прозрачность", fading, settled)
+            assertEquals(headerBounds, header.fetchSemanticsNode().boundsInRoot)
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
         assertEquals(todayTop, ui.awaitLoadedBreakfastTop(today), 1f)
         ui.onNodeWithText("Изменить цель").assertIsDisplayed()
         toToday.assertDoesNotExist()
-        screen.captureScreen("food-header-return-loaded.png")
     }
 }
 

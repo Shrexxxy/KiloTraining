@@ -171,7 +171,7 @@ private fun TrainingCard(calendar: CalendarWeek, workout: WorkoutState, openWork
         completed.filter { it.day in calendar.dates }.groupingBy(Workout::day).eachCount()
     }
     val last = completed.maxOfOrNull { it.day }
-    GlassCard(accent, Modifier.fillMaxWidth()) {
+    NeutralGlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WeekHeading("Тренировка", calendar.dateRange())
             if (!workout.busy || completed.isNotEmpty()) {
@@ -255,7 +255,7 @@ private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit, onAddMeal: ()
     val accents = LocalDiaryAccents.current
     val nutrients = LocalNutrientColors.current
     val goal = summary.goals.kcal
-    GlassCard(accents.kcal, Modifier.fillMaxWidth(), onClick = onClick) {
+    NeutralGlassCard(Modifier.fillMaxWidth(), onClick = onClick) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Сегодня", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (goal == null) {
@@ -330,7 +330,7 @@ private fun WeightCard(today: LocalDate, state: WeightGoalState, save: suspend (
     val progress = state.progress
     val current = progress.current
     val accent = LocalDiaryAccents.current.workout
-    GlassCard(accent, Modifier.fillMaxWidth()) {
+    NeutralGlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Вес", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (current == null) Text("Вес ещё не записан")

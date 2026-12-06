@@ -101,8 +101,13 @@ class PolishScreenshotTest {
             ui.onAllNodes(hasText("К сегодня")).fetchSemanticsNodes().isNotEmpty()
         }
         val title = ui.onAllNodes(hasText("Питание") and !isSelectable()).onFirst().fetchSemanticsNode().boundsInRoot
+        val recipes = ui.onNode(hasText("Рецепты") and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        val date = ui.onNodeWithContentDescription("Выбрать дату, ${LocalDate.now().minusDays(1).caption()}")
+            .fetchSemanticsNode().boundsInRoot
         val button = ui.onNode(hasText("К сегодня") and hasClickAction()).fetchSemanticsNode().boundsInRoot
-        assertTrue("Заголовок и кнопка не пересекаются", !title.overlaps(button))
+        assertTrue("Заголовок и рецепты не пересекаются", !title.overlaps(recipes))
+        assertTrue("Кнопка возврата слева от рецептов", button.right <= recipes.left)
+        assertTrue("Дата и кнопка возврата не пересекаются", !date.overlaps(button))
         screen.captureScreen(filename).recycle()
     }
 
@@ -116,7 +121,7 @@ class PolishScreenshotTest {
         ui.awaitUntil(10_000) { ui.onAllNodes(hasText("Питание") and isSelectable()).fetchSemanticsNodes().isNotEmpty() }
         ui.onNode(hasText("Питание") and isSelectable()).performClick()
         ui.awaitUntil(10_000) { ui.onAllNodesWithText("Завтрак 0").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNode(hasScrollToIndexAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) {
+        ui.mealList().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) {
             it(0f, with(ui.density) { 300.dp.toPx() })
         }
         ui.waitForIdle()

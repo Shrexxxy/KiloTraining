@@ -59,7 +59,7 @@ internal fun SettingsScreen(
                 }
             }
             ProductServerBlock(model)
-            GlassCard(MaterialTheme.colorScheme.onSurfaceVariant, Modifier.fillMaxWidth(), onClick = onBackup) {
+            TintedGlassCard(MaterialTheme.colorScheme.onSurfaceVariant, Modifier.fillMaxWidth(), onClick = onBackup) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Резервная копия", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     photoProgress?.let { Text(it.label()) }

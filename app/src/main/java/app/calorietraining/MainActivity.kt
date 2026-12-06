@@ -5,6 +5,9 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
@@ -30,8 +33,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
@@ -91,13 +93,18 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun FoodScreen(modifier: Modifier = Modifier, model: FoodViewModel = viewModel()) {
     val state by model.uiState.collectAsStateWithLifecycle()
-    DiaryBackground(food = true) { FoodContent(state, model::onEvent, modifier) }
+    DiaryBackground(food = true) { FoodContent(state, model::onEvent, modifier, model::swipeDay) }
 }
 
 @Composable
-fun FoodContent(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
+fun FoodContent(
+    state: FoodUiState,
+    onEvent: (FoodEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    onDaySwipe: ((Long) -> Unit)? = null,
+) {
     Box(modifier) {
-        FoodBody(state, onEvent)
+        FoodBody(state, onEvent, onDaySwipe = onDaySwipe)
         DelayedProgress(state.busy)
         if (state.busy && state.scanning) {
             Text("Ищем продукт…", Modifier.align(Alignment.Center), style = MaterialTheme.typography.titleMedium)
@@ -107,7 +114,12 @@ fun FoodContent(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier: Modi
 }
 
 @Composable
-private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
+private fun FoodBody(
+    state: FoodUiState,
+    onEvent: (FoodEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    onDaySwipe: ((Long) -> Unit)? = null,
+) {
     val colors = MaterialTheme.colorScheme
     if (state.scanning) ScanCamera(onEvent)
     if (state.managingProducts) {
@@ -147,10 +159,28 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
         RecipeContent(state, onEvent, modifier)
         return
     }
-    val total = remember(state.rows) { state.rows.sumOf { it.calories } }
-    val macros = remember(state.rows) { state.rows.dailyMacros() }
-    val byMeal = remember(state.rows) { state.rows.groupBy { it.meal } }
-    val today = state.day == LocalDate.now()
+    val today = LocalDate.now()
+    var pendingHeaderEvent by remember { mutableStateOf<FoodEvent?>(null) }
+    var returningToToday by remember { mutableStateOf(false) }
+    val showTodayFade = returningToToday && state.day == today && state.loaded
+    val dayOpacity = remember(showTodayFade) { Animatable(if (showTodayFade) .55f else 1f) }
+    LaunchedEffect(pendingHeaderEvent, state.busy) {
+        val event = pendingHeaderEvent ?: return@LaunchedEffect
+        if (state.busy) return@LaunchedEffect
+        pendingHeaderEvent = null
+        if (event is FoodEvent.Day && state.day == event.value) return@LaunchedEffect
+        returningToToday = event is FoodEvent.Day
+        onEvent(event)
+    }
+    LaunchedEffect(showTodayFade) {
+        if (showTodayFade) {
+            dayOpacity.animateTo(1f, tween(150, easing = LinearOutSlowInEasing))
+            returningToToday = false
+        }
+    }
+    LaunchedEffect(state.error) {
+        if (state.error != null) returningToToday = false
+    }
     var editingGoal by rememberSaveable(state.day.toEpochDay()) { mutableStateOf(false) }
     if (editingGoal) GoalDialog(
         state.day, state.goals, { editingGoal = false },
@@ -164,47 +194,82 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
         onEvent(FoodEvent.Goal(goals.kcal, goals.macros, target, updateTargetWeight = state.hasProfile))
     }
     Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
-        var headerHeight by remember { mutableIntStateOf(0) }
-        Box(Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp)) {
-            LazyColumn(
-                Modifier.fillMaxSize().underHeaderFade { headerHeight },
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = LocalDiaryNavigationClearance.current),
-            ) {
-                // Отступ под шапку первым элементом: смена contentPadding после замера сдвигала прокрутку.
-                item(key = "nutrition-header-space", contentType = "space") {
-                    Spacer(Modifier.height(with(LocalDensity.current) { headerHeight.toDp() } + 6.dp))
+        val navigationClearance = LocalDiaryNavigationClearance.current
+        SubcomposeLayout(Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp)) { constraints ->
+            // Список прокручивается под шапкой, поэтому её высота нужна при первом же замере списка.
+            val header = subcompose("header") {
+                Column(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }.testTag("nutrition-header")) {
+                    ScreenTitleRow("Питание") {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val shown = state.day != today
+                            Box(Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {})) {
+                                GlassTonalButton(onClick = { pendingHeaderEvent = FoodEvent.Day(today) },
+                                    modifier = Modifier,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    enabled = shown && state.loaded) { Text("К сегодня") }
+                            }
+                            TextButton(onClick = { pendingHeaderEvent = FoodEvent.Recipes },
+                                contentPadding = PaddingValues(horizontal = 6.dp),
+                                colors = ButtonDefaults.textButtonColors(contentColor = LocalDiaryAccents.current.kcal)) {
+                                Text("Рецепты")
+                            }
+                        }
+                    }
+                    DiaryDaySelector(state.day, state.loaded, { onEvent(FoodEvent.Day(it)) })
                 }
-                if (state.loaded) item(key = "nutrition-card", contentType = "nutrition-summary") {
-                    GlassCard(LocalDiaryAccents.current.kcal) {
-                        Box(Modifier.padding(16.dp)) {
-                            NutritionCard(total, macros, state.goals, state.rows.isNotEmpty(), today) { editingGoal = true }
+            }.single().measure(constraints.copy(minHeight = 0))
+            val headerHeight = header.height.toDp()
+            val list = subcompose("list") {
+                FoodDayPager(state.day, onDaySwipe.takeIf { state.loaded },
+                    Modifier.fillMaxSize().underHeaderFade(header.height) { dayOpacity.value },
+                ) { day, selected ->
+                    val preview = if (selected) {
+                        if (state.loaded) FoodDayPreview(state.rows, state.goals) else null
+                    } else state.dayPreviews[day]
+                    val rows = preview?.rows.orEmpty()
+                    val total = remember(rows) { rows.sumOf { it.calories } }
+                    val macros = remember(rows) { rows.dailyMacros() }
+                    val byMeal = remember(rows) { rows.groupBy { it.meal } }
+                    LazyColumn(
+                        Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = navigationClearance),
+                        userScrollEnabled = selected,
+                    ) {
+                        item(key = "nutrition-header-space", contentType = "space") {
+                            Spacer(Modifier.height(headerHeight + 6.dp))
+                        }
+                        if (preview != null) {
+                            item(key = "nutrition-card", contentType = "nutrition-summary") {
+                                NeutralGlassCard {
+                                    Box(Modifier.padding(16.dp)) {
+                                        NutritionCard(total, macros, preview.goals, rows.isNotEmpty(), day == today) {
+                                            if (selected) editingGoal = true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (preview != null || selected && !state.openingDay) {
+                            Meal.entries.forEach { meal ->
+                                val entries = byMeal[meal].orEmpty()
+                                if (meal != Meal.UNSPECIFIED || entries.isNotEmpty()) {
+                                    item(key = meal.name, contentType = "meal") {
+                                        MealCard(day, meal, entries, total) { if (selected) onEvent(it) }
+                                    }
+                                }
+                            }
+                        }
+                        if (selected && state.error != null && state.draft == null) item(key = "nutrition-error", contentType = "error") {
+                            Text(state.error, color = colors.error)
+                            TextButton(onClick = { onEvent(FoodEvent.Day(day)) }) { Text("Повторить") }
                         }
                     }
                 }
-                Meal.entries.forEach { meal ->
-                    val entries = byMeal[meal].orEmpty()
-                    if (meal != Meal.UNSPECIFIED || entries.isNotEmpty()) {
-                        item(key = meal.name, contentType = "meal") { MealCard(state.day, meal, entries, total, onEvent) }
-                    }
-                }
-                if (state.error != null && state.draft == null) item(key = "nutrition-error", contentType = "error") {
-                    Text(state.error, color = colors.error)
-                    TextButton(onClick = { onEvent(FoodEvent.Day(state.day)) }) { Text("Повторить") }
-                }
-            }
-            Column(Modifier.fillMaxWidth()
-                .onSizeChanged { headerHeight = it.height }
-                .pointerInput(Unit) { detectTapGestures { } }.testTag("nutrition-header")) {
-                ScreenTitleRow("Питание") {
-                    // Место под кнопку занято всегда: при смене дня блоки ниже не сдвигаются.
-                    val shown = !today
-                    Box(Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {})) {
-                        GlassTonalButton(onClick = { onEvent(FoodEvent.Day(LocalDate.now())) }, modifier = Modifier,
-                            contentPadding = ButtonDefaults.ContentPadding, enabled = shown) { Text("К сегодня") }
-                    }
-                }
-                DiaryDaySelector(state.day, true, { onEvent(FoodEvent.Day(it)) })
+            }.single().measure(constraints)
+            layout(list.width, list.height) {
+                list.placeRelative(0, 0)
+                header.placeRelative(0, 0)
             }
         }
     }
@@ -213,10 +278,13 @@ private fun FoodBody(state: FoodUiState, onEvent: (FoodEvent) -> Unit, modifier:
 private val HeaderFadeHeight = 24.dp
 
 /** Скрывает список под шапкой и плавно открывает его в полосе под её нижним краем. */
-private fun Modifier.underHeaderFade(headerHeight: () -> Int): Modifier =
+private fun Modifier.underHeaderFade(headerHeight: Int, contentAlpha: () -> Float): Modifier =
     // Маска стирает содержимое, и под ним виден фон вкладки вместе с градиентом.
-    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
-        val top = headerHeight().toFloat()
+    graphicsLayer {
+        compositingStrategy = CompositingStrategy.Offscreen
+        alpha = contentAlpha()
+    }.drawWithCache {
+        val top = headerHeight.toFloat()
         val fade = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = top, endY = top + HeaderFadeHeight.toPx())
         onDrawWithContent {
             drawContent()
@@ -228,8 +296,7 @@ private fun Modifier.underHeaderFade(headerHeight: () -> Int): Modifier =
 private fun MealCard(day: LocalDate, meal: Meal, entries: List<FoodEntry>, total: BigDecimal, onEvent: (FoodEvent) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val barShape = RoundedCornerShape(3.dp)
-    val accent = colors.onSurfaceVariant
-    GlassCard(accent) {
+    NeutralGlassCard {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             MealGroupHeader(day, meal, entries, true) { destination ->
                 onEvent(FoodEvent.CopyMeal(day, destination, meal))
@@ -330,6 +397,7 @@ internal fun DateArrow(icon: Int, label: String, enabled: Boolean, onClick: () -
 private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
     onEvent: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
     fun edit(value: FoodDraft) = onEvent(FoodEvent.Edit(value))
+    val invalidTime = !validMealTime(draft.mealTime)
     Scaffold(modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).imePadding().padding(horizontal = 20.dp)) {
             ScreenHeader("Порция", onBack = { onEvent(FoodEvent.Close) }, backEnabled = !state.busy)
@@ -337,7 +405,8 @@ private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(draft.name, style = MaterialTheme.typography.titleLarge)
                 val basis = if (draft.weighted) "На 100 г" else "За порцию"
-                Text("$basis · ${draft.energy} ккал · ${draft.macros.label()}",
+                val macros = draft.macros.forPortion(BigDecimal.ONE)
+                Text("$basis · ${draft.energy.shortNutritionAmount()} ккал · ${macros.label()}",
                     style = MaterialTheme.typography.bodyMedium)
                 if (draft.venueName.isNotBlank() || draft.photoPath != null) {
                     Row(verticalAlignment = Alignment.CenterVertically,
@@ -349,8 +418,9 @@ private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
                 FoodMealChips(draft.meal) { edit(draft.copy(meal = it)) }
                 DiaryDaySelector(day, !state.busy, { onEvent(FoodEvent.PortionDay(it)) })
                 DiaryTextField(draft.mealTime, { edit(draft.copy(mealTime = it)) }, Modifier.fillMaxWidth(),
-                    label = { Text("Время еды") }, singleLine = true,
-                    isError = !validMealTime(draft.mealTime), supportingText = { Text("Можно оставить пустым") })
+                    label = { Text("Время еды") }, placeholder = { Text("ЧЧ:ММ") }, singleLine = true,
+                    isError = invalidTime,
+                    supportingText = { Text(if (invalidTime) "Введите время в формате ЧЧ:ММ" else "Можно оставить пустым") })
                 if (draft.weighted) AmountField("Вес порции, г", draft.grams, !state.busy) {
                     edit(draft.copy(grams = it))
                 }
@@ -465,12 +535,14 @@ private fun FoodEditor(draft: FoodDraft, state: FoodUiState, onEvent: (FoodEvent
                     TextButton(onClick = { labelOpen = true }, enabled = !state.busy) { Text("Ввести с этикетки") }
                 }
                 Text("Если значение неизвестно, оставьте поле пустым", style = MaterialTheme.typography.bodySmall)
-                AmountField(if (draft.weighted) "Ккал на 100 г" else "Ккал на порцию", draft.energy, true) {
-                    edit(draft.copy(energy = it))
+                key(draft.id, draft.weighted) {
+                    NutritionAmountField(if (draft.weighted) "Ккал на 100 г" else "Ккал на порцию", draft.energy) {
+                        edit(draft.copy(energy = it))
+                    }
+                    NutritionAmountField("Белки, г", draft.macros.protein) { edit(draft.copy(macros = draft.macros.copy(protein = it))) }
+                    NutritionAmountField("Жиры, г", draft.macros.fat) { edit(draft.copy(macros = draft.macros.copy(fat = it))) }
+                    NutritionAmountField("Углеводы, г", draft.macros.carbs) { edit(draft.copy(macros = draft.macros.copy(carbs = it))) }
                 }
-                AmountField("Белки, г", draft.macros.protein, true) { edit(draft.copy(macros = draft.macros.copy(protein = it))) }
-                AmountField("Жиры, г", draft.macros.fat, true) { edit(draft.copy(macros = draft.macros.copy(fat = it))) }
-                AmountField("Углеводы, г", draft.macros.carbs, true) { edit(draft.copy(macros = draft.macros.copy(carbs = it))) }
                 if (draft.calories != null) Text("БЖУ порции · ${draft.portionMacros.label()}")
                 if (draft.weighted) draft.calories?.let { Text("В порции: ${it.display()} ккал") }
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -482,6 +554,18 @@ private fun FoodEditor(draft: FoodDraft, state: FoodUiState, onEvent: (FoodEvent
                 Text("Сохранить")
             }
         }
+    }
+}
+
+private fun String.shortNutritionAmount() = amount()?.roundedNutrition(2) ?: this
+
+@Composable
+private fun NutritionAmountField(label: String, value: String, change: (String) -> Unit) {
+    var edited by rememberSaveable { mutableStateOf(false) }
+    // Пока поле не тронули, округление касается только отображения.
+    AmountField(label, if (edited) value else value.shortNutritionAmount(), true) {
+        edited = true
+        change(it)
     }
 }
 

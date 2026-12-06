@@ -85,8 +85,8 @@ class AddMealTabsTest {
             }
         }
         ui.onNodeWithText("Добавить · Обед").assertIsDisplayed()
-        val labels = listOf("Избранное", "Из дневника", "Мои продукты", "Рецепты", "Заведения")
-        ui.onNodeWithText("Из дневника").assertIsSelected()
+        val labels = listOf("Всё", "Избранное", "Из дневника", "Мои продукты", "Рецепты", "Заведения")
+        ui.onNodeWithText("Всё").assertIsSelected()
         ui.onNodeWithText("Избранное").performClick()
         ui.onNodeWithText("Отметьте продукт звёздочкой, и он появится здесь").assertIsDisplayed()
         val lineCounts = labels.associateWith { label ->

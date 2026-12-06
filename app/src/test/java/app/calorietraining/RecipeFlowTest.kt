@@ -2,7 +2,9 @@ package app.calorietraining
 
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performScrollToNode
@@ -20,6 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -37,8 +40,32 @@ class RecipeFlowTest {
         node("Питание").performClick()
         waitFor("Завтрак")
         compose.addInMeal(Meal.BREAKFAST)
-        node("Рецепты").performClick()
+        node("Рецепты").performScrollTo().performClick()
         waitFor("Создать рецепт")
+    }
+
+    @Test fun directRecipeBookSupportsCreateEditAndBackToTheSameDay() {
+        val today = LocalDate.now()
+        node("Питание").performClick()
+        compose.awaitUntil(10_000) { compose.onAllNodesWithTag("nutrition-card").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Предыдущий день").performClick()
+        waitFor(today.minusDays(1).caption())
+        node("Рецепты").assertIsDisplayed().performClick()
+        waitFor("Мои рецепты")
+        node("Создать рецепт").performClick()
+        node("Название блюда").performTextInput("Овощной салат")
+        node("Вес готового блюда без посуды, г").performTextInput("100")
+        addIngredient("Морковь")
+        node("Сохранить рецепт").performClick()
+        waitFor("Мои рецепты")
+        node("Овощной салат").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Изменить").performClick()
+        node("Название блюда").assertIsDisplayed()
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitFor("Мои рецепты")
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitFor(today.minusDays(1).caption())
+        node("Рецепты").assertIsDisplayed()
     }
 
     @Test fun existingDraftCanBeContinuedAfterReturningToList() {
@@ -169,7 +196,7 @@ class RecipeFlowTest {
         }
         waitFor("Завтрак")
         compose.addInMeal(Meal.BREAKFAST)
-        node("Рецепты").performClick()
+        node("Рецепты").performScrollTo().performClick()
         waitFor("Создать рецепт")
         node("Создать рецепт").performClick()
         node("Название блюда").performTextInput("Рисовая каша")

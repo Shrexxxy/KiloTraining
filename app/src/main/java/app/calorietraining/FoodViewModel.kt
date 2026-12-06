@@ -11,7 +11,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
@@ -22,6 +25,8 @@ sealed interface CatalogSearch {
         val serverFoods: List<FoodDraft>? = null) : CatalogSearch
     data class Failed(val term: String, val serverFoods: List<FoodDraft>? = null) : CatalogSearch
 }
+
+data class FoodDayPreview(val rows: List<FoodEntry>, val goals: DailyGoals)
 
 data class FoodUiState(
     val day: LocalDate = LocalDate.now(),
@@ -56,6 +61,8 @@ data class FoodUiState(
     val portionDay: LocalDate? = null,
     val hasProfile: Boolean = false,
     val targetWeight: String? = null,
+    val dayPreviews: Map<LocalDate, FoodDayPreview> = emptyMap(),
+    val openingDay: Boolean = false,
 )
 
 sealed interface FoodEvent {
@@ -114,6 +121,7 @@ class FoodViewModel internal constructor(
 
     private val state = MutableStateFlow(FoodUiState())
     val uiState = state.asStateFlow()
+    private val daySwipes = Mutex()
 
     private var unsavedPhoto: String? = null
 
@@ -127,6 +135,19 @@ class FoodViewModel internal constructor(
 
     private fun syncProducts() {
         viewModelScope.launch { productServer.send() }
+    }
+
+    internal fun swipeDay(days: Long) {
+        viewModelScope.launch {
+            daySwipes.withLock {
+                val current = state.first { !it.busy }
+                if (current.recipes == null) refresh(current.day.plusDays(days), showDayWhileLoading = true)
+            }
+        }
+    }
+
+    internal fun openDay(day: LocalDate) {
+        if (!state.value.busy) refresh(day, showDayWhileLoading = true)
     }
 
     fun onEvent(event: FoodEvent) {
@@ -504,16 +525,33 @@ class FoodViewModel internal constructor(
         }
     }
 
-    private fun refresh(day: LocalDate, showRecipes: Boolean = false, sync: Boolean = false, change: (FoodStore.() -> Unit)? = null) {
+    private fun refresh(
+        day: LocalDate,
+        showRecipes: Boolean = false,
+        sync: Boolean = false,
+        showDayWhileLoading: Boolean = false,
+        change: (FoodStore.() -> Unit)? = null,
+    ) {
         val current = state.value
         val pendingPhoto = unsavedPhoto
-        state.value = current.copy(busy = true, error = null, confirmingDelete = false)
+        state.value = if (showDayWhileLoading && day != current.day) {
+            val preview = current.dayPreviews[day]
+            val previews = if (current.loaded) current.dayPreviews + (current.day to FoodDayPreview(current.rows, current.goals))
+                else current.dayPreviews
+            current.copy(day = day, rows = preview?.rows.orEmpty(), goals = preview?.goals ?: DailyGoals(),
+                loaded = preview != null, busy = true, error = null, confirmingDelete = false,
+                dayPreviews = previews, openingDay = preview == null)
+        } else current.copy(busy = true, error = null, confirmingDelete = false)
         viewModelScope.launch {
             try {
                 val snapshot = withContext(io) {
                     FoodStore(getApplication()).use { store ->
                         fun snapshot(): FoodUiState {
                             val profile = store.userProfile()
+                            // Второй сосед нужен, если пользователь продолжает листать до обновления снимка.
+                            val previews = (-2L..2L).filter { it != 0L }.map(day::plusDays).associateWith { date ->
+                                FoodDayPreview(store.entries(date), store.goalsFor(date))
+                            }
                             return FoodUiState(day = day, rows = store.entries(day),
                             goals = store.goalsFor(day), loaded = true, venues = store.venues(), favorites = store.favoriteFoods(),
                             recipes = if (showRecipes) store.recipes() else null,
@@ -521,7 +559,7 @@ class FoodViewModel internal constructor(
                             myProducts = current.myProducts.takeIf { showRecipes }.orEmpty(),
                             frequent = current.frequent.takeIf { showRecipes }.orEmpty(),
                             recent = current.recent.takeIf { showRecipes }.orEmpty(),
-                            hasProfile = profile != null, targetWeight = profile?.targetWeight)
+                                hasProfile = profile != null, targetWeight = profile?.targetWeight, dayPreviews = previews)
                         }
                         if (change == null) return@use snapshot()
                         val db = store.writableDatabase

@@ -139,7 +139,7 @@ private fun OnboardingContent(
                 Text("Шаг ${step + 1} из 5", style = MaterialTheme.typography.labelLarge, color = palette.onSurfaceVariant)
                 LinearProgressIndicator(progress = { (step + 1) / 5f }, modifier = Modifier.fillMaxWidth())
                 Text(titles[step], style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
-                GlassCard(accents.kcal, Modifier.fillMaxWidth()) {
+                TintedGlassCard(accents.kcal, Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = body)
                 }
                 if (error != null) Text(error, color = palette.error)

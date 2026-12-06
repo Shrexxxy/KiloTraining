@@ -1,5 +1,6 @@
 package app.calorietraining
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.assertEquals
@@ -15,7 +16,9 @@ import java.time.LocalDate
 
 internal val addMealButton = hasText("+ Добавить") or hasText("Добавить")
 
-internal fun SemanticsNodeInteractionsProvider.mealList() = onNode(hasScrollToIndexAction())
+internal fun SemanticsNodeInteractionsProvider.mealList() = onNode(
+    hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+)
 
 internal fun androidx.compose.ui.test.junit4.ComposeTestRule.addInMeal(meal: Meal) {
     awaitUntil(10_000) { onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty() }
@@ -88,7 +91,8 @@ class MealsScreenTest {
         }
         ui.mealList().performScrollToNode(hasText(Meal.SNACK.label))
         text("Без категории").assertDoesNotExist()
-        listOf("Сканировать штрихкод", "Найти", "Вручную", "Рецепты", "За этот день пока нет записей")
+        text("Рецепты").assertIsDisplayed()
+        listOf("Сканировать штрихкод", "Найти", "Вручную", "За этот день пока нет записей")
             .forEach { text(it).assertDoesNotExist() }
     }
 
@@ -111,7 +115,7 @@ class MealsScreenTest {
             save(day.minusDays(1), FoodDraft(name = "Банан", energy = "90"))
         }
         add(Meal.BREAKFAST)
-        text("Из дневника").assertIsDisplayed()
+        ui.onNode(hasText("Из дневника") and isSelectable()).performClick().assertIsSelected()
         assertTrue(text("Овсянка").fetchSemanticsNode().boundsInRoot.top <
             text("Банан").fetchSemanticsNode().boundsInRoot.top)
         text("Овсянка").performClick()
@@ -205,7 +209,7 @@ class MealsScreenTest {
                 listOf(FoodDraft(name = "Рис", weighted = true, energy = "350", grams = "100"))))
         }
         add(Meal.SNACK)
-        text("Рецепты").performClick()
+        text("Рецепты").performScrollTo().performClick()
         waitFor("Рисовая каша")
         text("Рисовая каша").performClick()
         text("Порция").assertIsDisplayed()
@@ -249,7 +253,7 @@ class MealsScreenTest {
     @Test fun diarySuggestionBackReturnsToLunchWithoutSaving() {
         seed { save(day.minusDays(1), FoodDraft(name = "Гречка", energy = "165", meal = Meal.LUNCH)) }
         add(Meal.LUNCH)
-        text("Из дневника").assertIsSelected()
+        ui.onNode(hasText("Из дневника") and isSelectable()).performClick().assertIsSelected()
         text("Гречка").performClick()
         text("Порция").assertIsDisplayed()
         text("Гречка").assertIsDisplayed()

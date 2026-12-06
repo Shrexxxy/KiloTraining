@@ -49,6 +49,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -58,7 +59,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 
@@ -155,34 +158,37 @@ private fun CodePlate(code: String, outcome: ScanOutcome, busy: Boolean, retry: 
 private fun NutritionTable(draft: FoodDraft, edit: (FoodDraft) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val nutrients = LocalNutrientColors.current
+    val unitWidthPx = rememberTextMeasurer().measure("ккал", style = MaterialTheme.typography.bodySmall).size.width
+    val unitWidth = with(LocalDensity.current) { unitWidthPx.toDp() }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(BorderStroke(1.dp, colors.outlineVariant), RoundedCornerShape(16.dp))) {
         Row(Modifier.fillMaxWidth().background(colors.onSurface.copy(alpha = .05f)).padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Пищевая ценность", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             Text("на 100 г", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1, softWrap = false)
         }
-        TableRow("Энергия", "ккал", draft.energy, nutrients.kcal, "kcal", big = true) { edit(draft.copy(energy = it)) }
-        TableRow("Белки", "г", draft.macros.protein, nutrients.protein, "protein") { edit(draft.copy(macros = draft.macros.copy(protein = it))) }
-        TableRow("Жиры", "г", draft.macros.fat, nutrients.fat, "fat") { edit(draft.copy(macros = draft.macros.copy(fat = it))) }
-        TableRow("Углеводы", "г", draft.macros.carbs, nutrients.carbs, "carbs") { edit(draft.copy(macros = draft.macros.copy(carbs = it))) }
+        TableRow("Энергия", "ккал", unitWidth, draft.energy, nutrients.kcal, "kcal", big = true) { edit(draft.copy(energy = it)) }
+        TableRow("Белки", "г", unitWidth, draft.macros.protein, nutrients.protein, "protein") { edit(draft.copy(macros = draft.macros.copy(protein = it))) }
+        TableRow("Жиры", "г", unitWidth, draft.macros.fat, nutrients.fat, "fat") { edit(draft.copy(macros = draft.macros.copy(fat = it))) }
+        TableRow("Углеводы", "г", unitWidth, draft.macros.carbs, nutrients.carbs, "carbs") { edit(draft.copy(macros = draft.macros.copy(carbs = it))) }
     }
 }
 
 @Composable
-private fun TableRow(label: String, unit: String, value: String, color: Color, tag: String, big: Boolean = false,
+private fun TableRow(label: String, unit: String, unitWidth: Dp, value: String, color: Color, tag: String, big: Boolean = false,
     change: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     HorizontalDivider(color = colors.outlineVariant)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.size(8.dp).background(color, CircleShape))
             Text(label, style = if (big) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                fontWeight = if (big) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false)
+                fontWeight = if (big) FontWeight.Bold else FontWeight.Normal)
         }
         NumberField(value, color, "field-$tag", "$label, $unit", Modifier.width(88.dp),
             if (big) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium, TextAlign.End, ImeAction.Next, change)
-        Text(unit, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, softWrap = false)
+        Text(unit, Modifier.width(unitWidth), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+            maxLines = 1, softWrap = false)
     }
 }
 
@@ -201,10 +207,6 @@ private fun NumberField(value: String, accent: Color, tag: String, description: 
                 .clip(RoundedCornerShape(10.dp)).background(colors.onSurface.copy(alpha = .06f))
                 .border(if (focused) 2.dp else 1.dp, if (focused) accent else colors.outlineVariant, RoundedCornerShape(10.dp))
                 .padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                if (value.isEmpty()) Box(Modifier.fillMaxWidth()) {
-                    Text("—", Modifier.fillMaxWidth(), style = text, color = colors.onSurfaceVariant, textAlign = align,
-                        fontWeight = FontWeight.Normal)
-                }
                 inner()
             }
         })

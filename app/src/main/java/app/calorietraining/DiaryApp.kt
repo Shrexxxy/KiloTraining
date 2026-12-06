@@ -123,12 +123,19 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
         requestedMeal = null
         tab = title
     }
-    LaunchedEffect(requestedDay, requestedMeal, tab, foodState.busy, refreshWeightGoal) {
+    LaunchedEffect(requestedDay, requestedMeal, tab, foodState.busy, foodState.day, refreshWeightGoal) {
         if (tab == "Питание" && !foodState.busy) {
-            val day = requestedDay?.let(LocalDate::parse)
-                ?: foodState.day.takeIf { refreshWeightGoal } ?: return@LaunchedEffect
+            val day = requestedDay?.let(LocalDate::parse) ?: foodState.day.takeIf { refreshWeightGoal }
+                ?: return@LaunchedEffect
             val meal = requestedMeal
-            food.onEvent(if (meal == null) FoodEvent.Day(day) else FoodEvent.AddInMeal(meal, day))
+            if (meal == null && day != foodState.day) {
+                refreshWeightGoal = false
+                food.openDay(day)
+                return@LaunchedEffect
+            }
+            if (meal != null) food.onEvent(FoodEvent.AddInMeal(meal, day))
+            else if (refreshWeightGoal) food.onEvent(FoodEvent.Day(day))
+            refreshWeightGoal = false
             requestedMeal = null
             requestedDay = null
         }
@@ -201,7 +208,13 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                         }
                     },
                 )
-                else FoodContent(foodState, food::onEvent)
+                else {
+                    val targetDay = requestedDay?.takeIf { requestedMeal == null }?.let(LocalDate::parse)
+                    val visibleFood = if (targetDay != null && targetDay != foodState.day) {
+                        FoodUiState(day = targetDay, busy = true, openingDay = true)
+                    } else foodState
+                    FoodContent(visibleFood, food::onEvent, onDaySwipe = food::swipeDay)
+                }
             }
         }
     }

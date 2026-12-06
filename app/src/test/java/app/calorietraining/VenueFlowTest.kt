@@ -200,7 +200,7 @@ class VenueFlowTest {
             store.writableDatabase.execSQL("UPDATE venue SET logo_path=?", arrayOf(logo.absolutePath))
         }
         ui.addInMeal(Meal.LUNCH)
-        node("Заведения").performClick()
+        node("Заведения").performScrollTo().performClick()
         assertThumbnailLeftOf("Логотип заведения", "Chicken Dener")
         node("Chicken Dener").performClick()
         assertThumbnailLeftOf("Фото блюда", "Шаурма")
@@ -236,7 +236,7 @@ class VenueFlowTest {
 
     private fun openVenue(review: Boolean = false) {
         ui.addInMeal(Meal.LUNCH)
-        node("Заведения").performClick()
+        node("Заведения").performScrollTo().performClick()
         waitFor("Chicken Dener")
         if (review) capture("venues-tab-dark")
         node("Chicken Dener").performClick()
