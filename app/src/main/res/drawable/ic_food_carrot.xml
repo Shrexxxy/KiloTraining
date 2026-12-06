@@ -1,0 +1,9 @@
+<!-- Собственный вектор в стиле Material Symbols. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="960" android:viewportHeight="960">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M590,290L750,450L140,880Z M551,390L281,744L647,486Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M660,230L700,90L760,200Z M770,360L890,300L870,420Z" />
+</vector>

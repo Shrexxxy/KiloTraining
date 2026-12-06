@@ -109,6 +109,20 @@ class AddFoodRowsTest {
     @Config(qualifiers = "ru-rRU-w320dp-h800dp-mdpi")
     @Test fun light320() = capture(ThemeMode.LIGHT, 320)
 
+    @Test fun savedProductsSectionHasCaloriesAndIconSlot() {
+        val screen = ui.setScreenshotContent(ThemeMode.DARK) {
+            AddMealFood(Meal.LUNCH, FoodUiState(recent = listOf(FoodDraft(name = "Кофе латте", energy = "58")),
+                myProducts = listOf(MyProduct(name = "Творог 5% зерновой", brand = "Простоквашино", energy = "121"),
+                    MyProduct(name = "Лосось слабосолёный", energy = "202"))), {}, Modifier)
+        }
+        ui.awaitUntil(5_000) { ui.onNodeWithText("Творог 5% зерновой", useUnmergedTree = true).isDisplayed() }
+        ui.onNodeWithTag("food-icon-dairy", useUnmergedTree = true).assertIsDisplayed()
+        ui.onNodeWithTag("food-icon-fish", useUnmergedTree = true).assertIsDisplayed()
+        assertCaloriesBesideTitle("Творог 5% зерновой", "121 ккал")
+        assertEquals(bounds("Кофе латте").left, bounds("Лосось слабосолёный").left, 0.5f)
+        screen.captureScreen("food-rows-products-dark-393.png").recycle()
+    }
+
     private val field get() = ui.onNodeWithTag("diary-field", useUnmergedTree = true)
     private val progress get() = ui.onNodeWithContentDescription("Идёт поиск", useUnmergedTree = true)
 

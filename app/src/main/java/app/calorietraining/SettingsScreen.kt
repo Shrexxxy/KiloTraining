@@ -95,6 +95,8 @@ private fun WorkoutGuideAttribution() {
         }
     }
     Text(attribution, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Иконки продуктов: Google Material Symbols · Apache 2.0", style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

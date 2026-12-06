@@ -1,0 +1,9 @@
+<!-- Собственный вектор в стиле Material Symbols. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="960" android:viewportHeight="960">
+    <group android:rotation="-25" android:pivotX="480" android:pivotY="480">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M130,480a350,250 0 1,0 700,0a350,250 0 1,0 -700,0ZM200,480a280,180 0 1,0 560,0a280,180 0 1,0 -560,0ZM352,450a28,28 0 1,0 56,0a28,28 0 1,0 -56,0ZM532,520a28,28 0 1,0 56,0a28,28 0 1,0 -56,0ZM472,400a28,28 0 1,0 56,0a28,28 0 1,0 -56,0Z" />
+    </group>
+</vector>

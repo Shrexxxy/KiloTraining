@@ -1,0 +1,7 @@
+<!-- Собственный вектор в стиле Material Symbols. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="960" android:viewportHeight="960">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M100,760V420L860,220V760ZM285,600a45,45 0 1,0 90,0a45,45 0 1,0 -90,0ZM515,560a45,45 0 1,0 90,0a45,45 0 1,0 -90,0ZM655,640a45,45 0 1,0 90,0a45,45 0 1,0 -90,0ZM190,520a30,30 0 1,0 60,0a30,30 0 1,0 -60,0Z" />
+</vector>

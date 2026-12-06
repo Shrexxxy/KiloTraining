@@ -1,5 +1,6 @@
 package app.calorietraining
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,8 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -70,7 +75,8 @@ internal fun FoodLibrary(foods: List<FoodDraft>, onChoose: (FoodDraft) -> Unit, 
                 if (query != it) onQueryChanged()
                 query = it
             }, Modifier.fillMaxWidth(),
-                label = { Text("Название продукта или блюда") }, singleLine = true)
+                label = { Text("Название продукта или блюда") }, singleLine = true,
+                trailingIcon = { SearchProgress(loading) })
             if (meal != null) {
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.End) {
                     OutlinedButton(onClick = onManual, modifier = Modifier.fillMaxWidth(),
@@ -89,7 +95,6 @@ internal fun FoodLibrary(foods: List<FoodDraft>, onChoose: (FoodDraft) -> Unit, 
             if (meal != null && query.isEmpty()) {
                 whenEmpty(Modifier.weight(1f))
             } else {
-                DelayedProgress(loading)
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp)) {
                     if (matches.isNotEmpty()) item { Text("Мои продукты", style = MaterialTheme.typography.labelLarge) }
                     items(matches) { food -> ProductRow(food, onChooseLocal, food.isFavorite()) { toggleFavorite(FavoriteFood(food, true)) } }
@@ -280,15 +285,15 @@ private fun String.cleanNutrition(scale: Int): String =
 
 @Composable
 private fun ProductRow(food: FoodDraft, onChoose: (FoodDraft) -> Unit, favorite: Boolean, toggle: () -> Unit) {
-    val energy = "${food.energy.amount()?.roundedNutrition(0) ?: food.energy} ккал " + if (food.weighted) "на 100 г" else "за порцию"
-    FoodChoiceRow(food.name, listOf(food.brand, energy).filter(String::isNotBlank).joinToString(" · "),
+    val category = remember(food.name, food.brand) { foodCategory(food.name, food.brand) }
+    FoodChoiceRow(food.name, food.brand,
         onClick = {
             onChoose(food.copy(energy = food.energy.cleanNutrition(0), macros = food.macros.run {
                 Macros(protein.cleanNutrition(1), fat.cleanNutrition(1), carbs.cleanNutrition(1))
             }))
-        }, thumbnail = food.photoPath?.let { path ->
-            { VenueThumbnail(path, 44.dp, description = "Фото блюда") }
-        }, action = {
+        }, thumbnail = {
+            VenueThumbnail(food.photoPath, 44.dp, description = "Фото блюда", fallback = { CategoryIcon(category) })
+        }, value = "${food.energy.amount()?.roundedNutrition(0) ?: food.energy} ккал", action = {
             IconButton(onClick = toggle) {
                 val icon = if (favorite) R.drawable.ic_exercise_favorite else R.drawable.ic_exercise_favorite_outline
                 Icon(painterResource(icon), if (favorite) "Убрать из избранного" else "Добавить в избранное")
@@ -297,23 +302,54 @@ private fun ProductRow(food: FoodDraft, onChoose: (FoodDraft) -> Unit, favorite:
 }
 
 @Composable
+private fun CategoryIcon(category: FoodCategory) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.onSurface.copy(alpha = .06f)), Alignment.Center) {
+        Icon(painterResource(category.icon), null, Modifier.size(24.dp).testTag("food-icon-${category.tag}"),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Крутилка внутри поля поиска: место под неё занято всегда, поэтому поле не меняет размер. */
+@Composable
+private fun SearchProgress(busy: Boolean) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) {
+        visible = false
+        if (busy) {
+            delay(300)
+            visible = true
+        }
+    }
+    Box(Modifier.size(18.dp)) {
+        if (visible) CircularProgressIndicator(Modifier.fillMaxSize().semantics { contentDescription = "Идёт поиск" },
+            strokeWidth = 2.dp)
+    }
+}
+
+@Composable
 internal fun FoodChoiceRow(title: String, subtitle: String, onClick: () -> Unit,
     enabled: Boolean = true, onClickLabel: String? = null,
-    thumbnail: (@Composable () -> Unit)? = null, action: (@Composable () -> Unit)? = null) {
-    FoodChoiceRow(title, AnnotatedString(subtitle), onClick, enabled, onClickLabel, thumbnail, action)
+    thumbnail: (@Composable () -> Unit)? = null, action: (@Composable () -> Unit)? = null, value: String? = null) {
+    FoodChoiceRow(title, AnnotatedString(subtitle), onClick, enabled, onClickLabel, thumbnail, action, value)
 }
 
 @Composable
 internal fun FoodChoiceRow(title: String, subtitle: AnnotatedString, onClick: () -> Unit,
     enabled: Boolean = true, onClickLabel: String? = null,
-    thumbnail: (@Composable () -> Unit)? = null, action: (@Composable () -> Unit)? = null) {
+    thumbnail: (@Composable () -> Unit)? = null, action: (@Composable () -> Unit)? = null, value: String? = null) {
     Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClickLabel = onClickLabel, onClick = onClick)
         .heightIn(min = 48.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         thumbnail?.invoke()
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                    maxLines = if (value == null) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                if (value != null) Text(value, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+            }
+            if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         action?.invoke()
     }
