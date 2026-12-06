@@ -165,7 +165,7 @@ class FoodViewModel internal constructor(
             FoodEvent.BackFromVenue -> state.value = current.copy(openVenue = null, venueDishes = emptyList(), error = null)
             is FoodEvent.VenuePhoto -> importVenuePhoto(current, event)
             FoodEvent.VenuePhotoFailed -> state.value = current.copy(error = "Не удалось открыть камеру или галерею")
-            FoodEvent.Recipes -> refresh(current.day, showRecipes = true)
+            FoodEvent.Recipes -> if (current.addingMeal != null) openMealRecipes() else refresh(current.day, showRecipes = true)
             FoodEvent.LeaveRecipes -> state.value = current.copy(recipes = null, recipe = null, error = null)
             is FoodEvent.EditRecipe -> editRecipe(current, event.value)
             is FoodEvent.UseRecipeDraft -> updateRecipe(current) {
@@ -215,7 +215,8 @@ class FoodViewModel internal constructor(
             is FoodEvent.ToggleFavorite -> toggleFavorite(event.favorite)
             is FoodEvent.FindFood -> findFood(event.term.trim())
             FoodEvent.BackToEditor -> state.value = current.copy(library = null)
-            FoodEvent.ManageProducts -> state.value = current.copy(managingProducts = true)
+            FoodEvent.ManageProducts -> if (current.library == null) openProducts()
+                else state.value = current.copy(managingProducts = true)
             FoodEvent.LeaveProducts -> state.value = current.copy(managingProducts = false, error = null)
             is FoodEvent.SaveProduct -> changeProducts(sync = true) { saveMyProduct(event.product) }
             is FoodEvent.DeleteProduct -> changeProducts { deleteMyProduct(event.id) }
@@ -409,6 +410,30 @@ class FoodViewModel internal constructor(
     override fun onCleared() {
         if (!state.value.busy) discardUnsavedPhoto()
         super.onCleared()
+    }
+
+    private fun openMealRecipes() {
+        state.value = state.value.copy(busy = true, error = null)
+        viewModelScope.launch {
+            try {
+                val recipes = withContext(io) { FoodStore(getApplication()).use { it.recipes() } }
+                state.value = state.value.copy(busy = false, recipes = recipes)
+            } catch (_: SQLException) {
+                state.value = state.value.copy(busy = false, error = "Не удалось загрузить рецепты")
+            }
+        }
+    }
+
+    private fun openProducts() {
+        state.value = state.value.copy(busy = true, managingProducts = true, error = null)
+        viewModelScope.launch {
+            try {
+                val products = withContext(io) { FoodStore(getApplication()).use { it.myProducts() } }
+                state.value = state.value.copy(busy = false, myProducts = products)
+            } catch (_: SQLException) {
+                state.value = state.value.copy(busy = false, error = "Не удалось загрузить список продуктов")
+            }
+        }
     }
 
     private fun changeProducts(sync: Boolean = false, change: FoodStore.() -> Unit) {

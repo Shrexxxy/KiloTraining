@@ -56,6 +56,10 @@ internal fun MyProductsScreen(
     Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).imePadding().padding(horizontal = 20.dp)) {
             ScreenHeader(if (current == null) "Мои продукты" else "Продукт", onBack = close, backEnabled = !busy)
+            if (current == null) {
+                Text("Ваши сохранённые карточки продуктов. Здесь их можно изменить или удалить",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             submission?.result?.let { Text(it, modifier = Modifier.padding(vertical = 8.dp)) }
             val card = current

@@ -121,7 +121,7 @@ class FoodFavoritesTest {
         ui.setScreenshotContent { FoodContent(model.uiState.collectAsState().value, model::onEvent) }
         ui.awaitUntil(5_000) { model.uiState.value.loaded }
         openLunch()
-        ui.onNodeWithText("Мои продукты").performClick()
+        ui.mealList().performScrollToNode(hasText(product.name))
         star(product.name, "Добавить в избранное").performClick()
         ui.awaitUntil(5_000) { model.uiState.value.favorites.size == 1 }
 

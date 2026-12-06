@@ -200,7 +200,8 @@ private fun FoodBody(
             val header = subcompose("header") {
                 Column(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }.testTag("nutrition-header")) {
                     ScreenTitleRow("Питание") {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                            itemVerticalAlignment = Alignment.CenterVertically) {
                             val shown = state.day != today
                             Box(Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {})) {
                                 GlassTonalButton(onClick = { pendingHeaderEvent = FoodEvent.Day(today) },
@@ -208,10 +209,16 @@ private fun FoodBody(
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     enabled = shown && state.loaded) { Text("К сегодня") }
                             }
-                            TextButton(onClick = { pendingHeaderEvent = FoodEvent.Recipes },
-                                contentPadding = PaddingValues(horizontal = 6.dp),
-                                colors = ButtonDefaults.textButtonColors(contentColor = LocalDiaryAccents.current.kcal)) {
-                                Text("Рецепты")
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                val actionColors = ButtonDefaults.textButtonColors(contentColor = LocalDiaryAccents.current.kcal)
+                                TextButton(onClick = { pendingHeaderEvent = FoodEvent.ManageProducts },
+                                    contentPadding = PaddingValues(horizontal = 6.dp), colors = actionColors) {
+                                    Text("Мои продукты")
+                                }
+                                TextButton(onClick = { pendingHeaderEvent = FoodEvent.Recipes },
+                                    contentPadding = PaddingValues(horizontal = 6.dp), colors = actionColors) {
+                                    Text("Рецепты")
+                                }
                             }
                         }
                     }

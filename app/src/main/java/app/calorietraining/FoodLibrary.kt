@@ -5,26 +5,24 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun FoodLibrary(foods: List<FoodDraft>, onChoose: (FoodDraft) -> Unit, onClose: () -> Unit,
@@ -32,7 +30,7 @@ internal fun FoodLibrary(foods: List<FoodDraft>, onChoose: (FoodDraft) -> Unit, 
     meal: Meal? = null, onScan: () -> Unit = {}, onManual: () -> Unit = {},
     onChooseLocal: (FoodDraft) -> Unit = onChoose, favorites: List<FavoriteFood> = emptyList(),
     toggleFavorite: (FavoriteFood) -> Unit = {}, onQueryChanged: () -> Unit = {},
-    whenEmpty: @Composable (Modifier) -> Unit = {}) {
+    onVenue: (() -> Unit)? = null, whenEmpty: @Composable (Modifier) -> Unit = {}) {
     var query by rememberSaveable { mutableStateOf("") }
     val favoriteKeys = remember(favorites) { favorites.map { it.food.favoriteKey() }.toSet() }
     fun FoodDraft.isFavorite() = favoriteKey() in favoriteKeys
@@ -72,7 +70,23 @@ internal fun FoodLibrary(foods: List<FoodDraft>, onChoose: (FoodDraft) -> Unit, 
                 query = it
             }, Modifier.fillMaxWidth(),
                 label = { Text("Название продукта или блюда") }, singleLine = true)
-            if (meal != null && term.isEmpty()) {
+            if (meal != null) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = onManual, modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)) {
+                        Text("Новый продукт")
+                    }
+                    onVenue?.let {
+                        TextButton(onClick = it,
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                            Text("Из заведения")
+                        }
+                    }
+                }
+            }
+            if (meal != null && query.isEmpty()) {
                 whenEmpty(Modifier.weight(1f))
             } else {
                 DelayedProgress(loading)
@@ -93,35 +107,53 @@ internal fun FoodLibrary(foods: List<FoodDraft>, onChoose: (FoodDraft) -> Unit, 
                     }
                 }
             }
-            if (meal != null) OutlinedButton(onClick = onManual, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)) {
-                Text("Новый продукт")
-            }
         }
     }
 }
-
 
 private enum class MealFoodTab(val label: String) {
     ALL("Всё"), FAVORITES("Избранное"), DIARY("Из дневника"), PRODUCTS("Мои продукты"),
     RECIPES("Рецепты"), VENUES("Заведения")
 }
 
+private val mealFoodTabs = listOf(MealFoodTab.ALL, MealFoodTab.FAVORITES, MealFoodTab.RECIPES)
+private const val diaryDescription = "Недавние и частые продукты из ваших записей"
+private const val diaryPreviewLimit = 5
+
 @Composable
 internal fun AddMealFood(meal: Meal, state: FoodUiState, event: (FoodEvent) -> Unit, modifier: Modifier) {
+    // Старые значения сохраняются в enum для десериализации, а скрытые вкладки открываются как «Всё».
     var foodTab by rememberSaveable { mutableStateOf(MealFoodTab.ALL) }
-    val tabScroll = rememberScrollState()
-    val active = when {
-        state.venueTab -> MealFoodTab.VENUES
-        state.recipes != null -> MealFoodTab.RECIPES
-        else -> foodTab
+    val startTab = if (state.recipes != null) MealFoodTab.RECIPES else foodTab
+    val pager = rememberPagerState(initialPage = mealFoodTabs.indexOf(startTab).coerceAtLeast(0)) { mealFoodTabs.size }
+    val scope = rememberCoroutineScope()
+    val allScroll = rememberLazyListState()
+    val libraryState = rememberSaveableStateHolder()
+    var showDiary by rememberSaveable { mutableStateOf(false) }
+    val currentState by rememberUpdatedState(state)
+    val sendEvent by rememberUpdatedState(event)
+    LaunchedEffect(pager.settledPage, state.venueTab) {
+        if (state.venueTab) return@LaunchedEffect
+        val tab = mealFoodTabs[pager.settledPage]
+        foodTab = tab
+        snapshotFlow { currentState.busy }.first { !it }
+        if (tab == MealFoodTab.RECIPES && currentState.recipes == null) sendEvent(FoodEvent.Recipes)
+        if (tab != MealFoodTab.RECIPES && currentState.recipes != null) sendEvent(FoodEvent.LeaveRecipes)
     }
-    val favoriteKeys = remember(state.favorites) { state.favorites.map { it.food.favoriteKey() }.toSet() }
-    fun toggle(favorite: FavoriteFood) = event(FoodEvent.ToggleFavorite(favorite))
     state.openVenue?.let {
         VenueScreen(it, state, event, modifier)
         return
     }
+    if (state.venueTab) {
+        FoodSelectionPage("Заведения", { event(FoodEvent.LeaveVenues) }, modifier) {
+            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            VenuesList(state.venues, { event(FoodEvent.OpenVenue(it)) }, Modifier.weight(1f))
+        }
+        return
+    }
+
+    val favoriteKeys = remember(state.favorites) { state.favorites.map { it.food.favoriteKey() }.toSet() }
+    fun toggle(favorite: FavoriteFood) = event(FoodEvent.ToggleFavorite(favorite))
     val cards = remember(state.myProducts) { state.myProducts.map(MyProduct::toDraft) }
     val diary = remember(state.frequent, state.recent) {
         (state.frequent + state.recent).distinctBy { foodSuggestionKey(it.name, it.weighted) }
@@ -132,87 +164,72 @@ internal fun AddMealFood(meal: Meal, state: FoodUiState, event: (FoodEvent) -> U
         val onChoose = if (favorite.repeat) ::repeat else ::choose
         ProductRow(favorite.food, onChoose, favorite.food.favoriteKey() in favoriteKeys) { toggle(favorite) }
     }
-    FoodLibrary(cards, ::choose, { event(FoodEvent.Close) }, modifier,
-        search = { event(FoodEvent.FindFood(it)) }, online = state.online, meal = meal,
-        onScan = { event(FoodEvent.Scan) }, onManual = { choose(FoodDraft()) }, onChooseLocal = ::repeat,
-        favorites = state.favorites, toggleFavorite = ::toggle,
-        onQueryChanged = { event(FoodEvent.ClearFoodSearch) }) { content ->
-        Column(content.fillMaxWidth()) {
-            SecondaryScrollableTabRow(
-                selectedTabIndex = active.ordinal, scrollState = tabScroll,
-                modifier = Modifier.padding(top = 12.dp)
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithCache {
-                        val width = minOf(24.dp.toPx(), size.width / 2)
-                        val right = size.width - width
-                        val leftMask = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, width)
-                        val rightMask = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), right, size.width)
-                        onDrawWithContent {
-                            drawContent()
-                            val rtl = layoutDirection == LayoutDirection.Rtl
-                            if (if (rtl) tabScroll.canScrollForward else tabScroll.canScrollBackward) {
-                                drawRect(leftMask, size = Size(width, size.height), blendMode = BlendMode.DstIn)
-                            }
-                            if (if (rtl) tabScroll.canScrollBackward else tabScroll.canScrollForward) {
-                                drawRect(rightMask, topLeft = Offset(right, 0f), size = Size(width, size.height),
-                                    blendMode = BlendMode.DstIn)
-                            }
-                        }
-                    },
-                containerColor = Color.Transparent, edgePadding = 0.dp, minTabWidth = 56.dp,
-            ) {
-                MealFoodTab.entries.forEach { tab ->
-                    Tab(selected = tab == active, modifier = Modifier.heightIn(min = 48.dp), onClick = {
-                        if (tab != MealFoodTab.VENUES && tab != MealFoodTab.RECIPES) foodTab = tab
-                        if (tab == MealFoodTab.VENUES) event(FoodEvent.Venues)
-                        else if (state.venueTab) event(FoodEvent.LeaveVenues)
-                        if (tab == MealFoodTab.RECIPES && state.recipes == null) event(FoodEvent.Recipes)
-                        if (tab != MealFoodTab.RECIPES && state.recipes != null) event(FoodEvent.LeaveRecipes)
-                    }) {
-                        Text(tab.label, Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                            style = MaterialTheme.typography.labelMedium, maxLines = 1,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    }
-                }
-            }
+    if (showDiary) {
+        FoodSelectionPage("Из дневника", { showDiary = false }, modifier) {
+            FoodSectionDescription(diaryDescription)
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            when (active) {
-                MealFoodTab.VENUES -> VenuesList(state.venues, { event(FoodEvent.OpenVenue(it)) }, Modifier.weight(1f))
-                MealFoodTab.RECIPES -> RecipeList(state.recipes.orEmpty(), event, Modifier.weight(1f))
-                MealFoodTab.ALL -> {
-                    val recent = remember(state.recent) {
-                        state.recent.take(5).map { FavoriteFood(it, true) }
-                    }
-                    val remaining = remember(recent, diary, favoriteKeys) {
-                        val shown = favoriteKeys + recent.map { it.food.favoriteKey() }
-                        diary.filterNot { it.favoriteKey() in shown }.map { FavoriteFood(it, true) }
-                    }
-                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
-                        if (recent.isEmpty() && state.favorites.isEmpty() && remaining.isEmpty() && !state.busy) {
-                            item { EmptyFoodList("Найдите продукт поиском, отсканируйте штрихкод или отметьте звёздочкой.") }
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
+                items(diary) { product(FavoriteFood(it, true)) }
+            }
+        }
+        return
+    }
+
+    val recent = remember(state.recent) { state.recent.take(5).map { FavoriteFood(it, true) } }
+    val historyPreview = remember(recent, diary, favoriteKeys) {
+        val shown = favoriteKeys + recent.map { it.food.favoriteKey() }
+        diary.filterNot { it.favoriteKey() in shown }.map { FavoriteFood(it, true) }
+    }
+    val shownHistory = historyPreview.take(diaryPreviewLimit)
+    val savedProducts = remember(cards, recent, shownHistory, favoriteKeys) {
+        val shownKeys = favoriteKeys + (recent + shownHistory).map { it.food.favoriteKey() }
+        cards.filterNot { it.favoriteKey() in shownKeys }.map { FavoriteFood(it, true) }
+    }
+    libraryState.SaveableStateProvider("library") {
+        FoodLibrary(cards, ::choose, { event(FoodEvent.Close) }, modifier,
+            search = { event(FoodEvent.FindFood(it)) }, online = state.online, meal = meal,
+            onScan = { event(FoodEvent.Scan) }, onManual = { choose(FoodDraft()) }, onChooseLocal = ::repeat,
+            favorites = state.favorites, toggleFavorite = ::toggle,
+            onQueryChanged = { event(FoodEvent.ClearFoodSearch) }, onVenue = { event(FoodEvent.Venues) }) { content ->
+            Column(content.fillMaxWidth()) {
+                SecondaryTabRow(selectedTabIndex = pager.currentPage, containerColor = Color.Transparent) {
+                    mealFoodTabs.forEachIndexed { index, tab ->
+                        Tab(selected = index == pager.currentPage, modifier = Modifier.heightIn(min = 48.dp),
+                            onClick = { scope.launch { pager.animateScrollToPage(index) } }) {
+                            Text(tab.label, Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1)
                         }
-                        section("Недавние", recent, product, keyPrefix = "recent:")
-                        section("Избранное", state.favorites, product)
-                        section("Из дневника", remaining, product)
                     }
                 }
-                else -> {
-                    if (active == MealFoodTab.PRODUCTS) TextButton(onClick = { event(FoodEvent.ManageProducts) }) {
-                        Text("Управлять продуктами")
-                    }
-                    val foods = when (active) {
-                        MealFoodTab.FAVORITES -> state.favorites
-                        MealFoodTab.PRODUCTS -> cards.map { FavoriteFood(it, true) }
-                        else -> diary.map { FavoriteFood(it, true) }
-                    }
-                    val emptyText = when (active) {
-                        MealFoodTab.FAVORITES -> "Отметьте продукт звёздочкой, и он появится здесь"
-                        MealFoodTab.PRODUCTS -> "Пока нет сохранённых продуктов"
-                        else -> "Пока нет продуктов из дневника"
-                    }
-                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
-                        if (foods.isEmpty() && !state.busy) item { EmptyFoodList(emptyText) }
-                        items(foods) { product(it) }
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                HorizontalPager(
+                    state = pager, modifier = Modifier.weight(1f),
+                    flingBehavior = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = .25f),
+                ) { page ->
+                    when (mealFoodTabs[page]) {
+                        MealFoodTab.RECIPES -> state.recipes?.let { RecipeList(it, event, Modifier.fillMaxSize()) }
+                        MealFoodTab.FAVORITES -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+                            if (state.favorites.isEmpty() && !state.busy) {
+                                item { EmptyFoodList("Отметьте продукт звёздочкой, и он появится здесь") }
+                            }
+                            items(state.favorites) { product(it) }
+                        }
+                        else -> LazyColumn(Modifier.fillMaxSize(), state = allScroll,
+                            contentPadding = PaddingValues(vertical = 8.dp)) {
+                            if (recent.isEmpty() && state.favorites.isEmpty() && historyPreview.isEmpty()
+                                && savedProducts.isEmpty() && !state.busy) {
+                                item { EmptyFoodList("Найдите продукт поиском, отсканируйте штрихкод или отметьте звёздочкой.") }
+                            }
+                            section("Недавние", recent, product, keyPrefix = "recent:")
+                            section("Избранное", state.favorites, product)
+                            section("Из дневника", shownHistory, product, description = diaryDescription)
+                            if (historyPreview.size > diaryPreviewLimit) {
+                                item(key = "full-diary") {
+                                    TextButton(onClick = { showDiary = true }) { Text("Показать все") }
+                                }
+                            }
+                            section("Мои продукты", savedProducts, product, keyPrefix = "products:")
+                        }
                     }
                 }
             }
@@ -220,15 +237,35 @@ internal fun AddMealFood(meal: Meal, state: FoodUiState, event: (FoodEvent) -> U
     }
 }
 
+@Composable
+private fun FoodSelectionPage(title: String, back: () -> Unit, modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit) {
+    Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 20.dp)) {
+            ScreenHeader(title, onBack = back)
+            content()
+        }
+    }
+}
+
 private fun LazyListScope.section(
     title: String, foods: List<FavoriteFood>, row: @Composable (FavoriteFood) -> Unit, keyPrefix: String = "",
+    description: String? = null,
 ) {
     if (foods.isEmpty()) return
     item(key = "heading:$title") {
-        Text(title, Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() },
-            style = MaterialTheme.typography.labelLarge)
+        Column {
+            Text(title, Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() },
+                style = MaterialTheme.typography.labelLarge)
+            description?.let { FoodSectionDescription(it) }
+        }
     }
     items(foods, key = { keyPrefix + it.food.favoriteKey() }) { row(it) }
+}
+
+@Composable
+private fun FoodSectionDescription(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
