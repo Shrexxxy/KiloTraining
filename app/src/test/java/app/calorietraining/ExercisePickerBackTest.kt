@@ -105,7 +105,8 @@ class ExercisePickerBackTest {
         }
         val trainingTab = hasText("Тренировки") or hasContentDescription("Тренировки", substring = true)
         ui.onNode(trainingTab and isSelectable()).performClick()
-        await("Продолжить").performClick()
+        ui.onNode(hasText("Главная") and isSelectable()).performClick()
+        await("Продолжить").performScrollTo().performClick()
         await("+ Добавить упражнение").assertIsDisplayed()
         return session
     }
