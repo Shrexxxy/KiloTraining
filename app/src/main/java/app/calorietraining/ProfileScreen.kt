@@ -103,7 +103,8 @@ private fun ProfileContent(state: ProfileState, event: (ProfileEvent) -> Unit,
                 item { ProfileBlock("Калории $caloriePeriod") {
                     CaloriesChart(series, stats, caloriePeriod)
                     if (profile.todayEntries.isNotEmpty()) {
-                        ChartLabel("Сегодня: ${profile.todayEntries.sumOf { it.calories }.groupedNumber()} ккал")
+                        ChartLabel("Сегодня: ${profile.todayEntries.sumOf { it.calories }.groupedNumber()} ккал",
+                            color = LocalNutrientColors.current.kcal)
                     }
                 } }
                 item { ProfileBlock("БЖУ") { MacrosChart(series) } }

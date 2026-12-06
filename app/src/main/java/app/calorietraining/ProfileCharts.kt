@@ -35,8 +35,8 @@ internal fun ChartDates(first: LocalDate, last: LocalDate) {
 }
 
 @Composable
-internal fun ChartLabel(label: String) {
-    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun ChartLabel(label: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Text(label, style = MaterialTheme.typography.labelSmall, color = color)
 }
 
 @Composable
@@ -94,7 +94,7 @@ internal fun CaloriesChart(series: ProfileSeries, stats: PeriodStats, period: St
         else -> "дней"
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("${average.setScale(0, HALF_UP).groupedNumber()} ккал", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+        Text("${average.setScale(0, HALF_UP).groupedNumber()} ккал", style = MaterialTheme.typography.headlineSmall, color = color)
         ChartLabel("В среднем за день")
     }
     ChartBars(points.map { it.kcal?.toFloat() }, color,

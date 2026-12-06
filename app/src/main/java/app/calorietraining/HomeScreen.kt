@@ -55,9 +55,6 @@ internal fun HomeScreen(
     addFood: (LocalDate, Meal) -> Unit,
     openWorkout: (Workout?) -> Unit,
     home: HomeData = remember { HomeData() },
-    showingDeficit: Boolean = false,
-    openDeficit: () -> Unit = {},
-    closeDeficit: () -> Unit = {},
     onWeightGoalApplied: () -> Unit = {},
 ) {
     val clock = workout.clock
@@ -95,11 +92,6 @@ internal fun HomeScreen(
     }
 
     val scroll = rememberScrollState()
-    if (showingDeficit) {
-        DeficitScreen(history, closeDeficit)
-        return
-    }
-
     Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
         Column(
             Modifier.fillMaxSize().padding(insets).verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 16.dp + LocalDiaryNavigationClearance.current),
@@ -131,7 +123,7 @@ internal fun HomeScreen(
                 })
             }
             TrainingCard(calendar, workout, openWorkout)
-            history?.let { WeekCard(it, openDeficit) }
+            history?.let { WeekCard(it) }
             DelayedProgress(!loadError && home.nutrition == null)
             if (loadError) {
                 Text("Не удалось загрузить сводку", color = MaterialTheme.colorScheme.error)
@@ -171,7 +163,7 @@ private fun TrainingCard(calendar: CalendarWeek, workout: WorkoutState, openWork
         completed.filter { it.day in calendar.dates }.groupingBy(Workout::day).eachCount()
     }
     val last = completed.maxOfOrNull { it.day }
-    NeutralGlassCard(Modifier.fillMaxWidth()) {
+    KiloCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WeekHeading("Тренировка", calendar.dateRange())
             if (!workout.busy || completed.isNotEmpty()) {
@@ -255,11 +247,12 @@ private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit, onAddMeal: ()
     val accents = LocalDiaryAccents.current
     val nutrients = LocalNutrientColors.current
     val goal = summary.goals.kcal
-    NeutralGlassCard(Modifier.fillMaxWidth(), onClick = onClick) {
+    KiloCard(Modifier.fillMaxWidth(), onClick = onClick) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Сегодня", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (goal == null) {
-                Text("${summary.calories.ringNumber(grouped = false)} ккал", style = MaterialTheme.typography.titleLarge)
+                Text("${summary.calories.ringNumber(grouped = false)} ккал",
+                    style = MaterialTheme.typography.titleLarge, color = nutrients.kcal)
                 TextButton(onClick = onClick) { Text("Задать цель") }
             } else {
                 val fraction = ringState(summary.calories, goal)?.fraction ?: 0f
@@ -271,7 +264,7 @@ private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit, onAddMeal: ()
                         strokeWidth = 4.dp,
                     )
                     Column {
-                        Text("съедено ${summary.calories.ringNumber(grouped = false)} из $goal ккал")
+                        Text(nutrientSummary("${summary.calories.ringNumber(grouped = false)} из $goal ккал", prefix = "съедено "))
                         Text(
                             calorieGoalStatus(summary.calories, goal, today = true, grouped = false),
                             style = MaterialTheme.typography.bodySmall,
@@ -330,7 +323,7 @@ private fun WeightCard(today: LocalDate, state: WeightGoalState, save: suspend (
     val progress = state.progress
     val current = progress.current
     val accent = LocalDiaryAccents.current.workout
-    NeutralGlassCard(Modifier.fillMaxWidth()) {
+    KiloCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Вес", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (current == null) Text("Вес ещё не записан")

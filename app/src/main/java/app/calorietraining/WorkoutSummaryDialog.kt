@@ -131,7 +131,12 @@ internal fun WorkoutSummaryDialog(
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalDensity provides density) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            val comparison = pager.currentPage == 1
+            Surface(
+                Modifier.fillMaxSize().then(if (comparison) Modifier.trainingBackdrop(LocalDiaryDark.current) else Modifier),
+                color = if (comparison) Color.Transparent else MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ) {
                 Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                     Box(Modifier.fillMaxWidth().height(52.dp)) {
                         Row(Modifier.align(Alignment.Center)) {
@@ -317,7 +322,7 @@ private fun ComparisonCount(comparisons: List<ExerciseComparison>, result: Exerc
 
 @Composable
 private fun ComparisonCard(comparison: ExerciseComparison) {
-    TintedGlassCard(LocalDiaryAccents.current.workout) {
+    KiloCard {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(comparison.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (comparison.current == null) {

@@ -16,9 +16,10 @@ internal fun ScreenHeader(
     onBack: () -> Unit,
     backEnabled: Boolean = true,
     subtitle: String? = null,
+    handleSystemBack: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    BackHandler { if (backEnabled) onBack() }
+    BackHandler(enabled = handleSystemBack) { if (backEnabled) onBack() }
     Row(
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

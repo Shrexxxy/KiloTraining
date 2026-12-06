@@ -4,7 +4,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -28,6 +31,84 @@ class WorkoutFeedTest {
     private val theme = mutableStateOf(ThemeMode.DARK)
 
     @Before fun resetFont() = RuntimeEnvironment.setFontScale(1f)
+
+    @Test fun startButtonShowsOnlyItsTitle() {
+        show(WorkoutState(clock = clock)) {}
+        await("Начать тренировку").assertHasClickAction()
+        ui.onNodeWithText("С нуля или по шаблону", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun pastRecordingUsesOneSecondaryButtonIncludingItsHint() {
+        show(WorkoutState(clock = clock)) {}
+        val label = "Добавить прошедшую тренировку"
+        val explanation = "Внести в историю уже сделанную тренировку"
+        val text = ui.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(diaryColorScheme(dark = true).onSurfaceVariant, layouts.single().layoutInput.style.color)
+        val button = ui.onNodeWithContentDescription("$label. $explanation").assertHasClickAction()
+        val hint = ui.onNodeWithText(explanation, useUnmergedTree = true).assertIsDisplayed()
+        hint.assert(!hasClickAction())
+        assertTrue(hint.fetchSemanticsNode().boundsInRoot.center in button.fetchSemanticsNode().boundsInRoot)
+        hint.performTouchInput { click() }
+        await("Записать тренировку").assertIsDisplayed()
+    }
+
+    @Test fun tappingActiveWorkoutLabelOpensWorkout() = tapActiveWorkoutText("Идёт тренировка")
+
+    @Test fun tappingActiveWorkoutTimerOpensWorkout() = tapActiveWorkoutText("42:07")
+
+    @Test fun activeWorkoutCardHasSingleAccessibleAction() {
+        show(WorkoutState(list = listOf(liveWorkout()), clock = clock)) {}
+        ui.onNodeWithText("Продолжить", useUnmergedTree = true).assertDoesNotExist()
+        val description = "Открыть идущую тренировку. Живая тренировка. 42:07"
+        ui.onNodeWithTag("active-workout-card")
+            .assert(hasContentDescription(description))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assertHasClickAction()
+        ui.onAllNodes(hasAnyAncestor(hasTestTag("active-workout-card")) and hasClickAction(),
+            useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test fun captureWorkoutControls393dp() = captureWorkoutControls(393)
+
+    @Config(qualifiers = "ru-rRU-w320dp-h760dp")
+    @Test fun captureWorkoutControls320dp() = captureWorkoutControls(320)
+
+    private fun captureWorkoutControls(width: Int) {
+        val workout = mutableStateOf<Workout?>(null)
+        val screen = ui.setScreenshotContent({ theme.value }, training = true) {
+            WorkoutContent(WorkoutState(list = listOfNotNull(workout.value), clock = clock), {})
+        }
+        for ((suffix, active) in listOf("start" to null, "active" to liveWorkout())) {
+            for ((name, mode) in listOf("dark" to ThemeMode.DARK, "light" to ThemeMode.LIGHT)) {
+                ui.runOnIdle {
+                    workout.value = active
+                    theme.value = mode
+                }
+                await(if (active == null) "Начать тренировку" else "Идёт тренировка")
+                screen.captureScreen("workouts-controls-$suffix-$name-${width}dp.png").recycle()
+            }
+        }
+    }
+
+    private fun tapActiveWorkoutText(label: String) {
+        val active = liveWorkout()
+        val state = mutableStateOf(WorkoutState(list = listOf(active), clock = clock))
+        ui.setContent { DiaryTheme(ThemeMode.DARK) {
+            WorkoutContent(state.value, { event ->
+                if (event == WorkoutEvent.Open(active.id)) state.value = state.value.copy(opened = active.id)
+            })
+        } }
+        val target = ui.onNodeWithText(label, useUnmergedTree = true)
+        ui.awaitUntil(10_000) { target.isDisplayed() }
+        target.performTouchInput { click() }
+        await("Завершить тренировку").assertIsDisplayed()
+    }
+
+    private fun liveWorkout() = Workout(1, emptyList(), "Живая тренировка",
+        day = date, startedAt = date.atTime(18, 0), live = true)
+
 
     @Test fun startOptionsTemplateLibraryAndPastRecordingUseTheirExistingActions() {
         val template = WorkoutTemplate(3, "Верх А", listOf(set("Жим штанги лёжа")))
@@ -98,7 +179,7 @@ class WorkoutFeedTest {
             val title = "Тренировка с $count"
             val sets = List(count * 2) { set("Упражнение ${it % count}") }
             ui.runOnIdle { workout.value = workout.value.copy(title = title, sets = sets) }
-            val node = ui.onNodeWithText(title, substring = true)
+            val node = ui.onNodeWithText(title, substring = true, useUnmergedTree = true)
             ui.awaitUntil(10_000) { node.isDisplayed() }
             node.fetchSemanticsNode().config[SemanticsProperties.Text].single().text
         }
@@ -135,7 +216,7 @@ class WorkoutFeedTest {
         clock.set("2026-11-27T18:42:08")
         ui.mainClock.advanceTimeBy(1_100)
         await("42:08").assertIsDisplayed()
-        await("Продолжить").performClick()
+        ui.onNodeWithTag("active-workout-card").performClick()
         ui.awaitUntil(10_000) { model.uiState.value.opened == active }
         reveal("Завершить тренировку").performClick()
         await("Завершить").performClick()

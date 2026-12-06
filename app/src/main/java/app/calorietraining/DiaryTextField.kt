@@ -7,6 +7,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -26,6 +27,7 @@ internal fun DiaryTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     singleLine: Boolean = false,
     trailingIcon: @Composable (() -> Unit)? = null,
+    cursorColor: Color = Color.Unspecified,
 ) {
     val scheme = MaterialTheme.colorScheme
     val glass = if (LocalDiaryDark.current) DarkGlassStart.copy(alpha = .54f)
@@ -53,6 +55,8 @@ internal fun DiaryTextField(
             focusedBorderColor = scheme.primary,
             unfocusedBorderColor = scheme.outline,
             errorBorderColor = scheme.error,
+            cursorColor = cursorColor,
+            errorCursorColor = cursorColor,
         ),
     )
 }
