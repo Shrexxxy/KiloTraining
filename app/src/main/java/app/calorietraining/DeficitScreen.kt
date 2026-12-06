@@ -41,8 +41,8 @@ internal fun CalendarWeek.dateRange(): String =
     "${monday.format(dayMonth)}–${dates.last().format(dayMonth)}"
 
 @Composable
-internal fun WeekCard(history: DeficitHistory, openHistory: () -> Unit) {
-    KiloCard(Modifier.fillMaxWidth(), onClick = openHistory) {
+internal fun WeekCard(history: DeficitHistory) {
+    KiloCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             WeekHeading("Неделя", history.calendar.dateRange())
             WeekOverview(history)

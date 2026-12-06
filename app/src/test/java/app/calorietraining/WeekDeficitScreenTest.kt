@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import java.time.LocalDate
@@ -23,7 +24,23 @@ class WeekDeficitScreenTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val monday = LocalDate.of(2026, 12, 7)
     private var clock by mutableStateOf(clockAt(monday.plusDays(3)))
+    private var renderHistory by mutableStateOf(false)
     private val profile = UserProfile(Sex.MALE, 2001, 182, ActivityLevel.LIGHT, GoalKind.LOSE)
+
+    @Test fun tappingWeekKeepsHomeVisible() {
+        showWeekWithFood()
+
+        visible("Неделя").performTouchInput { click() }
+
+        ui.onNodeWithText("Дефицит по дням").assertDoesNotExist()
+        ui.onNodeWithText("Неделя").assertIsDisplayed()
+    }
+
+    @Test fun weekCardHasNoClickAction() {
+        showWeekWithFood()
+
+        weekCard().assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+    }
 
     @Test fun mondayUsesPreviousWeekOnBothCardsAndInTable() {
         clock = clockAt(monday)
@@ -39,7 +56,7 @@ class WeekDeficitScreenTest {
         ui.onAllNodesWithText("30.11–06.12", useUnmergedTree = true).assertCountEquals(2)
         ui.onNodeWithContentDescription("30.11, 1 тренировка").assertExists()
         ui.onNodeWithContentDescription("07.12, сегодня", substring = true).assertDoesNotExist()
-        visible("Неделя").performClick()
+        showHistory()
         ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
         ui.onNodeWithText("30.11–06.12").assertIsDisplayed()
         ui.onNodeWithText("−1\u00a0140 ккал").assertIsDisplayed()
@@ -79,19 +96,21 @@ class WeekDeficitScreenTest {
         screen.captureScreen("home-week-future-workout-on-date.png").recycle()
     }
 
-    @Test fun noProfileExplainsUnknownDeficitAndOpensHistory() {
+    @Test fun noProfileExplainsUnknownDeficitOnHomeAndInHistory() {
         FoodStore(app).use { it.meal(monday, 1400) }
         show()
-        visible("Заполните анкету, чтобы считать дефицит").performClick()
+        visible("Заполните анкету, чтобы считать дефицит")
+        showHistory()
         ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
         ui.onNodeWithText("Заполните анкету, чтобы считать дефицит").assertIsDisplayed()
         ui.onNodeWithText("Нет данных о норме белка").assertIsDisplayed()
         ui.onNodeWithText("г жира", substring = true).assertDoesNotExist()
     }
 
-    @Test fun emptyWeekStillOpensHistory() {
+    @Test fun emptyWeekExplainsMissingFoodOnHomeAndInHistory() {
         show()
-        visible("За неделю нет записей еды").performClick()
+        visible("За неделю нет записей еды")
+        showHistory()
         ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
         ui.onNodeWithContentDescription("07.12, нет записей еды").assertIsDisplayed()
         ui.onNodeWithContentDescription("13.12, будущий день").assertIsDisplayed()
@@ -116,7 +135,7 @@ class WeekDeficitScreenTest {
         visible("Нужен вес за день записи еды или раньше")
         ui.runOnIdle { clock = clockAt(monday.plusDays(2)) }
         visible("−327 ккал")
-        visible("Неделя").performClick()
+        showHistory()
         ui.onNodeWithText("−327 ккал").assertIsDisplayed()
     }
 
@@ -180,9 +199,10 @@ class WeekDeficitScreenTest {
         ui.onNodeWithText("всего 4").assertExists()
         ui.onNodeWithText("Продолжить").assertIsDisplayed()
         val kind = if (surplus) "surplus" else "deficit"
+        weekCard().performScrollTo().assertIsDisplayed()
         screen.captureScreen("home-week-$kind-$suffix.png").recycle()
 
-        visible("Неделя").performClick()
+        showHistory()
         ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
         ui.onNodeWithText("07.12–13.12").assertIsDisplayed()
         ui.onNodeWithText(weekValue).assertIsDisplayed()
@@ -217,14 +237,29 @@ class WeekDeficitScreenTest {
 
     private fun clockAt(day: LocalDate) = WorkoutTestClock().apply { set("${day}T19:11:00") }
 
+    private fun showWeekWithFood() {
+        seedProfile()
+        FoodStore(app).use { it.meal(monday, 1717) }
+        show()
+        visible("Неделя")
+    }
+
+    private fun showHistory() {
+        ui.runOnIdle { renderHistory = true }
+    }
+
+    private fun weekCard() =
+        ui.onNode(hasTestTag("glass-card") and hasAnyDescendant(hasText("Неделя")), useUnmergedTree = true)
+
     private fun show(mode: ThemeMode = ThemeMode.LIGHT) = ui.setScreenshotContent(mode) {
-        var showingDeficit by remember { mutableStateOf(false) }
         val sessions = remember { FoodStore(app).use { it.workouts() } }
         DiaryBackground(home = true) {
-            HomeScreen(app, WorkoutState(list = sessions, clock = clock), {}, { _, _ -> }, {},
-                showingDeficit = showingDeficit,
-                openDeficit = { showingDeficit = true },
-                closeDeficit = { showingDeficit = false })
+            if (renderHistory) {
+                val history = remember(clock) { FoodStore(app).use { it.deficitHistory(LocalDate.now(clock)) } }
+                DeficitScreen(history) { renderHistory = false }
+            } else {
+                HomeScreen(app, WorkoutState(list = sessions, clock = clock), {}, { _, _ -> }, {})
+            }
         }
     }
 
