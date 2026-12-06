@@ -78,7 +78,9 @@ class PhotoBackupScreenTest {
         val rows = FoodStore(app).use { it.entries(day) }
         ui.runOnIdle { diaryRows.value = rows }
         awaitText("Суп")
-        ui.awaitUntil(5_000) { ui.onNodeWithContentDescription("Фото блюда").isDisplayed() }
+        ui.awaitUntil(5_000) { ui.onAllNodesWithContentDescription("Фото блюда").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithContentDescription("Фото блюда").performScrollTo().assertIsDisplayed()
+        Unit
     }
 
     @Test fun restoresPhotosVenueAndMusclesOnCleanPhone() = Fixture().use { server ->

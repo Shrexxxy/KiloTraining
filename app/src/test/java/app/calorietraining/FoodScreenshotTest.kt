@@ -7,13 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelectable
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import org.junit.Assert.assertEquals
@@ -86,7 +80,8 @@ class FoodScreenshotTest {
         val porridge = FoodDraft(name = "Овсяная каша с ягодами", weighted = true, energy = "140",
             grams = "150", macros = Macros("4", "3", "22"), meal = Meal.LUNCH, mealTime = "13:00")
         val initial = FoodUiState(loaded = true, addingMeal = Meal.LUNCH,
-            recent = listOf(porridge, FoodDraft(name = "Кофе с молоком", energy = "75")),
+            recent = listOf(porridge, FoodDraft(name = "Кофе с молоком", energy = "75")) +
+                (1..10).map { FoodDraft(name = "Продукт $it", energy = "80") },
             myProducts = listOf(MyProduct(name = "Творог мягкий", brand = "Домашний",
                 energy = "121"), MyProduct(name = "Ржаной хлеб", energy = "210")),
             venues = listOf(Venue(1, "Кафе на набережной", null, 2), Venue(2, "Столовая", null, 4)))
@@ -102,6 +97,9 @@ class FoodScreenshotTest {
                             FoodEvent.LeaveRecipes -> state.copy(recipes = null)
                             FoodEvent.Venues -> state.copy(venueTab = true)
                             FoodEvent.LeaveVenues -> state.copy(venueTab = false)
+                            FoodEvent.Close -> state.copy(addingMeal = null, recipes = null, draft = null, portionDay = null)
+                            FoodEvent.ManageProducts -> state.copy(managingProducts = true)
+                            FoodEvent.LeaveProducts -> state.copy(managingProducts = false)
                             is FoodEvent.RepeatFood -> state.copy(draft = event.food, portionDay = state.day)
                             else -> state
                         }
@@ -110,24 +108,30 @@ class FoodScreenshotTest {
             }
         }
         fun capture(view: String) = screen.captureScreen("add-food-$view-${mode.name.lowercase()}.png").recycle()
-        fun choose(label: String) = ui.onNodeWithText(label).performScrollTo().performClick()
+        fun choose(label: String) = ui.onNodeWithText(label).performClick()
         ui.onNodeWithText(porridge.name).assertIsDisplayed()
         capture("all")
-        choose("Из дневника")
+        ui.mealList().performScrollToNode(hasText("Показать все"))
+        choose("Показать все")
         capture("diary")
-        choose("Мои продукты")
-        ui.onNodeWithText("Творог мягкий").assertIsDisplayed()
-        capture("products")
+        ui.headerBack()
         choose("Рецепты")
         ui.onNodeWithText("Рис с овощами").assertIsDisplayed()
         capture("recipes")
-        choose("Заведения")
+        choose("Из заведения")
         ui.onNodeWithText("Столовая").assertIsDisplayed()
         capture("venues")
-        choose("Из дневника")
+        ui.headerBack()
+        choose("Всё")
+        ui.mealList().performScrollToNode(hasText("Показать все"))
+        choose("Показать все")
         choose(porridge.name)
         ui.onNodeWithText("Порция").assertIsDisplayed()
         capture("portion")
+        ui.headerBack()
+        choose("Мои продукты")
+        ui.onNodeWithText("Творог мягкий").assertIsDisplayed()
+        capture("products")
     }
 
     @Test fun favoritesDark() = favorites(ThemeMode.DARK)

@@ -8,7 +8,6 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -115,7 +114,7 @@ class RecipeListTest {
     }
 
     private fun openRecipesTab() {
-        node("Рецепты").performScrollTo().performClick()
+        node("Рецепты").performClick()
         node("Создать рецепт").assertIsDisplayed()
     }
 
