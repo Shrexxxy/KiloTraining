@@ -83,14 +83,28 @@ data class FoodDraft(
     val portionMacros get() = macros.forPortion(if (weighted) grams.amount()?.movePointLeft(2) else BigDecimal.ONE)
     val calories: BigDecimal?
         get() {
-            if (!macros.valid || name.isBlank() || !validMealTime(mealTime)) return null
-            val kcal = energy.amount() ?: return null
-            val portion = if (weighted) {
-                val weight = grams.amount()?.takeIf { it.signum() > 0 } ?: return null
-                (weight * kcal).movePointLeft(2)
-            } else kcal
+            if (!validMealTime(mealTime)) return null
+            val (kcal, weight) = portionInput() as? PortionInput.Valid ?: return null
+            val portion = weight?.let { (it * kcal).movePointLeft(2) } ?: kcal
             return portion.setScale(2, RoundingMode.HALF_UP)
         }
+
+    internal fun portionHint(): String? = (portionInput() as? PortionInput.Invalid)?.hint
+
+    private fun portionInput(): PortionInput {
+        val weight = if (weighted) {
+            grams.amount()?.takeIf { it.signum() > 0 } ?: return PortionInput.Invalid("Введите вес порции")
+        } else null
+        val kcal = energy.amount() ?: return PortionInput.Invalid("Укажите калорийность на 100 г")
+        if (!macros.valid) return PortionInput.Invalid("Проверьте белки, жиры и углеводы")
+        if (name.isBlank()) return PortionInput.Invalid("Введите название")
+        return PortionInput.Valid(kcal, weight)
+    }
+
+    private sealed interface PortionInput {
+        data class Valid(val kcal: BigDecimal, val weight: BigDecimal?) : PortionInput
+        data class Invalid(val hint: String) : PortionInput
+    }
 }
 
 data class FoodEntry(

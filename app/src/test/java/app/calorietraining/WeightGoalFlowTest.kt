@@ -1,5 +1,6 @@
 package app.calorietraining
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import java.time.LocalDate
@@ -20,6 +21,30 @@ class WeightGoalFlowTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val today get() = LocalDate.now()
     private val goals = DailyGoals(2500, MacroGoals(139, 66, 0))
+
+    @Test fun dailyGoalKeepsInputWhileLoading() {
+        val state = mutableStateOf(FoodUiState(day = today, loaded = true, goals = goals))
+        ui.setScreenshotContent { FoodContent(state.value, {}) }
+        openDialog()
+        val kcal = ui.onNode(hasSetTextAction() and hasText("Ккал в день"))
+        val save = ui.onNodeWithText("Сохранить")
+        val disable = ui.onNodeWithText("Отключить цель")
+        kcal.performTextReplacement("1800")
+        save.assertIsEnabled()
+
+        ui.runOnIdle { state.value = state.value.copy(busy = true) }
+        ui.onNodeWithText("Дневная цель").assertIsDisplayed()
+        kcal.assertTextContains("1800")
+        save.assertIsNotEnabled()
+        disable.assertIsNotEnabled()
+        ui.onNodeWithText("Отмена").assertIsEnabled()
+
+        ui.runOnIdle { state.value = state.value.copy(busy = false) }
+        ui.onNodeWithText("Дневная цель").assertIsDisplayed()
+        kcal.assertTextContains("1800")
+        save.assertIsEnabled()
+        disable.assertIsEnabled()
+    }
 
     @Test fun targetIsGlobalAndCanBeClearedIndependently() {
         seed("78")
