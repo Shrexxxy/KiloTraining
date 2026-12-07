@@ -106,7 +106,10 @@ class ExercisePickerBackTest {
         val trainingTab = hasText("Тренировки") or hasContentDescription("Тренировки", substring = true)
         ui.onNode(trainingTab and isSelectable()).performClick()
         ui.onNode(hasText("Главная") and isSelectable()).performClick()
-        await("Продолжить").performScrollTo().performClick()
+        await("Продолжить")
+        // Выше навигации: иначе нажатие попадает во вкладку под кнопкой.
+        ui.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp(); swipeUp() }
+        ui.onNodeWithText("Продолжить").performClick()
         await("+ Добавить упражнение").assertIsDisplayed()
         return session
     }

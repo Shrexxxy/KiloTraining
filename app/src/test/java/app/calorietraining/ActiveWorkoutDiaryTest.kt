@@ -32,13 +32,15 @@ class ActiveWorkoutDiaryTest {
         tab("Тренировки").performClick()
         tab("Главная").performClick()
         awaitText("Продолжить")
-        ui.onNodeWithText("Продолжить").performScrollTo().performClick()
+        // Выше навигации: иначе нажатие попадает во вкладку под кнопкой.
+        ui.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp(); swipeUp() }
+        ui.onNodeWithText("Продолжить").performClick()
         awaitText("Завершить тренировку")
         ui.onNode(hasContentDescription("Тренировки, идёт", substring = true) and isSelectable()).assertIsSelected()
     }
 
     @Test fun diaryHasFourTabsWithoutHistory() {
-        ui.onAllNodes(isSelectable()).assertCountEquals(4)
+        ui.onAllNodes(isSelectable() and hasAnyAncestor(hasTestTag("diary-navigation"))).assertCountEquals(4)
         val tabs = listOf("Главная", "Питание", "Тренировки", "Профиль")
         val positions = tabs.map { tab(it).fetchSemanticsNode().boundsInRoot.left }
         assertEquals(positions.sorted(), positions)

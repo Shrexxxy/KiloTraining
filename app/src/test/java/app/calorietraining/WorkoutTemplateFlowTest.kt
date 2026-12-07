@@ -78,7 +78,7 @@ class WorkoutTemplateFlowTest {
         seed()
         seed("Низ Б")
         show()
-        waitFor(hasText("Неделя"))
+        waitFor(hasText("Дефицит"))
         ui.onRoot().performTouchInput { swipeUp() }
         sheet()
         assertChoices()
