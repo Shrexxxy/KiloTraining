@@ -126,7 +126,9 @@ class WorkoutViewModel(
                     arrayOf<Any>(event.title.trim(), event.session))
             }
             WorkoutEvent.StartLive -> update(s.day, openCreated = true) { newWorkout(LocalDateTime.now(clock), live = true) }
-            is WorkoutEvent.Record -> update(event.start.toLocalDate(), openCreated = true) { newWorkout(event.start, live = false) }
+            is WorkoutEvent.Record -> update(event.start.toLocalDate(), openCreated = true) {
+                newWorkout(event.start, live = false, withSeconds = false)
+            }
             is WorkoutEvent.Open, WorkoutEvent.BackToList -> Unit
             is WorkoutEvent.StartEdit, WorkoutEvent.StopEdit -> Unit
             WorkoutEvent.Refresh -> update(s.day)

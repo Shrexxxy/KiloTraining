@@ -74,6 +74,7 @@ internal fun ActiveWorkoutBody(
     state: WorkoutState,
     workout: Workout,
     now: LocalDateTime,
+    setColumnTitle: String,
     listState: LazyListState,
     event: (WorkoutEvent) -> Unit,
     onMuscles: (String) -> Unit,
@@ -122,7 +123,7 @@ internal fun ActiveWorkoutBody(
                         ExercisePin(exercise, pinned) { event(WorkoutEvent.ToggleExercisePin(workout.id, group)) }
                     }
                     if (expanded) {
-                        ExerciseCard(sets, rests, onMuscles, previous = previous, isNew = isNew, onToggle = toggle,
+                        ExerciseCard(sets, rests, setColumnTitle, onMuscles, previous = previous, isNew = isNew, onToggle = toggle,
                             active = true, firstTime = isNew && started,
                             pulse = hasNext || (next == null && sets === current), actions = pin, edit = ::edit)
                     } else {

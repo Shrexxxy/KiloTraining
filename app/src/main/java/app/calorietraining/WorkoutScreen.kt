@@ -309,6 +309,8 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
     var exerciseDetails by rememberSaveable { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val now = workoutNow(state, workout, event)
+    val today = now.toLocalDate()
+    val setColumnTitle = if (workout.day == today) "Сегодня" else workout.day.shortCaption(today)
     exerciseDetails?.let { name ->
         val photo = photoForExercise(name)
         Box(Modifier.padding(bottom = LocalDiaryNavigationClearance.current)) {
@@ -454,7 +456,7 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
         },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } })
     if (workout.active) {
-        ActiveWorkoutBody(state, workout, now, listState, event,
+        ActiveWorkoutBody(state, workout, now, setColumnTitle, listState, event,
             onMuscles = { exerciseDetails = it }, onFinish = { finishing = true })
         return
     }
@@ -504,7 +506,8 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
         items(exercises, key = { it.newestGroup() }) { sets ->
             val previous = history?.byExercise?.get(sets.first().exercise.trim())
             val isNew = history?.isNew(sets.first().exercise.trim()) == true
-            ExerciseCard(sets, rests, onMuscles = { exerciseDetails = it }, readOnly = viewing, previous = previous, isNew = isNew) {
+            ExerciseCard(sets, rests, setColumnTitle, onMuscles = { exerciseDetails = it },
+                readOnly = viewing, previous = previous, isNew = isNew) {
                 event(WorkoutEvent.Edit(workout.id, it))
             }
         }

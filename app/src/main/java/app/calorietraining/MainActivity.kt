@@ -62,6 +62,11 @@ internal fun LocalDate.caption(): String {
     return format(DateTimeFormatter.ofPattern(pattern, russian)).replaceFirstChar { it.titlecase(russian) }
 }
 
+internal fun LocalDate.shortCaption(today: LocalDate = LocalDate.now()): String {
+    val pattern = if (year == today.year) "d MMM" else "d MMM yyyy"
+    return format(DateTimeFormatter.ofPattern(pattern, russian))
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -93,6 +93,7 @@ internal fun SetComparisonTable(
     previous: PreviousExercise?,
     rests: Map<Long?, Duration>,
     readOnly: Boolean,
+    setColumnTitle: String,
     isNew: Boolean = false,
     active: Boolean = false,
     pulse: Boolean = false,
@@ -104,14 +105,14 @@ internal fun SetComparisonTable(
     val warm = if (LocalDiaryDark.current) Color(0xFFE9C27A) else Color(0xFFB07A12)
     val labels = MaterialTheme.typography.labelMedium
     val hasPrevious = !isNew
-    val todayWeight = if (hasPrevious) .43f else .86f
+    val currentWeight = if (hasPrevious) .43f else .86f
     val rows = compareRows(sets, previous)
     val rowHeight = if (active) 34.dp else 40.dp
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
             Text("№", Modifier.weight(.14f), style = labels, color = colors.onSurfaceVariant)
             if (hasPrevious) Text("Было", Modifier.weight(.43f), style = labels, color = colors.onSurfaceVariant)
-            Text("Сегодня", Modifier.weight(todayWeight), style = labels, color = colors.onSurfaceVariant)
+            Text(setColumnTitle, Modifier.weight(currentWeight), style = labels, color = colors.onSurfaceVariant)
         }
         rows.forEachIndexed { index, row ->
             if (!hasPrevious && readOnly && row.today == null) return@forEachIndexed
@@ -137,7 +138,7 @@ internal fun SetComparisonTable(
                     Text(previousLabel, Modifier.weight(.43f), style = MaterialTheme.typography.bodyMedium,
                         color = if (was == null) colors.onSurfaceVariant else color.copy(alpha = .8f))
                 }
-                Box(Modifier.weight(todayWeight)) {
+                Box(Modifier.weight(currentWeight)) {
                     val set = row.today
                     when {
                         set != null -> {

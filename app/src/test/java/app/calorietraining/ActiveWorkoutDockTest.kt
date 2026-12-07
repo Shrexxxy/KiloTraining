@@ -129,7 +129,7 @@ class ActiveWorkoutDockTest {
         val state = WorkoutState(day = workout.day, list = listOf(workout), opened = workout.id, clock = clock)
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().padding(horizontal = 16.dp).testTag("workout-body")) {
-                ActiveWorkoutBody(state, workout, now, rememberLazyListState(), event = { event ->
+                ActiveWorkoutBody(state, workout, now, "Сегодня", rememberLazyListState(), event = { event ->
                     check(event == WorkoutEvent.Complete(workout.id, requireNotNull(planned.id)))
                     workout = workout.copy(sets = listOf(planned.copy(planned = false, doneAt = completedAt)))
                     now = completedAt.plusSeconds(42)

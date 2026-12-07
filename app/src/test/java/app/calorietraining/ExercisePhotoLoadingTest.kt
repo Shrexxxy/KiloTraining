@@ -160,7 +160,7 @@ class ExercisePhotoLoadingTest {
         val sets = listOf(SetDraft(1, "A", bench, "40", "10", doneAt = start.plusMinutes(1)))
         ui.setContent {
             DiaryTheme(ThemeMode.DARK) {
-                Column(Modifier.padding(8.dp)) { ExerciseCard(sets, emptyMap(), onMuscles = {}) {} }
+                Column(Modifier.padding(8.dp)) { ExerciseCard(sets, emptyMap(), "Сегодня", onMuscles = {}) {} }
             }
         }
         ui.awaitUntil(10_000) { loadedPhotos() == 1 }
@@ -197,7 +197,7 @@ class ExercisePhotoLoadingTest {
         val sets = names.mapIndexed { i, n -> SetDraft(i + 1L, "G$i", n, "40", "10", doneAt = start.plusMinutes(i + 1L)) }
         val screen = ui.setScreenshotContent(training = true) {
             Column(Modifier.padding(12.dp)) {
-                names.forEachIndexed { i, _ -> ExerciseCard(listOf(sets[i]), emptyMap(), onMuscles = {}) {} }
+                names.forEachIndexed { i, _ -> ExerciseCard(listOf(sets[i]), emptyMap(), "Сегодня", onMuscles = {}) {} }
             }
         }
         ui.awaitUntil(10_000) { loadedPhotos() == 3 }
