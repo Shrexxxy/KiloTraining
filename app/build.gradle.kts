@@ -17,6 +17,17 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    buildTypes {
+        create("perf") {
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            matchingFallbacks += "release"
+        }
+    }
+    sourceSets.getByName("perf").kotlin.directories.add("src/release/java")
     buildFeatures { compose = true }
     testOptions.unitTests.isIncludeAndroidResources = true
 }

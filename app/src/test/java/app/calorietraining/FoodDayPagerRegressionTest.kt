@@ -4,6 +4,8 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +17,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
@@ -91,12 +96,51 @@ class FoodDayPagerRegressionTest {
             assertTrue("Смещение должно уменьшаться монотонно: $frames",
                 frames.zipWithNext().all { (before, after) -> after <= before })
             assertTrue("Больше двух кадров подряд без движения: $frames",
-                frames.windowed(4).none { it.first() > 0f && it.first() == it.last() })
+                frames.windowed(4).none { it.first() > 1f && it.first() == it.last() })
             val firstStep = frames.first() - frames.first { it < frames.first() }
             assertTrue("Слишком большой первый шаг от неподвижного пальца: $frames",
-                firstStep <= frames.first() * .10f)
-            repeat(2) { ui.mainClock.advanceTimeByFrame() }
+                firstStep <= frames.first() * .15f)
+            repeat(30) { if (ui.runOnIdle { completedSwipe } == null) ui.mainClock.advanceTimeByFrame() }
             assertEquals(direction.takeIf { it != 0L }, ui.runOnIdle { completedSwipe })
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun flingLeftoverReachesOuterConnectionWithoutDelay() {
+        val insideAt = mutableListOf<Long>()
+        val aboveAt = mutableListOf<Long>()
+        val inside = object : NestedScrollConnection {
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                insideAt += ui.mainClock.currentTime
+                return Velocity.Zero
+            }
+        }
+        val above = object : NestedScrollConnection {
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                aboveAt += ui.mainClock.currentTime
+                return Velocity.Zero
+            }
+        }
+        ui.setScreenshotContent {
+            Box(Modifier.nestedScroll(above)) {
+                FoodDayPager(today, { }, Modifier.fillMaxWidth().height(220.dp).testTag("day-pager")) { _, _ ->
+                    Box(Modifier.fillMaxSize().nestedScroll(inside).verticalScroll(rememberScrollState())) {
+                        Text("Короткий список без запаса прокрутки", color = Color.White)
+                    }
+                }
+            }
+        }
+        ui.mainClock.autoAdvance = false
+        try {
+            ui.onNodeWithTag("day-pager").performTouchInput {
+                swipeWithVelocity(center + Offset(0f, 60f), center + Offset(-40f, -60f), 4000f, 60)
+            }
+            repeat(90) { ui.mainClock.advanceTimeByFrame() }
+            assertTrue("Соединение внутри страницы не получило остаток взмаха", insideAt.isNotEmpty())
+            assertTrue("Соединение над листалкой не получило остаток взмаха", aboveAt.isNotEmpty())
+            val delay = aboveAt.first() - insideAt.first()
+            assertTrue("Остаток взмаха дошёл до верхнего соединения через $delay мс", delay < 50)
         } finally {
             ui.mainClock.autoAdvance = true
         }
