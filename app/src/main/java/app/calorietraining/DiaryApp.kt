@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.Dispatchers
 import java.time.Clock
 import java.time.LocalDate
 import androidx.compose.ui.res.painterResource
@@ -67,25 +68,25 @@ internal fun DiaryApp(mode: ThemeMode, clock: Clock, onThemeChange: (ThemeMode) 
     var copying by rememberSaveable { mutableStateOf(false) }
     var appliedPhotoRevision by rememberSaveable(backupState.revision) { mutableIntStateOf(backupState.photoRevision) }
     if (copying) {
-        DiaryBackground { BackupScreen(backup) { copying = false } }
+        DiaryBackground { BackupScreen(backup, { copying = false }, clock) }
         return
     }
     val settings = remember(app) { OnboardingSettings(app) }
     var onboardingRevision by rememberSaveable { mutableIntStateOf(0) }
     val revision = "${backupState.revision}-$onboardingRevision"
     val onboardingData = remember(revision) {
-        FoodStore(app).use { it.onboardingData(LocalDate.now()) }
+        FoodStore(app, clock = clock).use { it.onboardingData(LocalDate.now(clock)) }
     }
     var questionnaire by rememberSaveable(backupState.revision) {
         mutableStateOf(!settings.skipped && onboardingData.profile == null && !onboardingData.hasGoals)
     }
     var questionnaireWeight by remember { mutableStateOf<Measurement?>(null) }
     if (questionnaire) {
-        val formData = remember(revision) { FoodStore(app).use { it.onboardingData(LocalDate.now()) } }
+        val formData = remember(revision) { FoodStore(app, clock = clock).use { it.onboardingData(LocalDate.now(clock)) } }
         OnboardingScreen(
-            formData.copy(measurement = questionnaireWeight ?: formData.measurement),
+            formData.copy(measurement = questionnaireWeight ?: formData.measurement), LocalDate.now(clock),
             save = { profile, measurement, goals ->
-                FoodStore(app).use { it.saveOnboarding(profile, measurement, goals) }
+                FoodStore(app, clock = clock).use { it.saveOnboarding(profile, measurement, goals) }
             },
             onSaved = {
                 onboardingRevision++
@@ -100,7 +101,9 @@ internal fun DiaryApp(mode: ThemeMode, clock: Clock, onThemeChange: (ThemeMode) 
         )
         return
     }
-    val food: FoodViewModel = viewModel(key = "food-$revision") { FoodViewModel(app) }
+    val food: FoodViewModel = viewModel(key = "food-$revision") {
+        FoodViewModel(app, Dispatchers.IO, ProductServerSettings::client, clock, ::searchCatalog)
+    }
     val foodState by food.uiState.collectAsStateWithLifecycle()
     val canRefreshPhotos = foodState.loaded && !foodState.busy && foodState.draft == null &&
         !foodState.scanning && !foodState.managingProducts && foodState.recipes == null &&

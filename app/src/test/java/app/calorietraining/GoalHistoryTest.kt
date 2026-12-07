@@ -96,6 +96,17 @@ class GoalHistoryTest {
         }
     }
 
+    @Test fun migrationWithoutMealsStartsOnTheDayOfTheAppClock() {
+        val zone = java.time.ZoneId.of("Europe/Moscow")
+        val day = LocalDate.of(2026, 3, 10)
+        val clock = java.time.Clock.fixed(day.atTime(12, 0).atZone(zone).toInstant(), zone)
+        previousDatabase("clock_no_meals", true)
+        FoodStore(context, "clock_no_meals", clock).use { store ->
+            assertEquals(DailyGoals(), store.goalsFor(day.minusDays(1)))
+            assertEquals(initial, store.goalsFor(day))
+        }
+    }
+
     @Test fun migrationHandlesMissingMealsOrGoals() {
         previousDatabase("no_meals", true)
         FoodStore(context, "no_meals").use { store ->

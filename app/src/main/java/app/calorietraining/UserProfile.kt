@@ -75,7 +75,7 @@ internal fun FoodStore.saveOnboarding(profile: UserProfile, measurement: Measure
 
 internal fun FoodStore.setWeightGoal(weight: String?, kind: GoalKind?) {
     val target = weight?.storedTargetWeight()
-    val current = latestWeightMeasurement(LocalDate.now())?.weight?.amount()
+    val current = latestWeightMeasurement(LocalDate.now(clock))?.weight?.amount()
     val problem = goalDirectionProblem(kind ?: userProfile()?.kind, current, target?.toBigDecimal())
     if (problem != null) throw android.database.SQLException(problem)
     writableDatabase.execSQL("UPDATE user_profile SET target_weight=?, goal_kind=COALESCE(?, goal_kind) WHERE id=1",

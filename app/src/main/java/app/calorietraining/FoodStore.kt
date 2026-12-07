@@ -130,14 +130,14 @@ data class DailyGoals(val kcal: Int? = null, val macros: MacroGoals = MacroGoals
 private fun SQLiteDatabase.hasTable(name: String): Boolean =
     rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", arrayOf(name)).use { it.moveToFirst() }
 
-internal fun SQLiteDatabase.importLegacyGoals(kcal: Int, protein: Int, fat: Int, carbs: Int) {
+internal fun SQLiteDatabase.importLegacyGoals(kcal: Int, protein: Int, fat: Int, carbs: Int, today: LocalDate) {
     if (kcal == 0 && protein == 0 && fat == 0 && carbs == 0) return
     val firstDay = if (hasTable("food")) rawQuery("SELECT MIN(day) FROM food", null).use {
         it.moveToFirst()
         it.getString(0)
     } else null
     execSQL("INSERT INTO goal(start_day,kcal,protein,fat,carbs) VALUES(?,?,?,?,?)",
-        arrayOf<Any>(firstDay ?: LocalDate.now().toString(), kcal, protein, fat, carbs))
+        arrayOf<Any>(firstDay ?: today.toString(), kcal, protein, fat, carbs))
 }
 
 class FoodStore(internal val context: Context, databaseName: String = "food.db",
@@ -217,8 +217,8 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
             if (it.moveToFirst()) it.getInt(0) else 0
         } else 0
         db.rawQuery("SELECT protein,fat,carbs FROM macro_goal WHERE id=1", null).use {
-            if (it.moveToFirst()) db.importLegacyGoals(kcal, it.getInt(0), it.getInt(1), it.getInt(2))
-            else db.importLegacyGoals(kcal, 0, 0, 0)
+            if (it.moveToFirst()) db.importLegacyGoals(kcal, it.getInt(0), it.getInt(1), it.getInt(2), LocalDate.now(clock))
+            else db.importLegacyGoals(kcal, 0, 0, 0, LocalDate.now(clock))
         }
         db.execSQL("DROP TABLE IF EXISTS daily_goal")
         db.execSQL("DROP TABLE macro_goal")
