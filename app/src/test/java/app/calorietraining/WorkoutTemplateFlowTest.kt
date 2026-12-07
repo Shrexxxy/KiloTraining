@@ -194,6 +194,8 @@ class WorkoutTemplateFlowTest {
         text("Жим лёжа").assertIsDisplayed()
         text("Тяга блока").assertIsDisplayed()
         text("65 кг × 8").assertIsDisplayed()
+        // Пока тренировки перечитываются, кнопка выключена, а клик по ней молча пропадает.
+        waitFor(hasText("Начать по шаблону") and isEnabled())
         text("Начать по шаблону").performClick()
         assertActive(planned = true)
     }

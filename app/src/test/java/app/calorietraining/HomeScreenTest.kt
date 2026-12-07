@@ -4,7 +4,6 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
@@ -61,6 +60,12 @@ class HomeScreenTest {
     private fun text(value: String) = ui.onNodeWithText(value)
     private fun tab(value: String) = ui.onNode(hasText(value) and isSelectable())
     private fun trainingTab() = ui.onNode(hasContentDescription("Тренировки", substring = true) and isSelectable())
+    /** Пока экран копии читает список копий, стрелка назад выключена, а клик по ней молча пропадает. */
+    private fun awaitBackEnabled() {
+        ui.awaitUntil(10_000) {
+            ui.onAllNodes(hasContentDescription("Назад") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
     private fun waitFor(matcher: SemanticsMatcher) {
         ui.awaitUntil(10_000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
     }
@@ -252,10 +257,7 @@ class HomeScreenTest {
         tab("Главная").performClick().assertIsSelected()
     }
 
-    // TODO: обязательно починить до релиза 1.0. В полном прогоне падает на «Оформление» после «Назад»:
-    //  тест не ждёт возврата экрана настроек. Нужно ожидание через awaitUntil и тест с искусственной задержкой.
-    @Ignore("Флак полного прогона, починить до релиза")
-    @Test fun settingsMoveOutOfProfileAndOpenBackup() {
+    private fun openSettingsAndBackup() {
         tab("Профиль").performClick()
         text("Оформление").assertDoesNotExist()
         text("Сервер продуктов").assertDoesNotExist()
@@ -266,10 +268,37 @@ class HomeScreenTest {
         assertEquals(ThemeMode.LIGHT, ThemeSettings(ui.activity).mode)
         text("Резервная копия").performScrollTo().performClick()
         text("Сохранить копию").assertIsDisplayed()
+    }
+
+    private fun backFromBackupAndSettings() {
         ui.headerBack()
         text("Оформление").assertExists()
         ui.headerBack()
         tab("Профиль").assertIsSelected()
+    }
+
+    @Test fun settingsMoveOutOfProfileAndOpenBackup() {
+        openSettingsAndBackup()
+        awaitBackEnabled()
+        backFromBackupAndSettings()
+    }
+
+    @Config(application = SlowReadApplication::class)
+    @Test fun backupBackStaysDisabledUntilServerCopiesLoad() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        SlowReadApplication.readGate = gate
+        try {
+            tab("Профиль").performClick()
+            ui.onNodeWithContentDescription("Настройки").performClick()
+            text("Резервная копия").performScrollTo().performClick()
+            text("Сохранить копию").assertIsDisplayed()
+            ui.onNodeWithContentDescription("Назад").assertIsNotEnabled()
+        } finally {
+            gate.countDown()
+            SlowReadApplication.readGate = null
+        }
+        awaitBackEnabled()
+        backFromBackupAndSettings()
     }
 
 }

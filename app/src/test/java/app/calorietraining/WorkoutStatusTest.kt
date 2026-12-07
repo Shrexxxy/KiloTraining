@@ -205,7 +205,7 @@ class WorkoutStatusTest {
     @Test fun finishingLiveWorkoutOpensSlidesAndReturnsToTheSameWorkout() {
         show()
         ui.onNodeWithText("Начать тренировку").performClick()
-        ui.onNodeWithText("Без шаблона").performClick()
+        await("Без шаблона").performClick()
         addSet("Жим лёжа", "40", "12", active = true)
         reveal("Завершить тренировку").performClick()
         ui.onNodeWithText("Завершить").performClick()
@@ -215,10 +215,13 @@ class WorkoutStatusTest {
             await(page).assertIsDisplayed()
         }
         for (action in listOf("Сохранить как шаблон", "Повторить в другой день")) {
-            ui.onNode(hasText(action) and hasAnyAncestor(isDialog())).assertIsDisplayed().assertIsEnabled()
+            val button = hasText(action) and hasAnyAncestor(isDialog()) and isEnabled()
+            ui.awaitUntil(5_000) { ui.onAllNodes(button).fetchSemanticsNodes().isNotEmpty() }
+            ui.onNode(button).assertIsDisplayed()
         }
         ui.onNode(hasText("Готово") and hasAnyAncestor(isDialog())).performClick()
         await("Редактировать").assertIsDisplayed()
+        ui.awaitUntil(5_000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         ui.onNodeWithText("Добавить упражнение").assertDoesNotExist()
         await("· Завершена", substring = true)
     }
