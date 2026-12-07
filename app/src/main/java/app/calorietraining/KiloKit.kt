@@ -2,6 +2,13 @@ package app.calorietraining
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -55,6 +62,41 @@ internal fun KiloCard(
 }
 
 internal fun kiloCardColor(dark: Boolean): Color = if (dark) Color(0xFF181C1C) else Color.White
+
+/** Круглая кнопка со стрелкой: круг 40 dp, зона нажатия 48 dp. */
+@Composable
+internal fun KiloArrowButton(description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(40.dp).background(scheme.onSurface.copy(alpha = .08f), CircleShape)
+            .border(1.dp, scheme.outlineVariant, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(24.dp), tint = scheme.onSurface)
+        }
+    }
+}
+
+/** Сегментный переключатель на 2–3 варианта; выбранный вариант отдаёт состояние «выбран». */
+@Composable
+internal fun KiloSegmentedSwitch(
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, label ->
+            SegmentedButton(
+                selected = index == selected,
+                onClick = { onSelect(index) },
+                shape = SegmentedButtonDefaults.itemShape(index, options.size),
+            ) { Text(label, maxLines = 1, softWrap = false) }
+        }
+    }
+}
 
 @Composable
 internal fun KiloMenu(

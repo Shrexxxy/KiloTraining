@@ -72,8 +72,8 @@ class HomeScreenTest {
 
 
     @Test fun trainingCardOpensProfileAtWorkouts() {
-        waitFor(hasText("Тренировка"))
-        ui.onNodeWithText("Тренировка", useUnmergedTree = true).performScrollTo().performTouchInput { click() }
+        waitFor(hasContentDescription("Статистика: тренировки"))
+        ui.onNodeWithContentDescription("Статистика: тренировки").performScrollTo().performClick()
         tab("Профиль").assertIsSelected()
         val workouts = ui.onNode(hasText("Тренировки") and hasAnyAncestor(hasScrollToIndexAction()))
         ui.awaitUntil(10_000) { workouts.isDisplayed() && text("нет тренировок").isDisplayed() }
@@ -256,7 +256,9 @@ class HomeScreenTest {
         waitFor(live)
         ui.onNode(live).performScrollTo().assertIsDisplayed()
         text("Начать тренировку").assertDoesNotExist()
-        text("Продолжить").performScrollTo().performClick()
+        // Выше навигации: иначе нажатие попадает во вкладку под кнопкой.
+        ui.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp(); swipeUp() }
+        text("Продолжить").performClick()
         trainingTab().assertIsSelected()
         waitFor(hasText("Завершить тренировку"))
 

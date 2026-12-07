@@ -123,6 +123,7 @@ internal fun DiaryApp(mode: ThemeMode, clock: Clock, onThemeChange: (ThemeMode) 
     // Питание пропускает события во время загрузки, поэтому запрос ждёт, пока оно освободится.
     var requestedMeal by rememberSaveable { mutableStateOf<Meal?>(null) }
     var profileAnchor by rememberSaveable { mutableStateOf<ProfileAnchor?>(null) }
+    var profileWeeksBack by rememberSaveable { mutableIntStateOf(0) }
     fun selectTab(title: String) {
         profileAnchor = null
         requestedDay = null
@@ -187,7 +188,7 @@ internal fun DiaryApp(mode: ThemeMode, clock: Clock, onThemeChange: (ThemeMode) 
                 else if (tab == "Профиль") ProfileScreen(
                     viewModel(key = "profile-$revision") { ProfileViewModel(app, clock) }, { showingSettings = true },
                     onboardingData.profile, onboardingData.measurement,
-                    anchor = profileAnchor, onAnchorReached = { profileAnchor = null },
+                    anchor = profileAnchor, anchorWeeksBack = profileWeeksBack, onAnchorReached = { profileAnchor = null },
                     onRecalculate = { measurement ->
                         questionnaireWeight = measurement
                         questionnaire = true
@@ -195,9 +196,10 @@ internal fun DiaryApp(mode: ThemeMode, clock: Clock, onThemeChange: (ThemeMode) 
                 )
                 else if (tab == "Главная") HomeScreen(app, workoutState, home = home,
                     onWeightGoalApplied = { refreshWeightGoal = true },
-                    openProfile = { anchor ->
+                    openProfile = { anchor, weeksBack ->
                         selectTab("Профиль")
                         profileAnchor = anchor
+                        profileWeeksBack = weeksBack
                     },
                     openNutrition = { day ->
                         selectTab("Питание")

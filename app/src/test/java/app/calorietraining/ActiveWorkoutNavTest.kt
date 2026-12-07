@@ -81,8 +81,8 @@ class ActiveWorkoutNavTest {
         ui.onNodeWithText("Продолжить").assertExists()
         ui.onNodeWithText("Открыть").assertDoesNotExist()
         ui.onNodeWithText("Начать тренировку").assertDoesNotExist()
-        listOf("Сегодня", "Вес", "Тренировка", "Неделя").forEach { awaitText(it) }
-        val cards = listOf("Сегодня", "Вес", "Тренировка", "Неделя").map {
+        listOf("Сегодня", "Вес", "Тренировка", "Дефицит").forEach { awaitText(it) }
+        val cards = listOf("Сегодня", "Вес", "Тренировка", "Дефицит").map {
             ui.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
         }
         assertTrue(cards.zipWithNext().all { (above, below) -> above < below })
@@ -103,12 +103,12 @@ class ActiveWorkoutNavTest {
 
     @Test fun activeWorkoutBlockAndContinueOpenWorkoutWhileCardOpensProfile() {
         val opened = mutableListOf<Long?>()
-        val anchors = mutableListOf<ProfileAnchor>()
+        val anchors = mutableListOf<Pair<ProfileAnchor, Int>>()
         ui.setContent {
             DiaryTheme(ThemeMode.DARK) {
                 DiaryBackground(home = true) {
                     HomeScreen(app, stateWith(live()), {}, { _, _ -> }, { opened += it?.id },
-                        openProfile = { anchors += it })
+                        openProfile = { anchor, weeksBack -> anchors += anchor to weeksBack })
                 }
             }
         }
@@ -121,9 +121,8 @@ class ActiveWorkoutNavTest {
         assertEquals(listOf(1L, 1L), opened)
         assertTrue(anchors.isEmpty())
 
-        ui.onNodeWithText("Тренировка", useUnmergedTree = true)
-            .performScrollTo().performTouchInput { click() }
-        assertEquals(listOf(ProfileAnchor.WORKOUTS), anchors)
+        ui.onNodeWithContentDescription("Статистика: тренировки").performScrollTo().performClick()
+        assertEquals(listOf(ProfileAnchor.WORKOUTS to 0), anchors)
         assertEquals(listOf(1L, 1L), opened)
     }
 
@@ -266,6 +265,6 @@ class ActiveWorkoutNavTest {
         shown.value = true
         ui.waitForIdle()
         tab("Главная").assertIsSelected()
-        ui.onAllNodes(isSelectable()).assertCountEquals(4)
+        ui.onAllNodes(isSelectable() and hasAnyAncestor(hasTestTag("diary-navigation"))).assertCountEquals(4)
     }
 }

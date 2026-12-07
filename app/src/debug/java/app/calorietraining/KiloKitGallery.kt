@@ -33,6 +33,7 @@ internal enum class KiloKitSection(val title: String) {
     Buttons("Кнопки"),
     Fields("Поля"),
     Chips("Чипы"),
+    Switch("Переключатель"),
     Header("Шапка"),
     Menu("Меню"),
     Backgrounds("Фоны"),
@@ -65,6 +66,7 @@ internal fun KiloKitSectionContent(section: KiloKitSection) {
             KiloKitSection.Buttons -> GalleryButtons()
             KiloKitSection.Fields -> GalleryFields()
             KiloKitSection.Chips -> GalleryChips()
+            KiloKitSection.Switch -> GallerySwitch()
             KiloKitSection.Header -> ScreenHeader("Дневник", onBack = {}, subtitle = "Сегодня", handleSystemBack = false)
             KiloKitSection.Menu -> GalleryMenu()
             KiloKitSection.Backgrounds -> GalleryBackgrounds()
@@ -188,6 +190,16 @@ private fun GalleryChips() {
 }
 
 @Composable
+private fun GallerySwitch() {
+    var selected by rememberSaveable { mutableStateOf(0) }
+    KiloSegmentedSwitch(listOf("Эта неделя", "Прошлая неделя"), selected, { selected = it })
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Кнопка-стрелка", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        KiloArrowButton("Открыть", {})
+    }
+}
+
+@Composable
 private fun GalleryMenu() {
     var open by rememberSaveable { mutableStateOf(false) }
     var choice by rememberSaveable { mutableStateOf<String?>(null) }
@@ -240,3 +252,4 @@ private fun GalleryCalendars() {
         }
     }
 }
+

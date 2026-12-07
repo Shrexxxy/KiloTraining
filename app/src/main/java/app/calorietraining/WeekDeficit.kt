@@ -29,8 +29,9 @@ internal data class DeficitTotals(
     val foodDays: Int,
 )
 
-internal data class CalendarWeek(val today: LocalDate) {
-    val monday: LocalDate = today.with(previousOrSame(MONDAY))
+/** Неделя пн–вс; [weeksBack] сдвигает её в прошлое, а [today] остаётся настоящим днём. */
+internal data class CalendarWeek(val today: LocalDate, val weeksBack: Int = 0) {
+    val monday: LocalDate = today.with(previousOrSame(MONDAY)).minusWeeks(weeksBack.toLong())
     val dates: List<LocalDate> = (0L..6L).map(monday::plusDays)
 }
 
@@ -40,7 +41,11 @@ internal data class DeficitHistory(
     val days: List<DeficitDay>,
     val week: DeficitTotals,
     val month: DeficitTotals,
-)
+) {
+    /** Те же дни, но итог недели считается по другой неделе из окна в 30 дней. */
+    fun forWeek(other: CalendarWeek): DeficitHistory =
+        if (other == calendar) this else copy(calendar = other, week = days.filter { it.day in other.dates }.totals())
+}
 
 internal fun calculateDeficitHistory(
     today: LocalDate,

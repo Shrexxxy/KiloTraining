@@ -118,8 +118,10 @@ class ProfilePeriodsTest {
         waitFor("08.11–07.12.2026")
         choose("Год", "2026")
         tab("Главная").performClick()
-        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Неделя", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("Неделя", useUnmergedTree = true).performScrollTo().performTouchInput { click() }
+        ui.awaitUntil(10_000) { ui.onAllNodesWithContentDescription("Статистика: дефицит").fetchSemanticsNodes().isNotEmpty() }
+        // Без прокрутки до конца кнопка оказывается под плавающей навигацией, и нажатие попадает во вкладку.
+        ui.onNode(hasScrollAction()).performTouchInput { swipeUp(); swipeUp() }
+        ui.onNodeWithContentDescription("Статистика: дефицит").performClick()
         tab("Профиль").assertIsSelected()
         val myData = hasTestTag("glass-card") and hasAnyDescendant(hasText("Мои данные"))
         ui.awaitUntil(10_000) {

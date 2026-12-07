@@ -62,9 +62,9 @@ class ProfileViewModel internal constructor(
 
     internal fun today(): LocalDate = LocalDate.now(clock)
 
-    internal suspend fun openCurrentWeek() {
+    internal suspend fun openWeek(weeksBack: Int) {
         uiState.first { !it.busy }
-        refresh(ProfilePeriod.WEEK, 0)
+        refresh(ProfilePeriod.WEEK, weeksBack)
     }
 
     private val settings = ProductServerSettings(application, serverFactory)
