@@ -54,6 +54,7 @@ class UnifiedHeaderTest {
 
     @Test fun closedCameraReturnsToMeal() {
         breakfast()
+        ui.grantCameraPermission()
         scanner()
         ui.deliverScan(null)
         await("Добавить · Завтрак")

@@ -128,7 +128,7 @@ private fun FoodBody(
     onDaySwipe: ((Long) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    if (state.scanning) ScanCamera(onEvent)
+    if (state.scanning && ScanCamera(state.busy, onEvent)) return
     if (state.managingProducts) {
         MyProductsScreen(state.myProducts, { onEvent(FoodEvent.SaveProduct(it)) },
             { onEvent(FoodEvent.DeleteProduct(it)) }, { onEvent(FoodEvent.LeaveProducts) },

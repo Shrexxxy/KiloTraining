@@ -202,6 +202,7 @@ class RecipeFlowTest {
         node("Название блюда").performTextInput("Рисовая каша")
         node("Вес готового блюда без посуды, г").performTextInput("300")
         node("Добавить ингредиент").performClick()
+        compose.grantCameraPermission()
         node("Сканировать штрихкод").performClick()
         compose.deliverScan("12345678")
         waitFor("Рис")
