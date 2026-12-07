@@ -43,25 +43,25 @@ internal fun CalendarWeek.dateRange(): String =
     "${monday.format(dayMonth)}–${dates.last().format(dayMonth)}"
 
 @Composable
-internal fun WeekCard(history: DeficitHistory, onClick: () -> Unit) {
-    KiloCard(Modifier.fillMaxWidth(), onClick = onClick) {
+internal fun WeekCard(history: DeficitHistory, onOpen: () -> Unit) {
+    KiloCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            WeekHeading("Неделя", history.calendar.dateRange(), navigates = true)
+            WeekHeading("Дефицит", history.calendar.dateRange(), "Статистика: дефицит", onOpen)
             WeekOverview(history, showMondayHint = true)
         }
     }
 }
 
+/** Заголовок карточки; кнопка-стрелка появляется, если задано [openDescription]. */
 @Composable
-internal fun WeekHeading(title: String, subtitle: String, navigates: Boolean = false) {
+internal fun WeekHeading(title: String, subtitle: String, openDescription: String? = null, onOpen: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (navigates) Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (openDescription != null) KiloArrowButton(openDescription, onOpen)
         }
     }
 }

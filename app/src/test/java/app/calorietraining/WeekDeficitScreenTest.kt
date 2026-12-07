@@ -29,7 +29,7 @@ class WeekDeficitScreenTest {
     @Test fun mondayUsesCurrentWeekOnBothCards() {
         clock = clockAt(monday)
         show()
-        visible("Неделя")
+        visible("Дефицит")
         ui.onAllNodesWithText("07.12–13.12", useUnmergedTree = true).assertCountEquals(2)
     }
 
@@ -42,7 +42,7 @@ class WeekDeficitScreenTest {
         ui.onNodeWithContentDescription("07.12, сегодня, день не завершён", useUnmergedTree = true).assertExists()
         for (day in 8..13) {
             val cell = hasContentDescription("${"%02d".format(day)}.12, будущий день")
-            ui.onNode(cell and hasAnyAncestor(hasTestTag("glass-card") and hasAnyDescendant(hasText("Неделя"))),
+            ui.onNode(cell and hasAnyAncestor(hasTestTag("glass-card") and hasAnyDescendant(hasContentDescription("Статистика: дефицит"))),
                 useUnmergedTree = true).assertExists()
         }
     }
@@ -260,7 +260,7 @@ class WeekDeficitScreenTest {
         seedProfile()
         FoodStore(app).use { it.meal(monday, 1717) }
         show()
-        visible("Неделя")
+        weekCard().assertExists()
     }
 
     private fun showHistory() {
@@ -268,7 +268,7 @@ class WeekDeficitScreenTest {
     }
 
     private fun weekCard() =
-        ui.onNode(hasTestTag("glass-card") and hasAnyDescendant(hasText("Неделя")), useUnmergedTree = true)
+        ui.onNode(hasTestTag("glass-card") and hasAnyDescendant(hasContentDescription("Статистика: дефицит")), useUnmergedTree = true)
 
     private fun show(mode: ThemeMode = ThemeMode.LIGHT) = ui.setScreenshotContent(mode) {
         val sessions = remember { FoodStore(app).use { it.workouts() } }

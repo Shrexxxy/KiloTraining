@@ -29,7 +29,7 @@ import java.time.LocalDate
 internal fun ProfileScreen(
     model: ProfileViewModel, onSettings: () -> Unit,
     personalData: UserProfile? = null, lastMeasurement: Measurement? = null,
-    anchor: ProfileAnchor? = null, onAnchorReached: () -> Unit = {},
+    anchor: ProfileAnchor? = null, anchorWeeksBack: Int = 0, onAnchorReached: () -> Unit = {},
     onRecalculate: ((Measurement?) -> Unit)? = null,
 ) {
     val state by model.uiState.collectAsStateWithLifecycle()
@@ -38,15 +38,15 @@ internal fun ProfileScreen(
     LaunchedEffect(model, today) {
         if (anchor == null && model.uiState.value.draft == null) model.refresh()
     }
-    LaunchedEffect(model, anchor) {
+    LaunchedEffect(model, anchor, anchorWeeksBack) {
         preparedAnchor = null
         if (anchor != null) {
-            model.openCurrentWeek()
+            model.openWeek(anchorWeeksBack)
             preparedAnchor = anchor
         }
     }
     Box {
-        ProfileContent(state, model::event, onSettings, today, preparedAnchor, onAnchorReached,
+        ProfileContent(state, model::event, onSettings, today, preparedAnchor, anchorWeeksBack, onAnchorReached,
             myData = onRecalculate?.let { recalculate ->
                 {
                     val measurement = state.stats?.let { stats ->
@@ -66,6 +66,7 @@ private fun ProfileContent(
     onSettings: () -> Unit,
     today: LocalDate,
     anchor: ProfileAnchor?,
+    anchorWeeksBack: Int,
     onAnchorReached: () -> Unit,
     myData: (@Composable () -> Unit)?,
 ) {
@@ -237,7 +238,7 @@ private fun ProfileContent(
             }.entries.toList()
             val anchorIndex = sections.indexOfFirst { it.key == anchor?.name }
             LaunchedEffect(anchor, anchorIndex, state.busy, state.period, state.offset) {
-                if (anchorIndex >= 0 && !state.busy && state.period == ProfilePeriod.WEEK && state.offset == 0) {
+                if (anchorIndex >= 0 && !state.busy && state.period == ProfilePeriod.WEEK && state.offset == anchorWeeksBack) {
                     listState.scrollToItem(anchorIndex)
                     onAnchorReached()
                 }

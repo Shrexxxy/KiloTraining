@@ -45,6 +45,8 @@ internal class HomeData {
     var nutrition by mutableStateOf<HomeNutrition?>(null)
     var history by mutableStateOf<DeficitHistory?>(null)
     var weight by mutableStateOf<WeightGoalState?>(null)
+    /** Выбор переключателя недель живёт, пока открыто приложение, и не уходит при смене вкладки. */
+    var lastWeek by mutableStateOf(false)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,7 +59,7 @@ internal fun HomeScreen(
     openWorkout: (Workout?) -> Unit,
     home: HomeData = remember { HomeData() },
     onWeightGoalApplied: () -> Unit = {},
-    openProfile: (ProfileAnchor) -> Unit = {},
+    openProfile: (ProfileAnchor, Int) -> Unit = { _, _ -> },
 ) {
     val clock = workout.clock
     val today = produceState(LocalDate.now(clock), clock) {
@@ -68,8 +70,10 @@ internal fun HomeScreen(
             delay(Duration.between(now, nextDay).toMillis().coerceAtLeast(1))
         }
     }.value
-    val calendar = remember(today) { CalendarWeek(today) }
-    val history = home.history?.takeIf { it.calendar == calendar }
+    val thisWeek = remember(today) { CalendarWeek(today) }
+    val weeksBack = if (home.lastWeek) 1 else 0
+    val calendar = remember(today, weeksBack) { CalendarWeek(today, weeksBack) }
+    val history = home.history?.takeIf { it.calendar == thisWeek }?.forWeek(calendar)
     var choosingMeal by rememberSaveable { mutableStateOf(false) }
     var loadError by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -124,8 +128,9 @@ internal fun HomeScreen(
                     attempt++
                 })
             }
-            TrainingCard(calendar, workout, openWorkout) { openProfile(ProfileAnchor.WORKOUTS) }
-            history?.let { WeekCard(it) { openProfile(ProfileAnchor.DEFICIT) } }
+            KiloSegmentedSwitch(listOf("Эта неделя", "Прошлая неделя"), weeksBack, { home.lastWeek = it == 1 })
+            TrainingCard(calendar, workout, openWorkout) { openProfile(ProfileAnchor.WORKOUTS, weeksBack) }
+            history?.let { WeekCard(it) { openProfile(ProfileAnchor.DEFICIT, weeksBack) } }
             DelayedProgress(!loadError && home.nutrition == null)
             if (loadError) {
                 Text("Не удалось загрузить сводку", color = MaterialTheme.colorScheme.error)
@@ -167,15 +172,15 @@ private fun TrainingCard(
         completed.filter { it.day in calendar.dates }.groupingBy(Workout::day).eachCount()
     }
     val last = completed.maxOfOrNull { it.day }
-    KiloCard(Modifier.fillMaxWidth(), onClick = openProfile) {
+    KiloCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            WeekHeading("Тренировка", calendar.dateRange(), navigates = true)
+            WeekHeading("Тренировка", calendar.dateRange(), "Статистика: тренировки", openProfile)
             if (!workout.busy || completed.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(week.values.sum().toString(), style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold, color = accent)
                     Column {
-                        Text("на этой неделе", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                        Text(if (calendar.weeksBack == 0) "на этой неделе" else "на прошлой неделе", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                         Text("всего ${completed.size}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     }
                 }
