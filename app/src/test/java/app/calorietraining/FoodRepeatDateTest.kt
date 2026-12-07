@@ -2,6 +2,7 @@ package app.calorietraining
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +89,23 @@ class FoodRepeatDateTest {
         ui.onAllNodesWithText("210 ккал").onFirst().assertIsDisplayed()
     }
 
+    @Test fun copyingDoesNotShowTheNoticeAgainAfterLeavingTheTab() {
+        val foodVisible = mutableStateOf(true)
+        showFood(today) { foodVisible.value }
+        openRepeat()
+        confirm()
+        val noticeText = "Добавлено на завтра, ${shortDate(tomorrow)}"
+        val notice = ui.onNodeWithText(noticeText)
+        ui.awaitUntil(10_000) { notice.isDisplayed() }
+        ui.onAllNodesWithText(noticeText).assertCountEquals(1)
+
+        ui.runOnIdle { foodVisible.value = false }
+        notice.assertDoesNotExist()
+        ui.runOnIdle { foodVisible.value = true }
+        ui.onNodeWithText("Повторить").assertIsDisplayed()
+        notice.assertDoesNotExist()
+    }
+
     @Test fun copyingFromYesterdayDefaultsToToday() {
         showFood(today.minusDays(1))
         openRepeat()
@@ -96,12 +114,14 @@ class FoodRepeatDateTest {
         ui.onNodeWithText("Записи будут добавлены в этот же день повторно.").assertDoesNotExist()
     }
 
-    private fun showFood(day: LocalDate): Pair<FoodViewModel, ScreenCapture> {
+    private fun showFood(day: LocalDate, visible: () -> Boolean = { true }): Pair<FoodViewModel, ScreenCapture> {
         FoodStore(app).use { it.save(day, FoodDraft(name = dish, energy = "210", meal = Meal.BREAKFAST)) }
         val model = FoodViewModel(app, Dispatchers.IO, { null }) { emptyList() }
         val screen = ui.setScreenshotContent {
             CompositionLocalProvider(LocalDiaryNavigationClearance provides DiaryNavigationClearance) {
-                FoodContent(model.uiState.collectAsState().value, model::onEvent, onDaySwipe = model::swipeDay)
+                if (visible()) {
+                    FoodContent(model.uiState.collectAsState().value, model::onEvent, onDaySwipe = model::swipeDay)
+                }
             }
         }
         ui.awaitUntil(10_000) {

@@ -182,8 +182,11 @@ private fun FoodBody(
         val date = destination.shortCaption()
         val relative = destination.relativeCaption(today)
         val target = if (relative == null) date else "$relative, $date"
-        val result = snackbarHost.showSnackbar("Добавлено на $target", "Открыть", duration = SnackbarDuration.Long)
-        onEvent(FoodEvent.ClearCopiedMeal(copiedMeal))
+        val result = try {
+            snackbarHost.showSnackbar("Добавлено на $target", "Открыть", duration = SnackbarDuration.Long)
+        } finally {
+            onEvent(FoodEvent.ClearCopiedMeal(copiedMeal))
+        }
         if (result == SnackbarResult.ActionPerformed) {
             pendingHeaderEvent = FoodHeaderRequest(selectedDay, FoodEvent.Day(destination))
         }
@@ -219,10 +222,11 @@ private fun FoodBody(
         if (state.error != null || state.day != today && state.loadingDay != today) returningToToday = false
     }
     var editingGoal by rememberSaveable(state.day.toEpochDay()) { mutableStateOf(false) }
-    if (editingGoal && !state.busy) GoalDialog(
+    if (editingGoal) GoalDialog(
         state.day, state.goals, { editingGoal = false },
         showWeightTarget = state.hasProfile, initialTarget = state.targetWeight,
         initialKind = state.goalKind, currentWeight = state.latestWeight,
+        busy = state.busy,
         disable = {
             editingGoal = false
             onEvent(FoodEvent.Goal(null, MacroGoals()))
@@ -404,7 +408,7 @@ internal fun GoalDialog(
     day: LocalDate, goals: DailyGoals, dismiss: () -> Unit,
     onboarding: Boolean = false, showWeightTarget: Boolean = false, initialTarget: String? = null,
     initialKind: GoalKind? = null, currentWeight: BigDecimal? = null,
-    disable: (() -> Unit)? = null, save: (DailyGoals, String?, GoalKind?) -> Unit,
+    busy: Boolean = false, disable: (() -> Unit)? = null, save: (DailyGoals, String?, GoalKind?) -> Unit,
 ) {
     val (goal, macros) = goals
     val hasGoal = goals != DailyGoals()
@@ -441,10 +445,12 @@ internal fun GoalDialog(
                     if (directionProblem != null) ChangeWeightGoalButton(currentWeight, targetAmount) { chosenKind = it }
                     if (target.isNotEmpty()) TextButton(onClick = { target = "" }) { Text("Очистить целевой вес") }
                 }
-                if (hasGoal && disable != null) TextButton(onClick = disable) { Text("Отключить цель") }
+                if (hasGoal && disable != null) {
+                    TextButton(onClick = disable, enabled = !busy) { Text("Отключить цель") }
+                }
             }
         },
-        confirmButton = { Button(enabled = valid, onClick = {
+        confirmButton = { Button(enabled = valid && !busy, onClick = {
             save(DailyGoals(kcal.toIntOrNull(), MacroGoals(protein.toIntOrNull(), fat.toIntOrNull(), carbs.toIntOrNull())),
                 target.trim().takeIf { it.isNotEmpty() }, chosenKind)
         }) { Text("Сохранить") } },
@@ -517,7 +523,9 @@ private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("В порции", style = typography.labelLarge, color = secondaryColor)
                         if (portionCalories == null) {
-                            Text("Введите вес порции", style = typography.bodyLarge, color = secondaryColor)
+                            draft.portionHint()?.let {
+                                Text(it, style = typography.bodyLarge, color = secondaryColor)
+                            }
                         } else {
                             Text(
                                 nutrientSummary(

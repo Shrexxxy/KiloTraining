@@ -1,6 +1,8 @@
 package app.calorietraining
 
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -22,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -35,9 +38,32 @@ class FoodPortionTotalsTest {
     private val weight get() = ui.onNode(hasSetTextAction() and hasText("Вес порции, г"))
 
     @Test fun showsNutritionForEnteredWeight() {
-        openPortion()
+        openPortion(food.copy(energy = "200"))
         weight.performTextReplacement("150")
-        expectTotal("210 ккал · Б 6 · Ж 3 · У 30")
+        expectTotal("300 ккал · Б 6 · Ж 3 · У 30")
+    }
+
+    @Test fun asksForCaloriesWhenWeightIsPresent() {
+        val draft = showIncompletePortion(food.copy(energy = ""))
+        weight.performTextReplacement("150")
+        expectTotal("Укажите калорийность на 100 г")
+        ui.onNodeWithText("Введите вес порции").assertDoesNotExist()
+
+        ui.runOnIdle { draft.value = draft.value.copy(energy = "1,2,3") }
+        expectTotal("Укажите калорийность на 100 г")
+    }
+
+    @Test fun flagsInvalidMacrosWhenWeightAndCaloriesArePresent() {
+        showIncompletePortion(food.copy(macros = Macros(protein = "1,2,3")))
+        weight.performTextReplacement("150")
+        expectTotal("Проверьте белки, жиры и углеводы")
+        ui.onNodeWithText("Введите вес порции").assertDoesNotExist()
+    }
+
+    @Test fun asksForNameWhenOtherPortionFieldsAreValid() {
+        showIncompletePortion(food.copy(name = ""))
+        weight.performTextReplacement("150")
+        expectTotal("Введите название")
     }
 
     @Test fun recalculatesImmediatelyWhenWeightChanges() {
@@ -106,6 +132,18 @@ class FoodPortionTotalsTest {
     private fun expectTotal(value: String) {
         ui.onNodeWithText("В порции").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText(value).performScrollTo().assertIsDisplayed()
+    }
+
+    private fun showIncompletePortion(food: FoodDraft): MutableState<FoodDraft> {
+        val draft = mutableStateOf(food.copy(grams = ""))
+        val day = LocalDate.now()
+        ui.setScreenshotContent {
+            FoodContent(FoodUiState(day = day, loaded = true, draft = draft.value, portionDay = day), { event ->
+                if (event is FoodEvent.Edit) draft.value = event.value
+            })
+        }
+        ui.onNodeWithText("Порция").assertIsDisplayed()
+        return draft
     }
 
     private fun savePortion(model: FoodViewModel): FoodEntry {
