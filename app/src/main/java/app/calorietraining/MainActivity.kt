@@ -67,6 +67,12 @@ internal fun LocalDate.shortCaption(today: LocalDate = LocalDate.now()): String 
     return format(DateTimeFormatter.ofPattern(pattern, russian))
 }
 
+internal fun LocalDate.relativeCaption(today: LocalDate): String? = when (this) {
+    today -> "сегодня"
+    today.plusDays(1) -> "завтра"
+    else -> null
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -169,6 +175,19 @@ private fun FoodBody(
     val today = LocalDate.now()
     val selectedDay = state.loadingDay ?: state.day
     var pendingHeaderEvent by remember { mutableStateOf<FoodHeaderRequest?>(null) }
+    val snackbarHost = remember { SnackbarHostState() }
+    LaunchedEffect(state.copiedMeal) {
+        val copiedMeal = state.copiedMeal ?: return@LaunchedEffect
+        val destination = copiedMeal.destination
+        val date = destination.shortCaption()
+        val relative = destination.relativeCaption(today)
+        val target = if (relative == null) date else "$relative, $date"
+        val result = snackbarHost.showSnackbar("Добавлено на $target", "Открыть", duration = SnackbarDuration.Long)
+        onEvent(FoodEvent.ClearCopiedMeal(copiedMeal))
+        if (result == SnackbarResult.ActionPerformed) {
+            pendingHeaderEvent = FoodHeaderRequest(selectedDay, FoodEvent.Day(destination))
+        }
+    }
     var returningToToday by remember { mutableStateOf(false) }
     val showTodayFade = returningToToday && state.day == today && state.loaded
     val dayOpacity = remember(showTodayFade) { Animatable(if (showTodayFade) .55f else 1f) }
@@ -187,7 +206,7 @@ private fun FoodBody(
         pendingHeaderEvent = null
         val event = request.event
         if (event is FoodEvent.Day && state.day == event.value) return@LaunchedEffect
-        returningToToday = event is FoodEvent.Day
+        returningToToday = event is FoodEvent.Day && event.value == today
         onEvent(event)
     }
     LaunchedEffect(showTodayFade) {
@@ -212,8 +231,13 @@ private fun FoodBody(
         editingGoal = false
         onEvent(FoodEvent.Goal(goals.kcal, goals.macros, target, updateTargetWeight = state.hasProfile, goalKind = kind))
     }
-    Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
-        val navigationClearance = LocalDiaryNavigationClearance.current
+    val navigationClearance = LocalDiaryNavigationClearance.current
+    Scaffold(
+        modifier = modifier,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        snackbarHost = { SnackbarHost(snackbarHost, Modifier.padding(bottom = navigationClearance)) },
+    ) { insets ->
         SubcomposeLayout(Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp)) { constraints ->
             // Список прокручивается под шапкой, поэтому её высота нужна при первом же замере списка.
             val header = subcompose("header") {

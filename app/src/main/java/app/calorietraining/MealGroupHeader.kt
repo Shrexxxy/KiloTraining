@@ -26,6 +26,8 @@ internal fun MealGroupHeader(source: LocalDate, meal: Meal, entries: List<FoodEn
     }
     targetDay?.let { epoch ->
         val destination = LocalDate.ofEpochDay(epoch)
+        val today = LocalDate.now()
+        val tomorrow = today.plusDays(1)
         AlertDialog(
             onDismissRequest = { targetDay = null },
             title = { Text("Повторить приём пищи") },
@@ -35,6 +37,12 @@ internal fun MealGroupHeader(source: LocalDate, meal: Meal, entries: List<FoodEn
                         style = MaterialTheme.typography.titleMedium)
                     Text("Записей для добавления: ${entries.size}")
                     Text("Добавить на дату", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DiaryFilterChip(destination == today, { targetDay = today.toEpochDay() },
+                            { Text("Сегодня") }, enabled = enabled)
+                        DiaryFilterChip(destination == tomorrow, { targetDay = tomorrow.toEpochDay() },
+                            { Text("Завтра") }, enabled = enabled)
+                    }
                     DiaryDaySelector(destination, enabled, { targetDay = it.toEpochDay() })
                     if (destination == source) Text("Записи будут добавлены в этот же день повторно.")
                 }
@@ -42,7 +50,7 @@ internal fun MealGroupHeader(source: LocalDate, meal: Meal, entries: List<FoodEn
             confirmButton = { Button(enabled = enabled, onClick = {
                 targetDay = null
                 onCopy(destination)
-            }) { Text("Добавить") } },
+            }) { Text("Добавить на ${destination.relativeCaption(today) ?: destination.shortCaption()}") } },
             dismissButton = { TextButton(onClick = { targetDay = null }) { Text("Отмена") } }
         )
     }

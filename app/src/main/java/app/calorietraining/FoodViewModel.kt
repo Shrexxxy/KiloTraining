@@ -30,6 +30,8 @@ sealed interface CatalogSearch {
 
 data class FoodDayPreview(val rows: List<FoodEntry>, val goals: DailyGoals)
 
+class CopiedMeal internal constructor(val destination: LocalDate)
+
 data class FoodUiState(
     val day: LocalDate = LocalDate.now(),
     val rows: List<FoodEntry> = emptyList(),
@@ -68,6 +70,7 @@ data class FoodUiState(
     val loadingDay: LocalDate? = null,
     val goalKind: GoalKind? = null,
     val latestWeight: BigDecimal? = null,
+    val copiedMeal: CopiedMeal? = null,
 )
 
 sealed interface FoodEvent {
@@ -109,6 +112,7 @@ sealed interface FoodEvent {
         val goalKind: GoalKind? = null,
     ) : FoodEvent
     data class CopyMeal(val source: LocalDate, val destination: LocalDate, val meal: Meal) : FoodEvent
+    data class ClearCopiedMeal(val value: CopiedMeal) : FoodEvent
     data object Close : FoodEvent
     data object Save : FoodEvent
     data object AskDelete : FoodEvent
@@ -159,7 +163,8 @@ class FoodViewModel internal constructor(
 
     fun onEvent(event: FoodEvent) {
         val current = state.value
-        if (current.busy && event !is FoodEvent.FindFood && event != FoodEvent.ClearFoodSearch) {
+        if (current.busy && event !is FoodEvent.FindFood && event != FoodEvent.ClearFoodSearch &&
+            event !is FoodEvent.ClearCopiedMeal) {
             if (event is FoodEvent.VenuePhoto) event.capture?.delete()
             return
         }
@@ -201,7 +206,12 @@ class FoodViewModel internal constructor(
                 if (event.updateTargetWeight) setWeightGoal(event.targetWeight, event.goalKind)
             }
             is FoodEvent.CopyMeal -> if (current.day == event.source && current.rows.any { it.meal == event.meal }) {
-                refresh(event.destination) { copyMeal(event.source, event.destination, event.meal) }
+                refresh(current.day, copiedMealDay = event.destination) {
+                    copyMeal(event.source, event.destination, event.meal)
+                }
+            }
+            is FoodEvent.ClearCopiedMeal -> if (current.copiedMeal === event.value) {
+                state.value = current.copy(copiedMeal = null)
             }
             is FoodEvent.RepeatFood -> openPortion(current, event.food)
             is FoodEvent.PortionDay -> if (current.portionDay != null) {
@@ -563,6 +573,7 @@ class FoodViewModel internal constructor(
         showRecipes: Boolean = false,
         sync: Boolean = false,
         showDayWhileLoading: Boolean = false,
+        copiedMealDay: LocalDate? = null,
         change: (FoodStore.() -> Unit)? = null,
     ) {
         val current = state.value
@@ -572,7 +583,7 @@ class FoodViewModel internal constructor(
         val cached = if (current.loaded && current.day in neighbors) {
             current.dayPreviews + (current.day to FoodDayPreview(current.rows, current.goals))
         } else current.dayPreviews
-        val previews = cached.filterKeys { it in neighbors }
+        val previews = cached.filterKeys { it in neighbors && it != copiedMealDay }
         state.value = if (showDayWhileLoading && day != current.day) {
             val preview = cached[day]
             current.copy(day = day, rows = preview?.rows.orEmpty(), goals = preview?.goals ?: DailyGoals(),
@@ -594,7 +605,8 @@ class FoodViewModel internal constructor(
                             recent = current.recent.takeIf { showRecipes }.orEmpty(),
                                 hasProfile = profile != null, targetWeight = profile?.targetWeight, dayPreviews = previews,
                                 goalKind = profile?.kind,
-                                latestWeight = profile?.let { store.latestWeightMeasurement(LocalDate.now())?.weight?.amount() })
+                                latestWeight = profile?.let { store.latestWeightMeasurement(LocalDate.now())?.weight?.amount() },
+                                copiedMeal = copiedMealDay?.let(::CopiedMeal))
                         }
                         if (change == null) return@use snapshot()
                         val db = store.writableDatabase
