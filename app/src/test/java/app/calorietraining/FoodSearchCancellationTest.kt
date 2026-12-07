@@ -51,7 +51,7 @@ class FoodSearchCancellationTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val sources = Sources()
-        val model = FoodViewModel(application, dispatcher, { sources.serverClient }, sources::searchCatalog)
+        val model = FoodViewModel(application, dispatcher, { sources.serverClient }, catalogSearch = sources::searchCatalog)
         try {
             runCurrent()
             model.onEvent(FoodEvent.AddInMeal(Meal.LUNCH))
@@ -172,7 +172,7 @@ class FoodSearchCancellationTest {
 
     @Test fun newViewModelMakesItsOwnRequest() = withModel { _, s ->
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val other = FoodViewModel(application, dispatcher, { s.serverClient }, s::searchCatalog)
+        val other = FoodViewModel(application, dispatcher, { s.serverClient }, catalogSearch = s::searchCatalog)
         try {
             runCurrent()
             other.onEvent(FoodEvent.AddInMeal(Meal.LUNCH))

@@ -42,6 +42,7 @@ class ScanCameraTest {
     private val title = "Добавить · Обед"
 
     private val events = mutableListOf<FoodEvent>()
+    private val outlines = mutableListOf<Boolean>()
     private lateinit var screenshot: ScreenCapture
 
     private fun showAddFood(granted: Boolean = true, theme: State<ThemeMode>? = null): FoodViewModel {
@@ -83,6 +84,7 @@ class ScanCameraTest {
         ui.onNodeWithText(title).assertIsDisplayed()
         assertEquals("Заливка кнопок доступа и поиска в светлой теме", listOf(true, false), light)
         assertEquals("Заливка кнопок доступа и поиска в тёмной теме", listOf(true, false), dark)
+        assertEquals("Контур кнопки поиска в светлой и тёмной темах", listOf(true, true), outlines)
     }
 
     @Test fun denialWithoutDialogImmediatelyOffersSettings() {
@@ -177,11 +179,21 @@ class ScanCameraTest {
         val primary = diaryColorScheme(dark).primary.toArgb()
         val shot = screenshot.captureScreen("scan-camera-denied-$suffix.png")
         try {
+            outlines += hasOutline(shot, "Найти", primary)
             return listOf("Разрешить доступ", "Найти").map { label ->
                 buttonInterior(shot, label) == primary
             }
         } finally {
             shot.recycle()
+        }
+    }
+
+    private fun hasOutline(shot: Bitmap, label: String, color: Int): Boolean {
+        val bounds = ui.onNode(hasText(label) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        val left = bounds.left.toInt()
+        return (left - 2..left + 6).any {
+            val pixel = shot.getPixel(it, bounds.center.y.toInt())
+            listOf(16, 8, 0).all { shift -> Math.abs((pixel shr shift and 0xFF) - (color shr shift and 0xFF)) <= 32 }
         }
     }
 

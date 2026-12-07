@@ -172,7 +172,7 @@ private fun FoodBody(
         RecipeContent(state, onEvent, modifier)
         return
     }
-    val today = LocalDate.now()
+    val today = state.today
     val selectedDay = state.loadingDay ?: state.day
     var pendingHeaderEvent by remember { mutableStateOf<FoodHeaderRequest?>(null) }
     val snackbarHost = remember { SnackbarHostState() }
