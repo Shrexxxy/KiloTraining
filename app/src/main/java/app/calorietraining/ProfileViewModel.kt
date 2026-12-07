@@ -7,17 +7,32 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 
-internal data class ProfileState(val days: Int = 30, val stats: ProfileStats? = null, val draft: Measurement? = null, val fatOnly: Boolean = false, val original: Measurement? = null,
-    val busy: Boolean = false, val error: String? = null, val weeklyMuscles: MuscleLoad? = null)
+internal data class ProfileState(
+    val period: ProfilePeriod = ProfilePeriod.DAYS_30,
+    val offset: Int = 0,
+    val calendar: ProfileCalendarStats? = null,
+    val draft: Measurement? = null,
+    val fatOnly: Boolean = false,
+    val original: Measurement? = null,
+    val busy: Boolean = false,
+    val error: String? = null,
+    val weeklyMuscles: MuscleLoad? = null,
+) {
+    val stats get() = calendar?.stats
+}
 
 sealed interface ProfileEvent {
-    data class Period(val days: Int) : ProfileEvent
+    data class Period(val value: ProfilePeriod) : ProfileEvent
+    data class Move(val direction: Int) : ProfileEvent
+    data object Retry : ProfileEvent
     data class Open(val day: LocalDate) : ProfileEvent
     data class OpenFat(val day: LocalDate) : ProfileEvent
     data class Edit(val value: Measurement) : ProfileEvent
@@ -38,9 +53,19 @@ internal data class ProductServerState(
 
 class ProfileViewModel internal constructor(
     application: Application,
-    serverFactory: (String, String) -> ProductServer
+    serverFactory: (String, String) -> ProductServer,
+    private val clock: Clock = Clock.systemDefaultZone(),
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(application, ::HttpProductServer)
+
+    internal constructor(application: Application, clock: Clock) : this(application, ::HttpProductServer, clock)
+
+    internal fun today(): LocalDate = LocalDate.now(clock)
+
+    internal suspend fun openCurrentWeek() {
+        uiState.first { !it.busy }
+        refresh(ProfilePeriod.WEEK, 0)
+    }
 
     private val settings = ProductServerSettings(application, serverFactory)
     private val serverState = MutableStateFlow(ProductServerState(settings.address, settings.key, lastSent = settings.lastSent))
@@ -114,7 +139,13 @@ class ProfileViewModel internal constructor(
         val s = state.value
         if (s.busy) return
         when (event) {
-            is ProfileEvent.Period -> refresh(event.days)
+            is ProfileEvent.Period -> if (event.value != s.period) refresh(event.value, 0) else Unit
+            is ProfileEvent.Move -> when (event.direction) {
+                1 -> if (s.calendar?.canGoBack == true) refresh(s.period, s.offset + 1) else Unit
+                -1 -> if (s.offset > 0) refresh(s.period, s.offset - 1) else Unit
+                else -> Unit
+            }
+            ProfileEvent.Retry -> refresh()
             is ProfileEvent.Open -> {
                 val saved = s.stats?.measurements?.find { it.day == event.day } ?: Measurement(event.day)
                 state.value = s.copy(draft = saved, original = saved, fatOnly = false, error = null)
@@ -127,15 +158,21 @@ class ProfileViewModel internal constructor(
             is ProfileEvent.Edit -> state.value = s.copy(draft = event.value)
             ProfileEvent.Close -> state.value = s.copy(draft = null, original = null, fatOnly = false, error = null)
             ProfileEvent.Save -> s.draft?.takeIf { it.valid }?.let { draft ->
-                refresh(s.days) { if (s.fatOnly) saveFat(draft.day, draft.fat) else saveEdited(draft, s.original) }
+                refresh { if (s.fatOnly) saveFat(draft.day, draft.fat) else saveEdited(draft, s.original) }
             }
-            ProfileEvent.Delete -> s.draft?.let { record -> refresh(s.days) {
+            ProfileEvent.Delete -> s.draft?.let { record -> refresh {
                 writableDatabase.delete("measurement","day=?",arrayOf(record.day.toString()))
             } }
         }
     }
 
-    fun refresh(days: Int = state.value.days, change: (FoodStore.() -> Unit)? = null) {
+    fun refresh() = refresh(state.value.period, state.value.offset)
+
+    private fun refresh(
+        period: ProfilePeriod = state.value.period,
+        offset: Int = state.value.offset,
+        change: (FoodStore.() -> Unit)? = null,
+    ) {
         if (state.value.busy) return
         state.value = state.value.copy(busy = true, error = null)
         viewModelScope.launch {
@@ -143,14 +180,14 @@ class ProfileViewModel internal constructor(
                 state.value = withContext(Dispatchers.IO) {
                     FoodStore(getApplication()).use { store ->
                         fun readProfile(): ProfileState {
-                            val stats = store.profileStats(days)
-                            val today = stats.end
+                            val today = today()
+                            val calendar = store.profileStats(period, offset, today)
                             val workouts = store.workouts(today.minusDays(MUSCLE_LOAD_DAYS - 1), today)
                             val custom = store.customMuscles()
                             val load = muscleLoad(workouts, today) { name ->
                                 photoForExercise(name)?.technique ?: custom[name.searchKey()]
                             }
-                            return ProfileState(days = days, stats = stats, weeklyMuscles = load)
+                            return ProfileState(period = period, offset = offset, calendar = calendar, weeklyMuscles = load)
                         }
 
                         if (change == null) return@use readProfile()

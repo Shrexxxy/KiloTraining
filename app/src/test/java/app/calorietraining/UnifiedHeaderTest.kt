@@ -110,7 +110,7 @@ class UnifiedHeaderTest {
 
     @Test fun measurementHeaderReturnsToProfile() {
         ui.onNode(hasText("Профиль") and isSelectable()).performClick()
-        await("Калории по дням")
+        await("Дефицит")
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Записать замер"))
         text("Записать замер").performClick()
         ui.headerBack()

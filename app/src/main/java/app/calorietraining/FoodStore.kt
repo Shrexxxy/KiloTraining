@@ -172,9 +172,36 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         "SELECT kcal,protein,fat,carbs,carbs_zero FROM goal WHERE start_day <= ? ORDER BY start_day DESC LIMIT 1",
         arrayOf(day.toString())
     ).use { row ->
-        fun value(index: Int) = row.getInt(index).takeIf { it > 0 }
-        if (row.moveToFirst()) DailyGoals(value(0), MacroGoals(value(1), value(2), if (row.getInt(4) == 1) 0 else value(3))) else DailyGoals()
+        if (row.moveToFirst()) row.readGoals() else DailyGoals()
     }
+
+    private fun Cursor.readGoals(): DailyGoals {
+        fun value(index: Int) = getInt(index).takeIf { it > 0 }
+        return DailyGoals(value(0), MacroGoals(value(1), value(2), if (getInt(4) == 1) 0 else value(3)))
+    }
+
+    internal fun goalsBetween(from: LocalDate, through: LocalDate): Map<LocalDate, DailyGoals> =
+        readableDatabase.rawQuery(
+            """SELECT kcal,protein,fat,carbs,carbs_zero,start_day FROM goal
+                WHERE start_day BETWEEN COALESCE((SELECT MAX(start_day) FROM goal WHERE start_day<=?), ?) AND ?
+                ORDER BY start_day""",
+            arrayOf(from.toString(), from.toString(), through.toString()),
+        ).use { rows ->
+            var next = rows.moveToFirst()
+            var effective = DailyGoals()
+            buildMap {
+                var day = from
+                while (day <= through) {
+                    val date = day.toString()
+                    while (next && rows.getString(5) <= date) {
+                        effective = rows.readGoals()
+                        next = rows.moveToNext()
+                    }
+                    put(day, effective)
+                    day = day.plusDays(1)
+                }
+            }
+        }
 
     /** Устанавливает цели с указанного дня. Пустая запись завершает действие предыдущих целей. */
     fun setGoals(from: LocalDate, goals: DailyGoals) {
@@ -325,19 +352,30 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         if (oldVersion < 25) db.addWeightGoalColumns()
     }
 
+    private val foodProjection = """SELECT f.id,f.name,energy,grams,calories,meal,meal_time,protein,fat,carbs,
+        v.name,photo_path,photo_hash,f.day FROM food f LEFT JOIN venue v ON f.venue_id=v.id"""
+
     fun entries(day: LocalDate): List<FoodEntry> = readableDatabase.rawQuery(
-        """SELECT f.id, f.name, energy, grams, calories, meal, meal_time, protein, fat, carbs, v.name, photo_path, photo_hash
-           FROM food f LEFT JOIN venue v ON f.venue_id = v.id WHERE day = ? ORDER BY f.id""",
-        arrayOf(day.toString())
+        "$foodProjection WHERE f.day=? ORDER BY f.id", arrayOf(day.toString())
     ).use { rows ->
-        buildList {
-            while (rows.moveToNext()) {
-                add(FoodEntry(rows.getLong(0), rows.getString(1), rows.getString(2),
-                    rows.getString(3), rows.getString(4).toBigDecimal(), Meal.valueOf(rows.getString(5)), rows.getString(6),
-                    Macros(rows.getString(7),rows.getString(8),rows.getString(9)), rows.getString(10).orEmpty(), rows.getString(11), rows.getString(12)))
-            }
-        }
+        buildList { while (rows.moveToNext()) add(rows.readFoodEntry()) }
     }
+
+    internal fun entriesBetween(from: LocalDate, through: LocalDate): Map<LocalDate, List<FoodEntry>> =
+        readableDatabase.rawQuery(
+            "$foodProjection WHERE f.day BETWEEN ? AND ? ORDER BY f.day,f.id",
+            arrayOf(from.toString(), through.toString()),
+        ).use { rows ->
+            val days = linkedMapOf<LocalDate, MutableList<FoodEntry>>()
+            while (rows.moveToNext()) {
+                days.getOrPut(LocalDate.parse(rows.getString(13))) { mutableListOf() }.add(rows.readFoodEntry())
+            }
+            days
+        }
+
+    private fun Cursor.readFoodEntry() = FoodEntry(getLong(0), getString(1), getString(2), getString(3),
+        getString(4).toBigDecimal(), Meal.valueOf(getString(5)), getString(6),
+        Macros(getString(7), getString(8), getString(9)), getString(10).orEmpty(), getString(11), getString(12))
 
     private val selectSuggestion = """
         SELECT f.name, energy, grams, protein, fat, carbs, v.name, photo_path, photo_hash

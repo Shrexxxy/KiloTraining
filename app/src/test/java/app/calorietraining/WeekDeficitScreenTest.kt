@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import java.time.LocalDate
@@ -27,22 +26,28 @@ class WeekDeficitScreenTest {
     private var renderHistory by mutableStateOf(false)
     private val profile = UserProfile(Sex.MALE, 2001, 182, ActivityLevel.LIGHT, GoalKind.LOSE)
 
-    @Test fun tappingWeekKeepsHomeVisible() {
-        showWeekWithFood()
-
-        visible("Неделя").performTouchInput { click() }
-
-        ui.onNodeWithText("Дефицит по дням").assertDoesNotExist()
-        ui.onNodeWithText("Неделя").assertIsDisplayed()
+    @Test fun mondayUsesCurrentWeekOnBothCards() {
+        clock = clockAt(monday)
+        show()
+        visible("Неделя")
+        ui.onAllNodesWithText("07.12–13.12", useUnmergedTree = true).assertCountEquals(2)
     }
 
-    @Test fun weekCardHasNoClickAction() {
-        showWeekWithFood()
-
-        weekCard().assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+    @Test fun mondayWaitsForFirstFinishedDay() {
+        clock = clockAt(monday)
+        seedProfile()
+        FoodStore(app).use { it.meal(monday.minusDays(1), 1400) }
+        show()
+        visible("Итог появится завтра")
+        ui.onNodeWithContentDescription("07.12, сегодня, день не завершён", useUnmergedTree = true).assertExists()
+        for (day in 8..13) {
+            val cell = hasContentDescription("${"%02d".format(day)}.12, будущий день")
+            ui.onNode(cell and hasAnyAncestor(hasTestTag("glass-card") and hasAnyDescendant(hasText("Неделя"))),
+                useUnmergedTree = true).assertExists()
+        }
     }
 
-    @Test fun mondayUsesPreviousWeekOnBothCardsAndInTable() {
+    @Test fun mondayCountsTodayAndTuesdayUsesMondayFood() {
         clock = clockAt(monday)
         seedProfile()
         FoodStore(app).use {
@@ -52,21 +57,35 @@ class WeekDeficitScreenTest {
             it.completedWorkout(monday)
         }
         show()
-        visible("−1\u00a0140 ккал")
-        ui.onAllNodesWithText("30.11–06.12", useUnmergedTree = true).assertCountEquals(2)
-        ui.onNodeWithContentDescription("30.11, 1 тренировка").assertExists()
-        ui.onNodeWithContentDescription("07.12, сегодня", substring = true).assertDoesNotExist()
+        visible("Итог появится завтра")
+        ui.onAllNodesWithText("07.12–13.12", useUnmergedTree = true).assertCountEquals(2)
+        val training = hasAnyAncestor(hasTestTag("glass-card") and hasAnyDescendant(hasText("Тренировка")))
+        ui.onNode(training and hasText("1"), useUnmergedTree = true).assertExists()
+        ui.onNode(training and hasText("на этой неделе"), useUnmergedTree = true).assertExists()
+        ui.onNodeWithContentDescription("07.12, сегодня, 1 тренировка", useUnmergedTree = true).assertExists()
+        ui.onNodeWithContentDescription("30.11, 1 тренировка", useUnmergedTree = true).assertDoesNotExist()
         showHistory()
         ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
-        ui.onNodeWithText("30.11–06.12").assertIsDisplayed()
-        ui.onNodeWithText("−1\u00a0140 ккал").assertIsDisplayed()
+        ui.onNodeWithText("07.12–13.12").assertIsDisplayed()
+        ui.onNodeWithText("Дефицит 1 140 ккал").assertIsDisplayed()
         ui.headerBack()
 
         ui.runOnIdle { clock = clockAt(monday.plusDays(1)) }
         visible("+520 ккал")
         ui.onAllNodesWithText("07.12–13.12", useUnmergedTree = true).assertCountEquals(2)
         ui.onNodeWithContentDescription("08.12, сегодня, день не завершён", useUnmergedTree = true).assertExists()
-        ui.onNodeWithContentDescription("08.12, сегодня, тренировок нет").assertExists()
+        ui.onNodeWithContentDescription("08.12, сегодня, тренировок нет", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun mondayLight() = mondaySnapshot(ThemeMode.LIGHT)
+    @Test fun mondayDark() = mondaySnapshot(ThemeMode.DARK)
+
+    private fun mondaySnapshot(mode: ThemeMode) {
+        clock = clockAt(monday)
+        FoodStore(app).use { it.completedWorkout(monday) }
+        val screen = show(mode)
+        visible("Итог появится завтра")
+        screen.captureScreen("home-week-monday-${mode.name.lowercase()}.png").recycle()
     }
 
     @Test fun futureWorkoutsCountOnlyWhenTheirDateArrives() {
@@ -153,7 +172,7 @@ class WeekDeficitScreenTest {
         OnboardingSettings(app).skipped = true
         ui.setScreenshotContent(ThemeMode.LIGHT) { DiaryApp(ThemeMode.LIGHT, {}) }
         ui.onNode(hasText("Профиль") and isSelectable()).performClick()
-        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Калории по дням").fetchSemanticsNodes().isNotEmpty() }
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Дефицит").fetchSemanticsNodes().isNotEmpty() }
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Пересчитать цель"))
         ui.onNodeWithText("Пересчитать цель").performClick()
         ui.awaitUntil(10_000) { ui.onNodeWithText("Ваша цель").isDisplayed() }

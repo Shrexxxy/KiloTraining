@@ -263,7 +263,7 @@ class DiaryNavigationFrostTest {
                     ui.onAllNodes(hasText("Начать тренировку") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
                 }
                 "profile" -> ui.awaitUntil(10_000) {
-                    ui.onAllNodesWithText("Калории по дням").fetchSemanticsNodes().isNotEmpty()
+                    ui.onAllNodesWithText("Дефицит").fetchSemanticsNodes().isNotEmpty()
                 }
             }
             val sdk = Build.VERSION.SDK_INT

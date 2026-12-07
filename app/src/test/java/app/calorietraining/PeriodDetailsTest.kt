@@ -22,21 +22,23 @@ class PeriodDetailsTest {
     }
 
     @Test fun proteinCoverageAndBenchRecords() {
-        val today = LocalDate.now()
+        val today = LocalDate.of(2026, 12, 13)
         FoodStore(RuntimeEnvironment.getApplication()).use { store ->
             val bench = SetDraft(exercise="Жим штанги лёжа", weight="60", reps="8")
-            val session = store.newWorkout(today)
+            val start = today.atTime(19, 0)
+            val session = store.newWorkout(start, live = true)
             store.saveSet(session, bench)
             store.saveSet(session, bench.copy(weight="62,5"))
             store.saveSet(session, bench.copy(weight="70", warmup=true))
             store.saveSet(session, bench.copy(weight="80"), planned=true)
             store.saveSet(session, bench.copy(reps="5", weight="65"))
+            store.finishWorkout(session, start.plusMinutes(20))
             val food = FoodDraft(name="Продукт", weighted=true, grams="150", energy="90", macros=Macros(protein="10"))
             store.save(today,food)
             store.save(today.minusDays(1),food.copy(macros=Macros(protein="0")))
             store.save(today.minusDays(2),food)
             store.save(today.minusDays(2),food.copy(macros=Macros()))
-            val stats = store.profileStats(7).current
+            val stats = store.profileStats(ProfilePeriod.WEEK, 0, today).current
             assertEquals("7,5",stats.averageProtein?.display())
             assertEquals(2,stats.proteinDays)
             assertEquals(3,stats.foodDays)

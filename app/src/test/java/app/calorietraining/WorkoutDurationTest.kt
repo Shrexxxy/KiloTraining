@@ -34,19 +34,19 @@ class WorkoutDurationTest {
             val planned = store.newWorkout(day)
             store.saveSet(planned,set,planned=true)
             store.setDuration(planned,90)
-            val stats = store.profileStats(7).current
+            val stats = store.profileStats(ProfilePeriod.WEEK, 0, day).current
             assertEquals(2, stats.workouts)
             assertEquals(1, stats.timedWorkouts)
             assertEquals(45L, stats.totalMinutes)
             store.setDuration(second,60)
-            assertEquals("52,5",store.profileStats(7).current.averageMinutes?.display())
+            assertEquals("52,5",store.profileStats(ProfilePeriod.WEEK, 0, day).current.averageMinutes?.display())
             store.repeatWorkout(store.workouts(day).first(), day.plusDays(1))
             assertNull(store.workouts(day.plusDays(1)).single().minutes)
             FoodStore(context,"restored").use { restored ->
                 restored.readBackup(StringWriter().also(store::exportDiary).toString().reader())
                 assertEquals(45,restored.workouts(day).first().minutes)
                 restored.setDuration(first,null)
-                assertEquals("60",restored.profileStats(7).current.averageMinutes?.display())
+                assertEquals("60",restored.profileStats(ProfilePeriod.WEEK, 0, day).current.averageMinutes?.display())
             }
         }
     }

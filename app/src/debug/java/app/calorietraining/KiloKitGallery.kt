@@ -17,6 +17,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 
 @Composable
 internal fun WithKiloKitGallery(content: @Composable (openGallery: (() -> Unit)?) -> Unit) {
@@ -35,6 +36,7 @@ internal enum class KiloKitSection(val title: String) {
     Header("Шапка"),
     Menu("Меню"),
     Backgrounds("Фоны"),
+    Calendars("Календари"),
 }
 
 @Composable
@@ -66,6 +68,7 @@ internal fun KiloKitSectionContent(section: KiloKitSection) {
             KiloKitSection.Header -> ScreenHeader("Дневник", onBack = {}, subtitle = "Сегодня", handleSystemBack = false)
             KiloKitSection.Menu -> GalleryMenu()
             KiloKitSection.Backgrounds -> GalleryBackgrounds()
+            KiloKitSection.Calendars -> GalleryCalendars()
         }
     }
 }
@@ -216,6 +219,24 @@ private fun BackgroundSample(title: String, background: @Composable (@Composable
     Box(Modifier.fillMaxWidth().height(86.dp).clip(MaterialTheme.shapes.medium)) {
         background {
             Text(title, Modifier.align(Alignment.BottomStart).padding(10.dp), style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
+
+@Composable
+private fun GalleryCalendars() {
+    val today = LocalDate.of(2026, 12, 10)
+    val color = LocalNutrientColors.current.kcal
+    val empty = MaterialTheme.colorScheme.surfaceContainerHighest
+    for (period in ProfilePeriod.entries) {
+        Text(period.label, style = MaterialTheme.typography.titleMedium)
+        PeriodCalendar(period, period.window(today, 0), today) { day ->
+            when {
+                day == today -> PeriodCalendarCell("день не завершён", Color.Transparent)
+                day.dayOfMonth % 3 == 0 -> PeriodCalendarCell("дефицит", color)
+                else -> PeriodCalendarCell("нет записей еды", empty)
+            }
         }
     }
 }

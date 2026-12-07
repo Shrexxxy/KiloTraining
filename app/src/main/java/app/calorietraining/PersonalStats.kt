@@ -118,7 +118,15 @@ private val benchNames = setOf("жим штанги лежа", "жим лежа"
 
 internal fun isBenchExercise(name: String) = name.trim().lowercase().replace('ё', 'е') in benchNames
 
-private fun FoodStore.periodStats(range: Array<String>): PeriodStats {
+internal const val completedProfileWorkout = """(w.finished_at IS NOT NULL OR
+    (w.live=0 AND l.session IS NOT NULL AND NOT EXISTS
+        (SELECT 1 FROM lifting planned WHERE planned.session=w.id AND planned.planned=1)))"""
+
+private fun FoodStore.periodStats(
+    window: ProfileWindow,
+    food: Map<LocalDate, List<FoodEntry>>,
+): PeriodStats {
+    val range = arrayOf(window.start.toString(), window.end.toString())
     val db = readableDatabase
     var totalMinutes = 0L
     var timedWorkouts = 0
@@ -131,8 +139,9 @@ private fun FoodStore.periodStats(range: Array<String>): PeriodStats {
     var benchCount = 0
     val records = sortedMapOf<Int, BigDecimal>()
     var best: BigDecimal? = null
-    db.rawQuery("""SELECT w.id,l.exercise,l.weight,l.reps,l.warmup,w.minutes FROM lifting l JOIN workout w ON w.id=l.session
-        WHERE l.planned=0 AND w.day BETWEEN ? AND ? ORDER BY w.id""", range).use { rows ->
+    db.rawQuery("""SELECT w.id,l.exercise,l.weight,l.reps,l.warmup,w.minutes FROM workout w
+        LEFT JOIN lifting l ON l.session=w.id AND l.planned=0 WHERE w.day BETWEEN ? AND ?
+            AND $completedProfileWorkout ORDER BY w.id""", range).use { rows ->
         while (rows.moveToNext()) {
             val session = rows.getLong(0)
             if (session != lastSession) {
@@ -144,6 +153,7 @@ private fun FoodStore.periodStats(range: Array<String>): PeriodStats {
                     timedWorkouts++
                 }
             }
+            if (rows.isNull(1)) continue
             val count = rows.getLong(3)
             sets++
             reps += count
@@ -158,44 +168,71 @@ private fun FoodStore.periodStats(range: Array<String>): PeriodStats {
             }
         }
     }
-    var calories = BigDecimal.ZERO
-    val proteinByDay = mutableMapOf<String, BigDecimal?>()
-    var lastDay = ""
-    var foodDays = 0
-    db.rawQuery("SELECT day,calories,protein,grams FROM food WHERE day BETWEEN ? AND ? ORDER BY day",range).use { rows ->
-        while (rows.moveToNext()) {
-            if (lastDay != rows.getString(0)) { lastDay = rows.getString(0); foodDays++ }
-            calories += rows.getString(1).toBigDecimal()
-            val grams = rows.getString(3)
-            val portion = Macros(protein = rows.getString(2)).forPortion(
-                if (grams.isEmpty()) BigDecimal.ONE else grams.amount()?.movePointLeft(2))
-            val previous = proteinByDay.getOrDefault(lastDay, BigDecimal.ZERO)
-            val protein = portion.protein.amount()
-            proteinByDay[lastDay] = if (previous == null || protein == null) null else previous + protein
-        }
+    val calories = food.values.sumOf { entries -> entries.sumOf { it.calories } }
+    val completeDays = food.values.mapNotNull { entries ->
+        val protein = entries.mapNotNull { it.edit().portionMacros.protein.amount() }
+        protein.takeIf { it.size == entries.size }?.sumOf { it }
     }
-    val completeDays = proteinByDay.values.filterNotNull()
+    val foodDays = food.size
     return PeriodStats(workouts, sets, reps, volume, benchCount, benchSum.averageBy(benchCount), best,
         foodDays, calories.averageBy(foodDays), completeDays.size,
         completeDays.fold(BigDecimal.ZERO, BigDecimal::add).averageBy(completeDays.size), records, totalMinutes, timedWorkouts)
 }
 
-fun FoodStore.profileStats(days: Int): ProfileStats {
-    val today = LocalDate.now()
-    fun rangeEnding(end: LocalDate) = arrayOf(
-        if (days == 0) "0001-01-01" else end.minusDays(days - 1L).toString(), end.toString())
-    val range = rangeEnding(today)
-    val current = periodStats(range)
-    val previous = if (days > 0) periodStats(rangeEnding(today.minusDays(days.toLong()))) else null
-    val db = readableDatabase
+internal data class ProfileCalendarStats(
+    val stats: ProfileStats,
+    val window: ProfileWindow,
+    val previousWindow: ProfileWindow,
+    val canGoBack: Boolean,
+    val deficitDays: List<DeficitDay>,
+) {
+    val current get() = stats.current
+    val series get() = stats.series
+}
+
+internal fun FoodStore.profileStats(period: ProfilePeriod, offset: Int, today: LocalDate): ProfileCalendarStats {
+    val window = period.window(today, offset)
+    val previous = period.window(today, offset + 1)
+    val through = minOf(window.end, today)
+    val food = entriesBetween(window.start, through)
+    val goals = goalsBetween(window.start, through)
+    val profile = userProfile()
+    val stats = readProfileStats(window, previous, today, period, food, goals, profile?.heightCm)
+    val dates = generateSequence(window.start) { it.plusDays(1) }
+        .takeWhile { it <= through && it < today }.toList()
+    val deficitDays = calculateDeficitDays(dates, profile, stats.measurements, food, goals)
+    val canGoBack = readableDatabase.rawQuery(
+        """SELECT EXISTS(SELECT 1 FROM food WHERE day<=?) OR EXISTS(SELECT 1 FROM workout WHERE day<=?)
+            OR EXISTS(SELECT 1 FROM measurement WHERE day<=?)""",
+        Array(3) { previous.end.toString() },
+    ).use { it.moveToFirst() && it.getInt(0) == 1 }
+    return ProfileCalendarStats(stats, window, previous, canGoBack, deficitDays)
+}
+
+private fun FoodStore.readProfileStats(
+    window: ProfileWindow,
+    previousWindow: ProfileWindow,
+    today: LocalDate,
+    period: ProfilePeriod,
+    food: Map<LocalDate, List<FoodEntry>>,
+    goals: Map<LocalDate, DailyGoals>,
+    heightCm: Int?,
+): ProfileStats {
+    val current = periodStats(window.copy(end = minOf(window.end, today)), food)
+    val previous = periodStats(previousWindow, entriesBetween(previousWindow.start, previousWindow.end))
     val hours = MutableList(24) { 0 }
-    db.rawQuery("""SELECT hour,COUNT(*) FROM (
-        SELECT DISTINCT day,meal,substr(meal_time,1,2) AS hour FROM food
-        WHERE meal_time<>'' AND day BETWEEN ? AND ?) GROUP BY hour""",range).use { rows ->
-        while (rows.moveToNext()) hours[rows.getInt(0)] = rows.getInt(1)
+    for (entries in food.values) {
+        val mealsByHour = entries.mapNotNull { entry ->
+            val hour = entry.mealTime.take(2).toIntOrNull()?.takeIf { it in hours.indices }
+            hour?.let { entry.meal to it }
+        }.toSet()
+        for ((_, hour) in mealsByHour) hours[hour]++
     }
-    val measurements = db.rawQuery("SELECT day,weight,fat FROM measurement ORDER BY day DESC",null).use { rows ->
-        buildList { while (rows.moveToNext()) add(Measurement(LocalDate.parse(rows.getString(0)),rows.getString(1),rows.getString(2))) }
+    val db = readableDatabase
+    val measurements = db.rawQuery("SELECT day,weight,fat FROM measurement WHERE day<=? ORDER BY day DESC",
+        arrayOf(today.toString())).use { rows ->
+        buildList { while (rows.moveToNext()) add(Measurement(LocalDate.parse(rows.getString(0)), rows.getString(1), rows.getString(2))) }
     }
-    return ProfileStats(current, previous, today, hours, measurements, entries(today), profileSeries(days, today))
+    return ProfileStats(current, previous, today, hours, measurements,
+        food[today].orEmpty(), profileSeries(window, today, period, food, goals, heightCm))
 }

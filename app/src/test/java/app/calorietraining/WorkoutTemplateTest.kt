@@ -71,7 +71,7 @@ class WorkoutTemplateTest {
             store.saveSet(session, warmup)
             store.saveSet(session, warmup.copy(weight = "60", reps = "8", warmup = false))
             store.saveTemplate(session, "Верх А")
-            val stats = store.profileStats(7).current
+            val stats = store.profileStats(ProfilePeriod.WEEK, 0, day).current
             assertEquals("60", stats.benchAverage?.display())
             assertEquals(2, stats.sets)
             val original = store.workouts(day).single().sets
@@ -89,7 +89,7 @@ class WorkoutTemplateTest {
                 assertEquals(listOf(true, false), workout.sets.map { it.warmup })
                 assertEquals(1, workout.sets.distinctBy { it.group }.size)
                 assertNotEquals(original.first().group, workout.sets.first().group)
-                assertEquals(1, saved.profileStats(7).current.workouts)
+                assertEquals(1, saved.profileStats(ProfilePeriod.WEEK, 0, day).current.workouts)
             }
         }
     }
@@ -118,7 +118,7 @@ class WorkoutTemplateTest {
         FoodStore(context).use { store ->
             store.readBackup(backup.reader())
             assertFalse(store.workouts(day).single().sets.single().warmup)
-            assertEquals("50", store.profileStats(7).current.benchAverage?.display())
+            assertEquals("50", store.profileStats(ProfilePeriod.WEEK, 0, day).current.benchAverage?.display())
         }
     }
 

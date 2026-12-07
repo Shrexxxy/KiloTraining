@@ -1,20 +1,37 @@
 package app.calorietraining
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Общие карточки и меню дневника.
@@ -109,3 +126,146 @@ private data class KiloMenuPosition(val inset: Int) : PopupPositionProvider {
         return IntOffset(x, y)
     }
 }
+
+
+internal data class PeriodCalendarCell(val status: String, val color: Color)
+
+private val calendarWeekdays = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+private val calendarMonths = listOf("янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
+private val calendarDate = DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("ru"))
+
+@Composable
+internal fun PeriodCalendar(
+    period: ProfilePeriod,
+    window: ProfileWindow,
+    today: LocalDate,
+    modifier: Modifier = Modifier,
+    weekHeight: Dp = 22.dp,
+    shortDates: Boolean = false,
+    onPage: ((Int) -> Unit)? = null,
+    cell: @Composable (LocalDate) -> PeriodCalendarCell,
+) {
+    val page = rememberUpdatedState(onPage)
+    val swipe = if (onPage == null) Modifier else Modifier.pointerInput(Unit) {
+        var distance = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { distance = 0f },
+            onDragEnd = { if (abs(distance) >= 24.dp.toPx()) page.value?.invoke(if (distance > 0) 1 else -1) },
+        ) { _, delta -> distance += delta }
+    }
+    Column(modifier.fillMaxWidth().then(swipe), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        when (period) {
+            ProfilePeriod.WEEK -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                calendarWeekdays.forEachIndexed { index, label ->
+                    CalendarCell(window.start.plusDays(index.toLong()), today, Modifier.weight(1f), weekHeight,
+                        corner = 6.dp, weekday = label, shortDates = shortDates, cell = cell)
+                }
+            }
+            ProfilePeriod.DAYS_30 -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    calendarWeekdays.forEach { label ->
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            CalendarLabel(label)
+                        }
+                    }
+                }
+                CalendarGrid(window, today, 4.dp, 16.dp, 4.dp, showFutureThroughSunday = true, cell = cell)
+            }
+            ProfilePeriod.YEAR -> {
+                for (months in calendarMonths.chunked(4).withIndex()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        months.value.forEachIndexed { index, month ->
+                            val days = YearMonth.of(window.start.year, months.index * 4 + index + 1)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                CalendarLabel(month)
+                                CalendarGrid(ProfileWindow(days.atDay(1), days.atEndOfMonth()), today,
+                                    1.5.dp, null, 1.5.dp, cell = cell)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarGrid(
+    window: ProfileWindow,
+    today: LocalDate,
+    gap: Dp,
+    height: Dp?,
+    corner: Dp,
+    showFutureThroughSunday: Boolean = false,
+    cell: @Composable (LocalDate) -> PeriodCalendarCell,
+) {
+    val first = CalendarWeek(window.start).monday
+    val lastMonday = CalendarWeek(window.end).monday
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        generateSequence(first) { it.plusWeeks(1) }.takeWhile { it <= lastMonday }.forEach { monday ->
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                repeat(7) { index ->
+                    val date = monday.plusDays(index.toLong())
+                    val shape = Modifier.weight(1f)
+                    if (date in window.start..window.end || (showFutureThroughSunday && date > window.end && date > today)) {
+                        CalendarCell(date, today, shape, height, corner, cell = cell)
+                    } else {
+                        Spacer(if (height == null) shape.aspectRatio(1f) else shape.height(height))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarLabel(label: String) {
+    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun CalendarCell(
+    date: LocalDate,
+    today: LocalDate,
+    modifier: Modifier,
+    height: Dp?,
+    corner: Dp,
+    weekday: String? = null,
+    shortDates: Boolean = false,
+    cell: @Composable (LocalDate) -> PeriodCalendarCell,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val current = date == today
+    val future = date > today
+    val (status, fill) = if (future) PeriodCalendarCell("будущий день", Color.Transparent) else cell(date)
+    val dateLabel = date.format(when {
+        shortDates -> profileChartDate
+        date.year != today.year -> historicalCalendarDate
+        else -> calendarDate
+    })
+    val description = "$dateLabel, ${if (current) "сегодня, " else ""}$status"
+    Column(modifier.clearAndSetSemantics { contentDescription = description },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Canvas(if (height == null) Modifier.fillMaxWidth().aspectRatio(1f) else Modifier.fillMaxWidth().height(height)) {
+            val radius = corner.toPx()
+            drawRoundRect(fill, cornerRadius = CornerRadius(radius))
+            if (current || future) {
+                val color = when {
+                    future -> scheme.onSurfaceVariant.copy(alpha = .32f)
+                    fill == Color.Transparent -> scheme.onSurfaceVariant
+                    else -> scheme.surface
+                }
+                val width = (if (current && weekday != null) 2.dp else 1.dp).toPx()
+                val inset = width / 2
+                drawRoundRect(color, topLeft = Offset(inset, inset),
+                    size = Size((size.width - width).coerceAtLeast(0f), (size.height - width).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius((radius - inset).coerceAtLeast(0f)),
+                    style = Stroke(width, pathEffect = if (current)
+                        PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())) else null))
+            }
+        }
+        weekday?.let { CalendarLabel(it) }
+    }
+}
+
+private val historicalCalendarDate = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.forLanguageTag("ru"))

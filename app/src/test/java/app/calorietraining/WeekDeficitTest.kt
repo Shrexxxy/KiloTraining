@@ -27,17 +27,25 @@ class WeekDeficitTest {
         assertTrue(history(profile = null).days.all { it.maintenance == null })
     }
 
-    @Test fun calendarWeekChangesOnTuesdayAndHistoryStillCoversThirtyFinishedDays() {
+    @Test fun calendarWeekStartsOnMondayAndHistoryStillCoversThirtyFinishedDays() {
         val food = mapOf(today.minusDays(8) to listOf(entry(1387)), yesterday to listOf(entry(3047)),
             today to listOf(entry(500)))
         val monday = history(day = yesterday, food = food)
-        assertEquals(1140.toBigDecimal(), monday.week.deficit)
-        assertEquals(150, monday.week.fatGrams)
+        assertEquals(yesterday, monday.calendar.monday)
+        assertNull(monday.week.deficit)
+        assertNull(monday.week.fatGrams)
+        assertEquals(yesterday, CalendarWeek(today).monday)
+        assertEquals(yesterday, CalendarWeek(yesterday.plusDays(6)).monday)
         val tuesday = history(food = food)
         assertEquals((-520).toBigDecimal(), tuesday.week.deficit)
         assertEquals(-70, tuesday.week.fatGrams)
         assertEquals(620.toBigDecimal(), tuesday.month.deficit)
         assertEquals((1L..30L).map(today::minusDays), tuesday.days.map { it.day })
+    }
+
+    @Test fun fatEstimateUsesKilogramsAndOneDecimalWhenNeeded() {
+        assertEquals("≈ 2 кг жира", fatEstimate(2000))
+        assertEquals("≈ 1,9 кг жира", fatEstimate(1920))
     }
 
     @Test fun balanceHasNoFatEstimate() {

@@ -71,9 +71,36 @@ class HomeScreenTest {
     }
 
 
+    @Test fun trainingCardOpensProfileAtWorkouts() {
+        waitFor(hasText("Тренировка"))
+        ui.onNodeWithText("Тренировка", useUnmergedTree = true).performScrollTo().performTouchInput { click() }
+        tab("Профиль").assertIsSelected()
+        val workouts = ui.onNode(hasText("Тренировки") and hasAnyAncestor(hasScrollToIndexAction()))
+        ui.awaitUntil(10_000) { workouts.isDisplayed() && text("нет тренировок").isDisplayed() }
+        ui.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        text("7 дней").assertIsSelected()
+    }
+
+    @Test fun yearAndOffsetSurviveActivityRecreation() {
+        FoodStore(RuntimeEnvironment.getApplication()).use {
+            it.saveMeasurement(Measurement(today.minusYears(1), "82"))
+        }
+        tab("Профиль").performClick()
+        waitFor(hasText("Дефицит"))
+        text("Год").performClick()
+        waitFor(hasText(today.year.toString()))
+        ui.onNodeWithContentDescription("Предыдущий период").assertIsEnabled().performClick()
+        val previousYear = (today.year - 1).toString()
+        waitFor(hasText(previousYear))
+        ui.activityRule.scenario.recreate()
+        waitFor(hasText(previousYear))
+        text("Год").assertIsSelected()
+    }
+
     @Test fun homeCardsArePresentOnFirstFrameAfterReturning() {
         val cards = listOf("Сегодня", "Вес", "Тренировка")
         cards.forEach { waitFor(hasText(it)) }
+        waitFor(hasText("Начать тренировку") and isEnabled())
         val before = cards.map { text(it).fetchSemanticsNode().boundsInRoot }
         tab("Питание").performClick()
         waitFor(hasText("Завтрак"))
@@ -232,6 +259,13 @@ class HomeScreenTest {
         text("Продолжить").performScrollTo().performClick()
         trainingTab().assertIsSelected()
         waitFor(hasText("Завершить тренировку"))
+
+        tab("Главная").performClick()
+        waitFor(live)
+        ui.onNodeWithText("Идёт тренировка", useUnmergedTree = true)
+            .performScrollTo().performTouchInput { click() }
+        trainingTab().assertIsSelected()
+        waitFor(hasText("Завершить тренировку"))
     }
 
     @Test fun floatingNavigationHasMarginsAndLetsLastItemsScrollAboveIt() {
@@ -247,9 +281,13 @@ class HomeScreenTest {
         for ((section, end) in listOf("Питание" to "Последний перекус", "Профиль" to "Когда я обычно ем")) {
             tab(section).performClick().assertIsSelected()
             if (section == "Питание") waitFor(hasText("Продукт 1"))
-            else waitFor(hasText("Калории по дням"))
+            else waitFor(hasText("Дефицит"))
             val list = if (section == "Питание") ui.mealList() else ui.onNode(hasScrollToIndexAction())
             list.performScrollToNode(hasText(end))
+            val inset = text(end).fetchSemanticsNode().boundsInRoot.bottom - bounds().top
+            if (inset > 0) list.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { scroll ->
+                scroll(0f, inset + 1f)
+            }
             text(end).assertIsDisplayed()
             assertTrue(text(end).fetchSemanticsNode().boundsInRoot.bottom <= bounds().top)
         }
