@@ -102,7 +102,7 @@ internal fun SetComparisonTable(
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = LocalDiaryAccents.current.workout
-    val warm = if (LocalDiaryDark.current) Color(0xFFE9C27A) else Color(0xFFB07A12)
+    val warm = warmupColor(LocalDiaryDark.current)
     val labels = MaterialTheme.typography.labelMedium
     val hasPrevious = !isNew
     val currentWeight = if (hasPrevious) .43f else .86f

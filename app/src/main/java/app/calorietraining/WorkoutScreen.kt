@@ -483,7 +483,7 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp + LocalDiaryNavigationClearance.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(key = "metrics") {
-            if (summary == null) TintedGlassCard(LocalDiaryAccents.current.workout) {
+            if (summary == null) KiloCard {
                 WorkoutMetrics(workout, workout.elapsedMinutes(now))
             } else WorkoutSummaryPreview(workout, summary) { showingSummary = true }
         }
@@ -542,13 +542,7 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
 
 @Composable
 private fun WorkoutDetailPanel(content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        content = content,
-    )
+    KiloCard(Modifier.fillMaxWidth(), content = content)
 }
 
 private enum class ExercisePickerMode { Choose, Return }
@@ -704,7 +698,7 @@ private fun SetEditorFields(
         }
         if (newExercise) catalogExercise?.let { ExerciseFrames(it) }
         previous?.let {
-            TintedGlassCard(colors.onSurfaceVariant) {
+            KiloCard {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                     Text("Прошлая тренировка · ${it.day.caption()}", style = MaterialTheme.typography.titleMedium)
                     it.sets.forEachIndexed { index, set ->
@@ -720,6 +714,8 @@ private fun SetEditorFields(
                 }
             }
         }
+        val dark = LocalDiaryDark.current
+        val warm = warmupColor(dark)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("set-type")) {
             listOf("Рабочий", "Разминочный").forEachIndexed { index, label ->
                 val warmup = index == 1
@@ -729,8 +725,12 @@ private fun SetEditorFields(
                     shape = SegmentedButtonDefaults.itemShape(index, count = 2),
                     modifier = Modifier.weight(1f),
                     colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = colors.primary,
-                        activeContentColor = colors.onPrimary,
+                        activeContainerColor = if (warmup) warm else colors.primary,
+                        activeContentColor = if (warmup) Color.Black else colors.onPrimary,
+                        inactiveContainerColor = kiloCardColor(dark),
+                        inactiveContentColor = colors.onSurface,
+                        activeBorderColor = Color.Transparent,
+                        inactiveBorderColor = Color.Transparent,
                     ),
                     icon = {},
                 ) { SetOptionLabel(label) }
@@ -788,7 +788,7 @@ private fun SetCounter(
     onStep: (Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    TintedGlassCard(colors.primary, modifier.fillMaxWidth()) {
+    KiloCard(modifier.fillMaxWidth()) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

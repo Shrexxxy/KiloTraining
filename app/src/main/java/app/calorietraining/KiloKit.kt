@@ -63,6 +63,9 @@ internal fun KiloCard(
 
 internal fun kiloCardColor(dark: Boolean): Color = if (dark) Color(0xFF181C1C) else Color.White
 
+/** Жёлтый разминки: иконка в таблице подходов и выбранный сегмент «Разминочный». */
+internal fun warmupColor(dark: Boolean): Color = if (dark) Color(0xFFE9C27A) else Color(0xFFB07A12)
+
 /** Круглая кнопка со стрелкой: круг 40 dp, зона нажатия 48 dp. */
 @Composable
 internal fun KiloArrowButton(description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
