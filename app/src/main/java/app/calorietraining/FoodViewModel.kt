@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
+import java.time.Clock
 import java.time.LocalDate
 
 sealed interface CatalogSearch {
@@ -34,6 +35,7 @@ class CopiedMeal internal constructor(val destination: LocalDate)
 
 data class FoodUiState(
     val day: LocalDate = LocalDate.now(),
+    val today: LocalDate = LocalDate.now(),
     val rows: List<FoodEntry> = emptyList(),
     val recent: List<FoodDraft> = emptyList(),
     val library: List<FoodDraft>? = null,
@@ -124,12 +126,13 @@ class FoodViewModel internal constructor(
     application: Application,
     private val io: CoroutineDispatcher,
     private val searchServer: (ProductServerSettings) -> ProductServer?,
+    private val clock: Clock = Clock.systemDefaultZone(),
     private val catalogSearch: suspend (String) -> List<FoodDraft>
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(application, Dispatchers.IO,
-        ProductServerSettings::client, ::searchCatalog)
+        ProductServerSettings::client, Clock.systemDefaultZone(), ::searchCatalog)
 
-    private val state = MutableStateFlow(FoodUiState())
+    private val state = MutableStateFlow(LocalDate.now(clock).let { FoodUiState(day = it, today = it) })
     val uiState = state.asStateFlow()
     private val daySwipes = Mutex()
     private var previewsJob: Job? = null
@@ -241,7 +244,7 @@ class FoodViewModel internal constructor(
                 state.value = current.copy(busy = true, error = null)
                 viewModelScope.launch {
                     try {
-                        val foods = withContext(io) { FoodStore(getApplication()).use { it.myProducts() } }
+                        val foods = withContext(io) { FoodStore(getApplication(), clock = clock).use { it.myProducts() } }
                         state.value = current.copy(busy = false, library = foods.map { it.toDraft() }, myProducts = foods, draft = current.draft ?: FoodDraft(mealTime = defaultMealTime(current.day)), online = CatalogSearch.Idle, error = null)
                     } catch (e: SQLException) {
                         state.value = current.copy(busy = false, error = "Не удалось загрузить список продуктов")
@@ -331,7 +334,7 @@ class FoodViewModel internal constructor(
 
     private fun updateRecipe(current: FoodUiState, change: FoodStore.() -> FoodUiState) {
         try {
-            state.value = FoodStore(getApplication()).use(change)
+            state.value = FoodStore(getApplication(), clock = clock).use(change)
         } catch (e: SQLException) {
             state.value = current.copy(error = "Не удалось открыть или сохранить черновик")
         }
@@ -344,7 +347,7 @@ class FoodViewModel internal constructor(
         viewModelScope.launch {
             try {
                 val snapshot = withContext(io) {
-                    FoodStore(getApplication()).use { store ->
+                    FoodStore(getApplication(), clock = clock).use { store ->
                         val base = if (day == current.day && meal != null) current else current.copy(day = day,
                             rows = store.entries(day), goals = store.goalsFor(day), loaded = true,
                             draft = null, recipes = null, recipe = null)
@@ -366,7 +369,7 @@ class FoodViewModel internal constructor(
         state.value = current.copy(busy = true, error = null)
         viewModelScope.launch {
             try {
-                val dishes = withContext(io) { FoodStore(getApplication()).use { it.venueDishes(venue) } }
+                val dishes = withContext(io) { FoodStore(getApplication(), clock = clock).use { it.venueDishes(venue) } }
                 state.value = current.copy(openVenue = venue, venueDishes = dishes)
             } catch (e: SQLException) {
                 state.value = current.copy(error = "Не удалось загрузить блюда")
@@ -389,7 +392,7 @@ class FoodViewModel internal constructor(
                         getApplication<Application>().saveVenuePhoto(event.uri, event.capture).also { photo ->
                             event.venueId?.let { id ->
                                 try {
-                                    FoodStore(getApplication()).use { it.setVenueLogo(id, photo) }
+                                    FoodStore(getApplication(), clock = clock).use { it.setVenueLogo(id, photo) }
                                 } catch (e: SQLException) {
                                     File(photo).delete()
                                     throw e
@@ -434,7 +437,7 @@ class FoodViewModel internal constructor(
         state.value = state.value.copy(busy = true, error = null)
         viewModelScope.launch {
             try {
-                val recipes = withContext(io) { FoodStore(getApplication()).use { it.recipes() } }
+                val recipes = withContext(io) { FoodStore(getApplication(), clock = clock).use { it.recipes() } }
                 state.value = state.value.copy(busy = false, recipes = recipes)
             } catch (_: SQLException) {
                 state.value = state.value.copy(busy = false, error = "Не удалось загрузить рецепты")
@@ -446,7 +449,7 @@ class FoodViewModel internal constructor(
         state.value = state.value.copy(busy = true, managingProducts = true, error = null)
         viewModelScope.launch {
             try {
-                val products = withContext(io) { FoodStore(getApplication()).use { it.myProducts() } }
+                val products = withContext(io) { FoodStore(getApplication(), clock = clock).use { it.myProducts() } }
                 state.value = state.value.copy(busy = false, myProducts = products)
             } catch (_: SQLException) {
                 state.value = state.value.copy(busy = false, error = "Не удалось загрузить список продуктов")
@@ -460,7 +463,7 @@ class FoodViewModel internal constructor(
         viewModelScope.launch {
             try {
                 val products = withContext(io) {
-                    FoodStore(getApplication()).use { store ->
+                    FoodStore(getApplication(), clock = clock).use { store ->
                         store.change()
                         store.myProducts()
                     }
@@ -481,7 +484,7 @@ class FoodViewModel internal constructor(
         viewModelScope.launch {
             try {
                 val favorites = withContext(io) {
-                    FoodStore(getApplication()).use { store ->
+                    FoodStore(getApplication(), clock = clock).use { store ->
                         store.toggleFavorite(favorite)
                         store.favoriteFoods()
                     }
@@ -550,7 +553,7 @@ class FoodViewModel internal constructor(
         state.value = state.value.copy(busy = true)
         viewModelScope.launch {
             try {
-                val product = withContext(io) { FoodStore(getApplication()).use { it.lookup(code, productServer.client()) } }
+                val product = withContext(io) { FoodStore(getApplication(), clock = clock).use { it.lookup(code, productServer.client()) } }
                 val found = product.draft
                 val draft = retry?.copy(
                     name = retry.name.ifBlank { found.name },
@@ -593,10 +596,10 @@ class FoodViewModel internal constructor(
         viewModelScope.launch {
             try {
                 val snapshot = withContext(io) {
-                    FoodStore(getApplication()).use { store ->
+                    FoodStore(getApplication(), clock = clock).use { store ->
                         fun snapshot(): FoodUiState {
                             val profile = store.userProfile()
-                            return FoodUiState(day = day, rows = store.entries(day),
+                            return FoodUiState(day = day, today = LocalDate.now(clock), rows = store.entries(day),
                             goals = store.goalsFor(day), loaded = true, venues = store.venues(), favorites = store.favoriteFoods(),
                             recipes = if (showRecipes) store.recipes() else null,
                             addingMeal = current.addingMeal.takeIf { showRecipes },
@@ -605,7 +608,7 @@ class FoodViewModel internal constructor(
                             recent = current.recent.takeIf { showRecipes }.orEmpty(),
                                 hasProfile = profile != null, targetWeight = profile?.targetWeight, dayPreviews = previews,
                                 goalKind = profile?.kind,
-                                latestWeight = profile?.let { store.latestWeightMeasurement(LocalDate.now())?.weight?.amount() },
+                                latestWeight = profile?.let { store.latestWeightMeasurement(LocalDate.now(clock))?.weight?.amount() },
                                 copiedMeal = copiedMealDay?.let(::CopiedMeal))
                         }
                         if (change == null) return@use snapshot()
@@ -642,7 +645,7 @@ class FoodViewModel internal constructor(
         previewsJob = viewModelScope.launch {
             val previews = try {
                 withContext(Dispatchers.IO) {
-                    FoodStore(getApplication()).use { store ->
+                    FoodStore(getApplication(), clock = clock).use { store ->
                         previewDates(day).associateWith { date -> FoodDayPreview(store.entries(date), store.goalsFor(date)) }
                     }
                 }

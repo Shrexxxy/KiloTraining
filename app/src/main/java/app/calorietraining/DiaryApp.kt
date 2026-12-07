@@ -207,7 +207,7 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                 else {
                     val targetDay = requestedDay?.takeIf { requestedMeal == null }?.let(LocalDate::parse)
                     val visibleFood = if (targetDay != null && targetDay != foodState.day) {
-                        FoodUiState(day = targetDay, busy = true, openingDay = true)
+                        FoodUiState(day = targetDay, today = foodState.today, busy = true, openingDay = true)
                     } else foodState
                     FoodContent(visibleFood, food::onEvent, onDaySwipe = food::swipeDay)
                 }
