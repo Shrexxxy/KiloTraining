@@ -127,7 +127,7 @@ internal fun ActiveWorkoutBody(
                             active = true, firstTime = isNew && started,
                             pulse = hasNext || (next == null && sets === current), actions = pin, edit = ::edit)
                     } else {
-                        CollapsedWorkoutExercise(sets, previous, toggle, pin)
+                        CollapsedWorkoutExercise(sets, previous, isNew && started, toggle, pin)
                     }
                 }
                 item(key = "add-exercise") {
@@ -265,6 +265,7 @@ private fun ActiveWorkoutDock(
 private fun CollapsedWorkoutExercise(
     sets: List<SetDraft>,
     previous: PreviousExercise?,
+    firstTime: Boolean,
     toggle: () -> Unit,
     actions: @Composable RowScope.() -> Unit,
 ) {
@@ -291,7 +292,11 @@ private fun CollapsedWorkoutExercise(
             ) {
                 photo?.let { ExerciseListPhoto(it.second, 36.dp, 36.dp) }
                 Column {
-                    Text(exercise, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(exercise, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold)
+                        if (firstTime) FirstExerciseStar("Новое упражнение")
+                    }
                     caption?.let { Text(it, style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }

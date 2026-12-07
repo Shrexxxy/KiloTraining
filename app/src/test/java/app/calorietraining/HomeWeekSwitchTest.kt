@@ -165,6 +165,19 @@ class HomeWeekSwitchTest {
         screen.captureScreen("home-week-switch-last.png").recycle()
     }
 
+    @Test fun lastWorkoutLineIsHiddenOnLastWeek() {
+        seedProfile()
+        FoodStore(app).use { it.completedWorkout(monday.plusDays(1)) }
+        showHome()
+        waitFor(hasText("на этой неделе"))
+        ui.onNode(hasText("Последняя тренировка", substring = true), useUnmergedTree = true).assertExists()
+        ui.onNodeWithText("Прошлая неделя").performClick()
+        waitFor(hasText("на прошлой неделе"))
+        ui.onAllNodes(hasText("Последняя тренировка", substring = true), useUnmergedTree = true).assertCountEquals(0)
+        ui.onNodeWithText("Эта неделя").performClick()
+        waitFor(hasText("Последняя тренировка", substring = true))
+    }
+
     /** Без прокрутки до конца кнопка оказывается под плавающей навигацией, и нажатие попадает во вкладку. */
     private fun scrollToEnd() {
         ui.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp(); swipeUp() }

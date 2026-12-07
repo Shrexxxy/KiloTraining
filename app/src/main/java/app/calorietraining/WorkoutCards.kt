@@ -169,12 +169,12 @@ internal fun ExerciseCard(
         }
     }
     if (active) KiloCard(content = content)
-    else TintedGlassCard(LocalDiaryAccents.current.workout, content = content)
+    else KiloCard(content = content)
 }
 
 @Composable
-internal fun FirstExerciseStar() {
-    Icon(painterResource(R.drawable.ic_first_exercise_star), null, Modifier.size(18.dp),
+internal fun FirstExerciseStar(description: String? = null) {
+    Icon(painterResource(R.drawable.ic_first_exercise_star), description, Modifier.size(18.dp),
         tint = LocalDiaryAccents.current.workout)
 }
 

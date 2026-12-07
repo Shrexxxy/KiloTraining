@@ -195,7 +195,7 @@ private fun TrainingCard(
                 }
                 PeriodCalendarCell(workoutDayStatus(count), fill)
             }
-            if (last != null) {
+            if (last != null && calendar.weeksBack == 0) {
                 Text("Последняя тренировка: ${last.caption()}", style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant)
             }
