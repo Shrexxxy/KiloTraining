@@ -1,7 +1,7 @@
 package app.calorietraining
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
@@ -47,7 +47,7 @@ internal fun FoodDayPager(
             userScrollEnabled = swipeEnabled && pager.settledPage == 1,
             flingBehavior = PagerDefaults.flingBehavior(
                 state = pager,
-                snapAnimationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                snapAnimationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
                 snapPositionalThreshold = .25f,
             ),
         ) { page ->
