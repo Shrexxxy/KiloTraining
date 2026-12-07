@@ -310,7 +310,7 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
     val listState = rememberLazyListState()
     val now = workoutNow(state, workout, event)
     val today = now.toLocalDate()
-    val setColumnTitle = if (workout.day == today) "Сегодня" else workout.day.shortCaption(today)
+    val setColumnTitle = if (workout.active || workout.day == today) "Сегодня" else workout.day.shortCaption(today)
     exerciseDetails?.let { name ->
         val photo = photoForExercise(name)
         Box(Modifier.padding(bottom = LocalDiaryNavigationClearance.current)) {
@@ -346,7 +346,7 @@ private fun WorkoutDetails(state: WorkoutState, workout: Workout, event: (Workou
     }
     val summary = if (workout.completed) rememberWorkoutSummary(workout, state.list) else null
     if (showingSummary && summary != null) {
-        WorkoutSummaryDialog(workout, summary, onClose = { showingSummary = false },
+        WorkoutSummaryDialog(workout, summary, today, onClose = { showingSummary = false },
             onSaveTemplate = saveTemplate, onRepeat = repeatWorkout)
     }
     val subtitle = if (workout.active) workout.activeCaption(workout.elapsedMinutes(now),

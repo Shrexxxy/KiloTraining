@@ -45,6 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Duration
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 internal data class WorkoutSummaryData(
@@ -119,6 +120,7 @@ internal fun WorkoutSummaryPreview(workout: Workout, summary: WorkoutSummaryData
 internal fun WorkoutSummaryDialog(
     workout: Workout,
     summary: WorkoutSummaryData,
+    today: LocalDate,
     onClose: () -> Unit,
     onSaveTemplate: () -> Unit,
     onRepeat: () -> Unit,
@@ -159,8 +161,8 @@ internal fun WorkoutSummaryDialog(
                     HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
                         val blocks = when (page) {
                             0 -> overviewBlocks(workout, summary.muscles)
-                            1 -> comparisonBlocks(summary)
-                            2 -> volumeBlocks(workout, summary)
+                            1 -> comparisonBlocks(summary, if (workout.day == today) "Сегодня" else workout.day.caption())
+                            2 -> volumeBlocks(workout, summary, today)
                             else -> nextBlocks(workout, onSaveTemplate, onRepeat)
                         }
                         SummaryPage(blocks, pager.settledPage == page, shown and (1 shl page) != 0) {
@@ -279,7 +281,7 @@ private fun SummaryMuscles(load: MuscleLoad, height: Dp, showCaptions: Boolean =
     }
 }
 
-private fun comparisonBlocks(summary: WorkoutSummaryData): List<SummaryBlock> = buildList {
+private fun comparisonBlocks(summary: WorkoutSummaryData, currentDayLabel: String): List<SummaryBlock> = buildList {
     add { SummaryHeading("По сравнению с прошлым разом") }
     if (summary.firstTime.isNotEmpty()) {
         val names = summary.firstTime.take(3).joinToString()
@@ -298,7 +300,7 @@ private fun comparisonBlocks(summary: WorkoutSummaryData): List<SummaryBlock> = 
     }
     if (summary.comparisons.isNotEmpty()) {
         add { ComparisonCounts(summary.comparisons) }
-        summary.comparisons.forEach { comparison -> add { ComparisonCard(comparison) } }
+        summary.comparisons.forEach { comparison -> add { ComparisonCard(comparison, currentDayLabel) } }
     }
 }
 
@@ -321,7 +323,7 @@ private fun ComparisonCount(comparisons: List<ExerciseComparison>, result: Exerc
 }
 
 @Composable
-private fun ComparisonCard(comparison: ExerciseComparison) {
+private fun ComparisonCard(comparison: ExerciseComparison, currentDayLabel: String) {
     KiloCard {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(comparison.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -332,7 +334,7 @@ private fun ComparisonCard(comparison: ExerciseComparison) {
                 comparison.previous?.let { previous ->
                     SummaryMetric(comparison.previousDay?.caption().orEmpty(), previous.caption())
                 }
-                SummaryMetric("Сегодня", comparison.current.caption())
+                SummaryMetric(currentDayLabel, comparison.current.caption())
                 if (comparison.delta.isNotEmpty()) ResultLabel(comparison.delta, comparison.status)
             }
         }
@@ -351,7 +353,7 @@ private fun ResultLabel(label: String, result: ExerciseResult) {
         color = color, style = MaterialTheme.typography.labelMedium)
 }
 
-private fun volumeBlocks(workout: Workout, summary: WorkoutSummaryData): List<SummaryBlock> = buildList {
+private fun volumeBlocks(workout: Workout, summary: WorkoutSummaryData, today: LocalDate): List<SummaryBlock> = buildList {
     add { SummaryHeading("Общий объём") }
     add { Text("${workout.workingVolume().groupedNumber()} кг", style = MaterialTheme.typography.headlineLarge) }
     val history = summary.volumeHistory
@@ -366,7 +368,7 @@ private fun volumeBlocks(workout: Workout, summary: WorkoutSummaryData): List<Su
                 else -> ResultLabel("Столько же, сколько $day", ExerciseResult.Equal)
             }
         }
-        add { progress -> VolumeBars(history, progress) }
+        add { progress -> VolumeBars(history, today, progress) }
         add { SecondaryText("Тренировки «${workout.title}»") }
     }
     summary.records.forEach { record ->
@@ -378,8 +380,10 @@ private fun volumeBlocks(workout: Workout, summary: WorkoutSummaryData): List<Su
     }
 }
 
+private val volumeBarDate = DateTimeFormatter.ofPattern("dd.MM")
+
 @Composable
-private fun VolumeBars(workouts: List<Workout>, progress: Float) {
+private fun VolumeBars(workouts: List<Workout>, today: LocalDate, progress: Float) {
     val volumes = remember(workouts) { workouts.map { it.workingVolume() } }
     val max = volumes.max().toFloat().coerceAtLeast(1f)
     val color = LocalDiaryAccents.current.workout
@@ -387,9 +391,11 @@ private fun VolumeBars(workouts: List<Workout>, progress: Float) {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             workouts.forEachIndexed { index, workout ->
                 val latest = index == workouts.lastIndex
-                val date = "${workout.day.dayOfMonth}.${workout.day.monthValue.toString().padStart(2, '0')}"
-                val label = if (latest && LocalDensity.current.fontScale <= 1.4f) "Сегодня" else date
-                Column(Modifier.weight(1f).semantics { contentDescription = "${if (latest) "Сегодня, $date" else date} · ${volumes[index].groupedNumber()} кг" },
+                val showToday = latest && workout.day == today
+                val date = workout.day.format(volumeBarDate)
+                val label = if (showToday && LocalDensity.current.fontScale <= 1.4f) "Сегодня" else date
+                val spokenDate = if (showToday) "Сегодня, $date" else date
+                Column(Modifier.weight(1f).semantics { contentDescription = "$spokenDate · ${volumes[index].groupedNumber()} кг" },
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.height(120.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                         Box(Modifier.fillMaxWidth().height((120 * volumes[index].toFloat() / max).coerceAtLeast(2f).dp)

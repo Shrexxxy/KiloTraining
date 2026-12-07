@@ -127,6 +127,26 @@ class WorkoutSetCompareTest {
         ui.onNodeWithTag("compare-row-0").assert(hasAnyDescendant(hasContentDescription("Разминка")))
     }
 
+    @Test fun activeWorkoutKeepsTodayColumnAfterMidnight() {
+        clock.set("2026-12-08T00:10")
+        val started = LocalDateTime.parse("2026-12-07T23:40")
+        val set = t(1, "60", "10").copy(doneAt = started.plusMinutes(25))
+        show(Workout(7, listOf(set), day = started.toLocalDate(), startedAt = started, live = true), emptyMap())
+
+        reveal(hasText("Сегодня")).assertIsDisplayed()
+    }
+
+    @Test fun finishedWorkoutFromYesterdayUsesDateColumn() {
+        clock.set("2026-12-08T00:10")
+        val started = LocalDateTime.parse("2026-12-07T23:40")
+        val set = t(1, "60", "10").copy(doneAt = started.plusMinutes(10))
+        show(Workout(7, listOf(set), day = started.toLocalDate(), startedAt = started,
+            live = true, finishedAt = started.plusMinutes(15)), emptyMap())
+
+        reveal(hasText("7 дек.")).assertIsDisplayed()
+        ui.onNodeWithText("Сегодня").assertDoesNotExist()
+    }
+
     @Test fun addRowRunsExistingAddAndKeepsTileEditing() {
         show(workout(t(1, "60", "10")), mapOf(bench to prev(p("40", "10"), p("40", "9"))))
         reveal(hasText("+ записать")).performClick()
