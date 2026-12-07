@@ -482,6 +482,7 @@ private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
     onEvent: (FoodEvent) -> Unit, modifier: Modifier = Modifier) {
     fun edit(value: FoodDraft) = onEvent(FoodEvent.Edit(value))
     val invalidTime = !validMealTime(draft.mealTime)
+    val calories = draft.calories
     Scaffold(modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).imePadding().padding(horizontal = 20.dp)) {
             ScreenHeader("Порция", onBack = { onEvent(FoodEvent.Close) }, backEnabled = !state.busy)
@@ -505,13 +506,36 @@ private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
                     label = { Text("Время еды") }, placeholder = { Text("ЧЧ:ММ") }, singleLine = true,
                     isError = invalidTime,
                     supportingText = { Text(if (invalidTime) "Введите время в формате ЧЧ:ММ" else "Можно оставить пустым") })
-                if (draft.weighted) AmountField("Вес порции, г", draft.grams, !state.busy) {
-                    edit(draft.copy(grams = it))
+                if (draft.weighted) {
+                    AmountField("Вес порции, г", draft.grams, !state.busy) {
+                        edit(draft.copy(grams = it))
+                    }
+                    val typography = MaterialTheme.typography
+                    val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    // Ошибка во времени блокирует сохранение, но не расчёт по введённому весу.
+                    val portionCalories = if (invalidTime) draft.copy(mealTime = "").calories else calories
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("В порции", style = typography.labelLarge, color = secondaryColor)
+                        if (portionCalories == null) {
+                            Text("Введите вес порции", style = typography.bodyLarge, color = secondaryColor)
+                        } else {
+                            Text(
+                                nutrientSummary(
+                                    energy = "${portionCalories.roundedNutrition(2)} ккал",
+                                    macros = draft.portionMacros.filledWithZero(),
+                                    showGrams = false,
+                                    energyStyle = typography.titleLarge.toSpanStyle().copy(fontWeight = FontWeight.SemiBold),
+                                ),
+                                style = typography.bodyLarge,
+                                color = secondaryColor,
+                            )
+                        }
+                    }
                 }
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
             GlassButton({ onEvent(FoodEvent.Save) }, LocalDiaryAccents.current.kcal,
-                Modifier.fillMaxWidth().padding(vertical = 12.dp), draft.calories != null && !state.busy, GlassButtonStyle.Liquid) {
+                Modifier.fillMaxWidth().padding(vertical = 12.dp), calories != null && !state.busy, GlassButtonStyle.Liquid) {
                 Text("Сохранить")
             }
         }

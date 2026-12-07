@@ -130,8 +130,6 @@ internal fun ScannedProductPage(draft: FoodDraft, state: FoodUiState, onEvent: (
     if (mealSheet) MealSheet(shown, state, onEvent, onDismiss = { mealSheet = false })
 }
 
-private fun Macros.filledWithZero() = Macros(protein.ifBlank { "0" }, fat.ifBlank { "0" }, carbs.ifBlank { "0" })
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CodePlate(code: String, outcome: ScanOutcome, busy: Boolean, retry: () -> Unit) {
