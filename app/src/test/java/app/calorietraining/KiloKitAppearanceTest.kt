@@ -124,7 +124,7 @@ class KiloKitAppearanceTest {
         val summary = WorkoutSummaryData(listOf(result), emptyList(), muscleLoad(listOf(workout), workout.day) { null },
             listOf(workout), emptyList())
         val screen = ui.setScreenshotContent(mode, training = true) {
-            if (open) WorkoutSummaryDialog(workout, summary, {}, {}, {})
+            if (open) WorkoutSummaryDialog(workout, summary, workout.day, {}, {}, {})
         }
         val background = screen.captureScreen("kilo-comparison-reference-${mode.suffix}.png")
         ui.runOnIdle { open = true }
