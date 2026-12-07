@@ -59,7 +59,7 @@ class GlassPolishTest {
     }
 
     @Test fun goalDialogFieldsAreTagged() {
-        show { GoalDialog(LocalDate.now(), DailyGoals(), {}) { _, _ -> } }
+        show { GoalDialog(LocalDate.now(), DailyGoals(), {}) { _, _, _ -> } }
         assertDiaryFields()
     }
 

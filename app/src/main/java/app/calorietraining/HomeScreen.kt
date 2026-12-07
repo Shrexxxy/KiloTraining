@@ -341,6 +341,9 @@ private fun WeightCard(today: LocalDate, state: WeightGoalState, save: suspend (
             }
 
             if (progress.achieved) Text("Цель достигнута", style = MaterialTheme.typography.bodyMedium)
+            if (progress.directionMismatch) {
+                Text("Цель не совпадает с направлением", style = MaterialTheme.typography.bodyMedium)
+            }
             progress.forecast?.let { date ->
                 val pattern = if (date.year == today.year) "d MMMM" else "d MMMM yyyy"
                 val caption = date.format(DateTimeFormatter.ofPattern(pattern, Locale.forLanguageTag("ru")))

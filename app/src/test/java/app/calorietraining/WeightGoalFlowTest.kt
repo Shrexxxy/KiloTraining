@@ -117,6 +117,66 @@ class WeightGoalFlowTest {
         ui.onNode(hasSetTextAction() and hasText("Ккал в день")).assertTextContains("2400")
     }
 
+    @Test fun dailyGoalChecksLatestMeasuredWeightAndCanSwitchDirection() {
+        seed("78")
+        FoodStore(app).use { it.saveWeight(today, "91") }
+        val screen = launch(ThemeMode.LIGHT)
+        tab("Питание")
+        await("Изменить цель")
+        FoodStore(app).use { it.saveWeight(today, "82") }
+        openDialog()
+        target().performTextReplacement("90")
+
+        ui.onNodeWithText("Сохранить").assertIsNotEnabled()
+        ui.onNodeWithText(directionError).performScrollTo().assertIsDisplayed()
+        screen.captureScreen("weight-goal-direction-dialog.png", includeDialog = true).recycle()
+        ui.onNodeWithText("Сменить цель на «Набрать массу»").performScrollTo().performClick()
+        ui.onNodeWithText(directionError).assertDoesNotExist()
+        target().assertTextContains("90")
+        ui.onNodeWithText("Сохранить").assertIsEnabled().performClick()
+        awaitDatabase { it.userProfile()?.let { profile -> profile.kind == GoalKind.GAIN && profile.targetWeight == "90" } == true }
+        FoodStore(app).use { assertEquals(goals, it.goalsFor(today)) }
+        tab("Главная")
+        await("Цель примерно к", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun dailyGoalAllowsTargetWithoutMeasurements() {
+        seed("78")
+        FoodStore(app).use { it.writableDatabase.delete("measurement", null, null) }
+        launch(ThemeMode.LIGHT)
+        tab("Питание")
+        openDialog()
+        target().performTextReplacement("90")
+
+        ui.onNodeWithText(directionError).assertDoesNotExist()
+        ui.onNodeWithText("Сохранить").assertIsEnabled().performClick()
+        awaitDatabase { it.targetWeight() == "90" }
+    }
+
+    @Test fun legacyConflictShowsWarningWithoutChangingProfile() {
+        val profile = UserProfile(Sex.MALE, 1996, 180, ActivityLevel.MODERATE, GoalKind.LOSE, targetWeight = "90")
+        FoodStore(app).use { it.saveOnboarding(profile, Measurement(today, "82"), goals) }
+        val screen = launch(ThemeMode.LIGHT)
+        ui.awaitUntil(10_000) { ui.onAllNodesWithTag("weight-current").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithTag("weight-current").performScrollTo()
+        ui.onNodeWithText("Цель примерно к", substring = true).assertDoesNotExist()
+        ui.onNodeWithText("Цель не совпадает с направлением").assertIsDisplayed()
+        screen.captureScreen("weight-goal-direction-home.png").recycle()
+
+        tab("Питание")
+        openDialog()
+        ui.onNodeWithText(directionError).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Сохранить").assertIsNotEnabled()
+        ui.onNodeWithText("Отмена").performClick()
+        FoodStore(app).use {
+            assertEquals(profile, it.userProfile())
+            assertEquals(Measurement(today, "82"), it.measurementOn(today))
+            assertEquals(goals, it.goalsFor(today))
+        }
+    }
+
+    private val directionError = "Для цели «Похудеть» целевой вес должен быть меньше текущего (82 кг)"
+
     private fun seed(target: String, anchorWeight: String = "87") {
         FoodStore(app).use { store ->
             store.saveOnboarding(UserProfile(Sex.MALE, 1996, 180, ActivityLevel.MODERATE, GoalKind.LOSE,

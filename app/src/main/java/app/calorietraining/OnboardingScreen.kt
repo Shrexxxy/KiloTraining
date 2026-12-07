@@ -51,9 +51,12 @@ internal fun OnboardingScreen(
     val age = birth.toIntOrNull()?.let { today.year.toLong() - it }
     val birthValid = age != null && age in 14L..100L
     val heightValid = height.toIntOrNull() in 120..230
-    val weightValue = weight.trim().amount()?.toDouble()
+    val currentWeight = weight.amount()
+    val weightValue = currentWeight?.toDouble()
     val weightValid = weightValue != null && weightValue in 30.0..300.0
-    val targetValid = targetWeight.isBlank() || targetWeight.targetWeightAmount() != null
+    val target = targetWeight.targetWeightAmount()
+    val directionProblem = goalDirectionProblem(kind, currentWeight.takeIf { weightValid }, target)
+    val targetValid = directionProblem == null && (targetWeight.isBlank() || target != null)
     val fatValue = fat.trim().amount()?.toDouble()
     val fatValid = fat.isBlank() || (fatValue != null && fatValue in 3.0..60.0)
     val currentKind = kind
@@ -68,7 +71,7 @@ internal fun OnboardingScreen(
         0 -> kind != null
         1 -> sex != null && birthValid && heightValid
         2 -> weightValid && fatValid && targetValid
-        else -> input != null
+        else -> input != null && targetValid
     }
     fun back() {
         if (saving) return
@@ -76,7 +79,7 @@ internal fun OnboardingScreen(
     }
     fun commit(goals: DailyGoals) {
         val form = input ?: return
-        if (saving) return
+        if (saving || !targetValid) return
         saving = true
         error = null
         val profile = UserProfile(form.sex, form.birthYear, form.heightCm, form.activity, form.kind,
@@ -106,7 +109,8 @@ internal fun OnboardingScreen(
             2 -> {
                 OnboardingField("Вес, кг", weight, { weight = it }, weightValid, "Допустимый вес: 30–300 кг", decimal = true)
                 OnboardingField("Целевой вес, кг", targetWeight, { targetWeight = it }, targetValid,
-                    "Допустимый вес: 30–300 кг", decimal = true, hint = "Можно оставить пустым")
+                    directionProblem ?: "Допустимый вес: 30–300 кг", decimal = true, hint = "Можно оставить пустым")
+                if (directionProblem != null) ChangeWeightGoalButton(currentWeight, target) { kind = it }
                 OnboardingField("% жира", fat, { fat = it }, fatValid, "Допустимое значение: 3–60 %",
                     decimal = true, hint = "Если не знаете — оставьте пустым")
             }
@@ -115,7 +119,7 @@ internal fun OnboardingScreen(
         }
     }
     if (manual && plan != null) {
-        GoalDialog(today, plan.goals, { manual = false }, onboarding = true) { goals, _ ->
+        GoalDialog(today, plan.goals, { manual = false }, onboarding = true) { goals, _, _ ->
             manual = false
             commit(goals)
         }

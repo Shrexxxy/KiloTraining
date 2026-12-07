@@ -47,15 +47,17 @@ internal fun FoodStore.userProfile(): UserProfile? = readableDatabase.rawQuery(
 internal fun FoodStore.onboardingData(today: LocalDate): OnboardingData {
     val db = readableDatabase
     val profile = userProfile()
-    val measurement = db.rawQuery(
-        "SELECT day,weight,fat FROM measurement WHERE day<=? AND weight!='' ORDER BY day DESC LIMIT 1",
-        arrayOf(today.toString())
-    ).use { row ->
-        if (row.moveToFirst()) Measurement(LocalDate.parse(row.getString(0)), row.getString(1), row.getString(2))
-        else null
-    }
+    val measurement = latestWeightMeasurement(today)
     val hasGoals = db.rawQuery("SELECT 1 FROM goal LIMIT 1", null).use { it.moveToFirst() }
     return OnboardingData(profile, measurement, hasGoals)
+}
+
+internal fun FoodStore.latestWeightMeasurement(today: LocalDate): Measurement? = readableDatabase.rawQuery(
+    "SELECT day,weight,fat FROM measurement WHERE day<=? AND weight!='' ORDER BY day DESC LIMIT 1",
+    arrayOf(today.toString()),
+).use { row ->
+    if (row.moveToFirst()) Measurement(LocalDate.parse(row.getString(0)), row.getString(1), row.getString(2))
+    else null
 }
 
 internal fun FoodStore.saveOnboarding(profile: UserProfile, measurement: Measurement, goals: DailyGoals) {
@@ -71,9 +73,13 @@ internal fun FoodStore.saveOnboarding(profile: UserProfile, measurement: Measure
     }
 }
 
-internal fun FoodStore.setTargetWeight(weight: String?) {
-    writableDatabase.execSQL("UPDATE user_profile SET target_weight=? WHERE id=1",
-        arrayOf(weight?.storedTargetWeight()))
+internal fun FoodStore.setWeightGoal(weight: String?, kind: GoalKind?) {
+    val target = weight?.storedTargetWeight()
+    val current = latestWeightMeasurement(LocalDate.now())?.weight?.amount()
+    val problem = goalDirectionProblem(kind ?: userProfile()?.kind, current, target?.toBigDecimal())
+    if (problem != null) throw android.database.SQLException(problem)
+    writableDatabase.execSQL("UPDATE user_profile SET target_weight=?, goal_kind=COALESCE(?, goal_kind) WHERE id=1",
+        arrayOf(target, kind?.name))
 }
 
 private fun String.storedTargetWeight() = requireNotNull(targetWeightAmount()).stripTrailingZeros().toPlainString()

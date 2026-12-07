@@ -17,6 +17,31 @@ class WeightGoalTest {
     private val today = LocalDate.of(2026, 12, 2)
     private val goals = DailyGoals(2500, MacroGoals(139, 66, 0))
 
+    @Test fun targetDirectionMustMatchSelectedGoal() {
+        val lose = GoalKind.LOSE
+        val gain = GoalKind.GAIN
+        assertEquals("Для цели «Похудеть» целевой вес должен быть меньше текущего (82 кг)",
+            goalDirectionProblem(lose, "82.0".toBigDecimal(), "90".toBigDecimal()))
+        assertNull(goalDirectionProblem(lose, "82".toBigDecimal(), "75".toBigDecimal()))
+        assertEquals("Для цели «Набрать массу» целевой вес должен быть больше текущего (70,5 кг)",
+            goalDirectionProblem(gain, "70.50".toBigDecimal(), "65".toBigDecimal()))
+        assertNull(goalDirectionProblem(gain, "70".toBigDecimal(), "78".toBigDecimal()))
+        assertNull(goalDirectionProblem(GoalKind.MAINTAIN, "82".toBigDecimal(), "90".toBigDecimal()))
+        assertNull(goalDirectionProblem(GoalKind.MAINTAIN, "82".toBigDecimal(), "82".toBigDecimal()))
+        assertNull(goalDirectionProblem(lose, "82".toBigDecimal(), null))
+        assertNull(goalDirectionProblem(lose, null, "90".toBigDecimal()))
+        assertNotNull(goalDirectionProblem(lose, "82.0".toBigDecimal(), "82".toBigDecimal()))
+        assertNotNull(goalDirectionProblem(gain, "70.0".toBigDecimal(), "70".toBigDecimal()))
+    }
+
+    @Test fun losingProfileStillAchievesTargetAfterCrossingIt() {
+        fixture("achieved", target = "78", current = "77").use { store ->
+            val progress = store.weightGoalState(today).progress
+            assertTrue(progress.achieved)
+            assertNull(progress.forecast)
+        }
+    }
+
     @Test fun forecastUsesFirstLatestAndWindowReferenceAndIgnoresFutureMeasurements() {
         val result = progress("78", 80 to "88", 40 to "86", 30 to "84", 0 to "82", -1 to "76")
         assertEquals("88", result.start?.display())
@@ -76,7 +101,7 @@ class WeightGoalTest {
     }
 
     @Test fun gainingOffersIncreaseOnlyWhenRecordedDaysMeetNorm() {
-        fixture("gain", target = "86", current = "82.49").use { store ->
+        fixture("gain", target = "86", current = "82.49", kind = GoalKind.GAIN).use { store ->
             store.logDays(today.minusDays(25), 25, 2500)
             assertEquals(100, store.weightGoalState(today).adjustment)
             store.setGoals(today.minusDays(1), DailyGoals(2600))
@@ -148,9 +173,11 @@ class WeightGoalTest {
             Measurement(today.minusDays(days.toLong()), value)
         })
 
-    private fun fixture(name: String, target: String = "78", current: String = "82") =
+    private fun fixture(
+        name: String, target: String = "78", current: String = "82", kind: GoalKind = GoalKind.LOSE,
+    ) =
         FoodStore(app, name).apply {
-            saveOnboarding(profile(target), Measurement(today.minusDays(30), "82"), goals)
+            saveOnboarding(profile(target).copy(kind = kind), Measurement(today.minusDays(30), "82"), goals)
             saveWeight(today, current)
         }
 
