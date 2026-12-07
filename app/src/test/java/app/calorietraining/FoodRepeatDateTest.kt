@@ -102,8 +102,14 @@ class FoodRepeatDateTest {
         ui.runOnIdle { foodVisible.value = false }
         notice.assertDoesNotExist()
         ui.runOnIdle { foodVisible.value = true }
+        ui.waitForIdle()
         ui.onNodeWithText("Повторить").assertIsDisplayed()
-        notice.assertDoesNotExist()
+        // Повторное уведомление появилось бы через кадр-другой, поэтому часы идут шагами, а не одним прыжком.
+        repeat(24) {
+            ui.mainClock.advanceTimeBy(500)
+            ui.waitForIdle()
+            ui.onAllNodesWithText(noticeText).assertCountEquals(0)
+        }
     }
 
     @Test fun copyingFromYesterdayDefaultsToToday() {
