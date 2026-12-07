@@ -22,12 +22,12 @@ private fun BigDecimal.signed(): String = when (signum()) {
 }
 
 @Composable
-internal fun PeriodComparison(now: PeriodStats, before: PeriodStats, days: Int) {
+internal fun PeriodComparison(now: PeriodStats, before: PeriodStats, currentLabel: String, previousLabel: String) {
+    ChartLabel("Было · $previousLabel / стало · $currentLabel")
     if (now.workouts + before.workouts + now.foodDays + before.foodDays == 0) {
         Text("Добавь записи для сравнения периодов.")
         return
     }
-    ChartLabel("Было · прошлые $days дней / стало · последние $days дней")
     val accents = LocalDiaryAccents.current
     ComparisonMetric("Тренировки", "", before.workouts.toBigDecimal(), now.workouts.toBigDecimal(), accents.workout)
     ComparisonMetric("Средний рабочий жим", " кг", before.benchAverage, now.benchAverage, accents.workout,
@@ -70,19 +70,21 @@ internal fun comparisonLabel(before: BigDecimal?, now: BigDecimal?, unit: String
 }
 
 @Composable
-internal fun MeasurementTrends(records: List<Measurement>, end: LocalDate, days: Int) {
-    val window = remember(records, end, days) {
-        records.asReversed().filter { it.day <= end && (days == 0 || it.day >= end.minusDays(days - 1L)) }
-    }
-    if (records.isEmpty()) return
+internal fun MeasurementTrends(records: List<Measurement>, hasHistory: Boolean, period: ProfilePeriod) {
+    val window = records.asReversed()
+    if (!hasHistory) return
     if (window.isEmpty()) {
         Text("Добавь замер за выбранный период.")
         return
     }
-    TrendChart("Вес", "кг", LocalDiaryAccents.current.workout,
-        remember(window) { window.mapNotNull { m -> m.weight.amount()?.let { m.day to it } } })
-    TrendChart("Жир", "%", baseAccents(LocalDiaryDark.current).fat,
-        remember(window) { window.mapNotNull { m -> m.fat.amount()?.let { m.day to it } } })
+    fun trend(value: (Measurement) -> String): List<Pair<LocalDate, BigDecimal>> {
+        val points = window.mapNotNull { record -> value(record).amount()?.let { record.day to it } }
+        return if (period == ProfilePeriod.YEAR) {
+            points.associateBy { it.first.withDayOfMonth(1) }.values.toList()
+        } else points
+    }
+    TrendChart("Вес", "кг", LocalDiaryAccents.current.workout, remember(records, period) { trend(Measurement::weight) })
+    TrendChart("Жир", "%", baseAccents(LocalDiaryDark.current).fat, remember(records, period) { trend(Measurement::fat) })
 }
 
 @Composable

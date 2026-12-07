@@ -49,7 +49,7 @@ class ExerciseCatalogWorkoutTest {
         ui.onNodeWithText(name).assertExists()
         ui.onNodeWithContentDescription("Назад").performClick()
         ui.onNode(hasText("Профиль") and isSelectable()).performClick()
-        await("Калории по дням")
+        await("Дефицит")
         ui.onNode(hasScrollAction()).performScrollToNode(hasText("Мышцы за неделю"))
         ui.onNodeWithText("Передняя дельта — 1,5").assertExists()
         ui.onNodeWithText("Подходов без данных о мышцах", substring = true).assertDoesNotExist()

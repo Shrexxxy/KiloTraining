@@ -87,7 +87,7 @@ class NoArrowsTest {
 
         openTab("Профиль")
         waitForText("Похудеть")
-        waitForText("Калории по дням")
+        waitForText("Дефицит")
         ui.onNodeWithText("30 дней").assertIsSelected()
         inspect("Профиль")
         val profileList = ui.onNode(hasScrollToIndexAction())

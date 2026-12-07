@@ -29,7 +29,7 @@ class ProfileMusclesTest {
         openProfile()
         scrollToMuscles()
         assertBenchLoad()
-        for (period in listOf("7 дней", "30 дней", "Всё время")) {
+        for (period in listOf("7 дней", "30 дней", "Год")) {
             ui.onNode(hasScrollAction()).performScrollToIndex(0)
             ui.onNodeWithText(period).performClick()
             ui.awaitUntil(10_000) {
@@ -110,7 +110,7 @@ class ProfileMusclesTest {
     private fun loadProfile() {
         ui.onNode(hasText("Профиль") and isSelectable()).performClick()
         ui.awaitUntil(10_000) {
-            ui.onAllNodesWithText("Калории по дням").fetchSemanticsNodes().isNotEmpty()
+            ui.onAllNodesWithText("Дефицит").fetchSemanticsNodes().isNotEmpty()
         }
     }
 

@@ -14,7 +14,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "ru-rRU-w393dp-h3900dp")
+@Config(sdk = [35], qualifiers = "ru-rRU-w393dp-h5300dp")
 class ProfileChartsScreenshotTest {
     @get:Rule(order = 0) internal val skipOnboarding = SkipOnboardingRule()
     @get:Rule(order = 1) val ui = createComposeRule()
@@ -22,12 +22,14 @@ class ProfileChartsScreenshotTest {
     @Test fun monthDark() = capture("profile-charts-dark", ThemeMode.DARK, "30 дней")
     @Test fun monthLight() = capture("profile-charts-light", ThemeMode.LIGHT, "30 дней")
     @Test fun weekDark() = capture("profile-charts-week-dark", ThemeMode.DARK, "7 дней")
-    @Test fun allTimeDark() = capture("profile-charts-alltime-dark", ThemeMode.DARK, "Всё время")
+    @Test fun weekLight() = capture("profile-charts-week-light", ThemeMode.LIGHT, "7 дней")
+    @Test fun yearDark() = capture("profile-charts-year-dark", ThemeMode.DARK, "Год")
+    @Test fun yearLight() = capture("profile-charts-year-light", ThemeMode.LIGHT, "Год")
     @Test fun emptyDark() = capture("profile-empty-dark", ThemeMode.DARK, "30 дней", empty = true)
 
     private fun capture(name: String, mode: ThemeMode, period: String, empty: Boolean = false) {
         if (!empty) seed()
-        val screen = ui.setScreenshotContent(mode) { DiaryApp(mode, {}) }
+        val screen = ui.setScreenshotContent(mode) { DiaryApp(mode, WorkoutTestClock().apply { set("2026-12-07T19:11:00") }, {}) }
         val profileTab = hasText("Профиль") and isSelectable()
         ui.onNode(profileTab).performClick()
         val last = hasText(if (empty) "Добавь время еды." else "23:00")
@@ -35,7 +37,7 @@ class ProfileChartsScreenshotTest {
         if (period != "30 дней") {
             ui.onNodeWithText(period).performClick()
             val chart = hasContentDescription(
-                if (period == "Всё время") "Калории по месяцам" else "Калории по дням, среднее",
+                if (period == "Год") "Калории по месяцам" else "Калории по дням, среднее",
                 substring = true,
             )
             ui.awaitUntil(10_000) {
@@ -54,7 +56,7 @@ class ProfileChartsScreenshotTest {
     }
 
     private fun seed() {
-        val today = LocalDate.now()
+        val today = LocalDate.of(2026, 12, 7)
         FoodStore(RuntimeEnvironment.getApplication()).use { store ->
             store.saveOnboarding(
                 UserProfile(Sex.MALE, today.year - 34, 182, ActivityLevel.MODERATE, GoalKind.LOSE),

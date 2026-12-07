@@ -17,14 +17,14 @@ import java.time.LocalDate
 class ProfileHistoryStyleTest {
     @get:Rule val ui = createComposeRule()
     private val app get() = RuntimeEnvironment.getApplication()
-    private val today = LocalDate.now()
+    private val today = LocalDate.of(2026, 12, 7)
     private val exercise = "Жим штанги лёжа"
     private lateinit var screen: ScreenCapture
 
     @Test fun comparisonShowsSeparatePeriodsAndDifference() {
         profile(ThemeMode.DARK)
         ui.onNode(hasScrollAction()).performScrollToNode(hasText("Сравнение периодов"))
-        ui.onNodeWithText("Было · прошлые 30 дней / стало · последние 30 дней").assertExists()
+        ui.onNodeWithText("Было · 09.10–07.11.2026 / стало · 08.11–07.12.2026").assertExists()
         ui.onNodeWithContentDescription("Тренировки, было 1, стало 3, разница +2", substring = true).assertExists()
         ui.onAllNodesWithText("→", substring = true).assertCountEquals(0)
         screen.captureScreen("profile-dark.png")
@@ -39,9 +39,10 @@ class ProfileHistoryStyleTest {
         ui.onNode(workoutChart).assertIsDisplayed()
         for ((label, value) in listOf("ПОДХОДОВ" to "4",
             "ПОВТОРЕНИЙ" to "32", "ОБЪЁМ" to "1\u00a0920 кг")) {
-            list.performScrollToNode(hasText(label))
+            val metric = hasText(value) and hasAnySibling(hasText(label))
+            list.performScrollToNode(metric)
             ui.onNodeWithText(label).assertIsDisplayed()
-            ui.onNode(hasText(value) and hasAnySibling(hasText(label))).assertIsDisplayed()
+            ui.onNode(metric).assertIsDisplayed()
         }
         list.performScrollToNode(hasText("Сегодня: 1\u00a0536 ккал"))
         ui.onNodeWithText("Сегодня: 1\u00a0536 ккал").assertIsDisplayed()
@@ -62,7 +63,7 @@ class ProfileHistoryStyleTest {
             store.saveMeasurement(Measurement(today, "82", "21"))
             store.saveMeasurement(Measurement(today.minusDays(5), "83", "22"))
         }
-        val model = ProfileViewModel(app)
+        val model = ProfileViewModel(app, WorkoutTestClock().apply { set("2026-12-07T19:11:00") })
         screen = ui.setScreenshotContent(mode) {
             DiaryBackground(profile = true) { ProfileScreen(model, {}) }
         }

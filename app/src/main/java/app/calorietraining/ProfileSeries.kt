@@ -27,6 +27,7 @@ data class ProfileSeries(
     val calories: List<CaloriePoint>, val macros: ProfileMacros, val macroGoals: MacroGoals,
     val workouts: List<WorkoutPoint>, val bench: List<BenchPoint>, val bmi: Bmi?,
     val aboveGoalDays: Int,
+    internal val workoutDays: Map<LocalDate, Int>,
 )
 
 internal val bmiBoundaries = listOf("18.5", "25", "30").map(String::toBigDecimal)
@@ -60,82 +61,67 @@ private enum class ProfileBucket {
 private fun List<BigDecimal>.mean(): BigDecimal? =
     takeIf { it.isNotEmpty() }?.let { sumOf { value -> value }.divide(size.toBigDecimal(), 2, HALF_UP) }
 
-internal fun FoodStore.profileSeries(days: Int, end: LocalDate = LocalDate.now()): ProfileSeries {
+internal fun FoodStore.profileSeries(
+    window: ProfileWindow,
+    today: LocalDate,
+    period: ProfilePeriod,
+    food: Map<LocalDate, List<FoodEntry>>,
+    goals: Map<LocalDate, DailyGoals>,
+    heightCm: Int?,
+): ProfileSeries {
     val db = readableDatabase
-    val from = if (days == 0) LocalDate.of(1, 1, 1) else end.minusDays(days - 1L)
-    val range = arrayOf(from.toString(), end.toString())
-    val calories = sortedMapOf<LocalDate, BigDecimal>()
-    val dailyMacros = mutableMapOf<LocalDate, List<BigDecimal?>>()
-    db.rawQuery("SELECT day,calories,grams,protein,fat,carbs FROM food WHERE day BETWEEN ? AND ?", range).use { rows ->
-        while (rows.moveToNext()) {
-            val day = LocalDate.parse(rows.getString(0))
-            calories[day] = (calories[day] ?: BigDecimal.ZERO) + rows.getString(1).toBigDecimal()
-            val grams = rows.getString(2)
-            val portion = Macros(rows.getString(3), rows.getString(4), rows.getString(5)).forPortion(
-                if (grams.isEmpty()) BigDecimal.ONE else grams.amount()?.movePointLeft(2)
-            )
-            val previous = dailyMacros[day] ?: List(3) { BigDecimal.ZERO }
-            dailyMacros[day] = listOf(portion.protein, portion.fat, portion.carbs).mapIndexed { index, text ->
-                previous[index]?.let { sum -> text.amount()?.let(sum::add) }
-            }
+    val through = minOf(window.end, today)
+    val range = arrayOf(window.start.toString(), through.toString())
+    val calories = food.mapValues { (_, entries) -> entries.sumOf { it.calories } }
+    val dailyMacros = food.values.map { entries ->
+        val portions = entries.map { it.edit().portionMacros }
+        listOf(Macros::protein, Macros::fat, Macros::carbs).map { nutrient ->
+            val amounts = portions.mapNotNull { nutrient(it).amount() }
+            amounts.takeIf { it.size == portions.size }?.sumOf { it }
         }
     }
 
     val sessions = linkedMapOf<Long, LocalDate>()
     val bench = linkedMapOf<Long, BenchPoint>()
     db.rawQuery("""SELECT w.id,w.day,l.exercise,l.weight,l.warmup FROM workout w
-        JOIN lifting l ON l.session=w.id WHERE w.day BETWEEN ? AND ? AND l.planned=0
+        LEFT JOIN lifting l ON l.session=w.id AND l.planned=0 WHERE w.day BETWEEN ? AND ?
+            AND $completedProfileWorkout
         ORDER BY w.day,w.started_at,w.id""", range).use { rows ->
         while (rows.moveToNext()) {
             val id = rows.getLong(0)
             val day = sessions.getOrPut(id) { LocalDate.parse(rows.getString(1)) }
-            if (rows.getInt(4) != 0 || !isBenchExercise(rows.getString(2))) continue
-            val weight = rows.getString(3).amount() ?: continue
+            if (rows.isNull(2) || rows.getInt(4) != 0 || !isBenchExercise(rows.getString(2))) continue
+            val weight = rows.getString(3)?.amount() ?: continue
             val best = bench[id]?.weight
             if (best == null || weight > best) bench[id] = BenchPoint(day, weight)
         }
     }
 
-    val personal = onboardingData(end)
-    val first = if (days > 0) from else listOfNotNull(
-        calories.keys.firstOrNull(), sessions.values.firstOrNull(),
-        db.rawQuery("SELECT MIN(day) FROM measurement WHERE day<=?", arrayOf(end.toString())).use {
-            if (it.moveToFirst()) it.getString(0)?.let(LocalDate::parse) else null
-        }
-    ).minOrNull() ?: end
-    val allTimeBucket = if (first.plusWeeks(26) < end) ProfileBucket.MONTH else ProfileBucket.WEEK
-    val calorieBucket = if (days == 0) allTimeBucket else ProfileBucket.DAY
-    val workoutBucket = when (days) {
-        0 -> allTimeBucket
-        7 -> ProfileBucket.DAY
-        else -> ProfileBucket.WEEK
+    val calorieBucket = if (period == ProfilePeriod.YEAR) ProfileBucket.MONTH else ProfileBucket.DAY
+    val workoutBucket = when (period) {
+        ProfilePeriod.WEEK -> ProfileBucket.DAY
+        ProfilePeriod.DAYS_30 -> ProfileBucket.WEEK
+        ProfilePeriod.YEAR -> ProfileBucket.MONTH
     }
 
-    val goalChanges = db.rawQuery("SELECT start_day,kcal FROM goal WHERE start_day<=? ORDER BY start_day",
-        arrayOf(end.toString())).use { rows ->
-        buildList { while (rows.moveToNext()) add(LocalDate.parse(rows.getString(0)) to rows.getInt(1)) }
-    }.iterator()
-    var nextGoal = if (goalChanges.hasNext()) goalChanges.next() else null
-    var goal: Int? = null
-    val history = generateSequence(first) { it.plusDays(1) }.takeWhile { it <= end }.map { day ->
-        while (true) {
-            val change = nextGoal ?: break
-            if (change.first > day) break
-            goal = change.second.takeIf { it > 0 }
-            nextGoal = if (goalChanges.hasNext()) goalChanges.next() else null
-        }
-        CaloriePoint(day, calories[day], goal)
+    val history = generateSequence(window.start) { it.plusDays(1) }.takeWhile { it <= window.end }.map { day ->
+        CaloriePoint(day, calories[day], goals[day]?.kcal)
     }.toList()
     val caloriePoints = history.groupBy { calorieBucket.start(it.day) }.map { (day, points) ->
         CaloriePoint(day, points.mapNotNull { it.kcal }.mean(), points.mapNotNull { it.goal?.toBigDecimal() }
             .mean()?.setScale(0, HALF_UP)?.toInt())
     }
     val workouts = sessions.values.groupingBy(workoutBucket::start).eachCount()
-    fun macroAverage(index: Int) = dailyMacros.values.mapNotNull { it[index] }.mean()
+    val benchPoints = sessions.keys.mapNotNull(bench::get)
+    val benchTrend = if (period == ProfilePeriod.YEAR) {
+        benchPoints.groupBy { it.day.withDayOfMonth(1) }.map { (_, points) -> points.maxBy(BenchPoint::weight) }
+    } else benchPoints
+    fun macroAverage(index: Int) = dailyMacros.mapNotNull { it[index] }.mean()
     return ProfileSeries(
-        caloriePoints, ProfileMacros(macroAverage(0), macroAverage(1), macroAverage(2)), goalsFor(end).macros,
-        workoutBucket.dates(first, end).map { WorkoutPoint(it, workouts[it] ?: 0) },
-        sessions.keys.mapNotNull(bench::get), profileBmi(personal.profile?.heightCm, personal.measurement?.weight?.amount()),
+        caloriePoints, ProfileMacros(macroAverage(0), macroAverage(1), macroAverage(2)), goals.getValue(through).macros,
+        workoutBucket.dates(window.start, window.end).map { WorkoutPoint(it, workouts[it] ?: 0) },
+        benchTrend, profileBmi(heightCm, latestWeightMeasurement(through)?.weight?.amount()),
         history.count { point -> point.kcal != null && point.goal != null && point.kcal > point.goal.toBigDecimal() },
+        sessions.values.groupingBy { it }.eachCount(),
     )
 }

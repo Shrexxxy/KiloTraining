@@ -9,6 +9,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,30 +28,51 @@ import java.time.LocalDate
 @Composable
 internal fun ProfileScreen(
     model: ProfileViewModel, onSettings: () -> Unit,
-    personalData: UserProfile? = null, lastMeasurement: Measurement? = null, onRecalculate: ((Measurement?) -> Unit)? = null,
+    personalData: UserProfile? = null, lastMeasurement: Measurement? = null,
+    anchor: ProfileAnchor? = null, onAnchorReached: () -> Unit = {},
+    onRecalculate: ((Measurement?) -> Unit)? = null,
 ) {
     val state by model.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(model) { if (model.uiState.value.draft == null) model.refresh() }
+    val today = model.today()
+    var preparedAnchor by remember { mutableStateOf<ProfileAnchor?>(null) }
+    LaunchedEffect(model, today) {
+        if (anchor == null && model.uiState.value.draft == null) model.refresh()
+    }
+    LaunchedEffect(model, anchor) {
+        preparedAnchor = null
+        if (anchor != null) {
+            model.openCurrentWeek()
+            preparedAnchor = anchor
+        }
+    }
     Box {
-        ProfileContent(state, model::event, onSettings, myData = onRecalculate?.let { recalculate ->
-            {
-                val measurement = state.stats?.let { stats ->
-                    stats.measurements.firstOrNull { it.weight.isNotEmpty() && it.day <= LocalDate.now() }
-                } ?: lastMeasurement.takeIf { state.stats == null }
-                MyDataBlock(personalData, measurement, state.stats?.series?.bmi) { recalculate(measurement) }
-            }
-        })
+        ProfileContent(state, model::event, onSettings, today, preparedAnchor, onAnchorReached,
+            myData = onRecalculate?.let { recalculate ->
+                {
+                    val measurement = state.stats?.let { stats ->
+                        stats.measurements.firstOrNull { it.weight.isNotEmpty() && it.day <= today }
+                    } ?: lastMeasurement.takeIf { state.stats == null }
+                    MyDataBlock(personalData, measurement, today.year, recalculate = { recalculate(measurement) })
+                }
+            })
         DelayedProgress(state.busy)
     }
 }
 
 @Composable
-private fun ProfileContent(state: ProfileState, event: (ProfileEvent) -> Unit,
-                           onSettings: () -> Unit, modifier: Modifier = Modifier,
-                           myData: (@Composable () -> Unit)?) {
+private fun ProfileContent(
+    state: ProfileState,
+    event: (ProfileEvent) -> Unit,
+    onSettings: () -> Unit,
+    today: LocalDate,
+    anchor: ProfileAnchor?,
+    onAnchorReached: () -> Unit,
+    myData: (@Composable () -> Unit)?,
+) {
     val draft = state.draft
     var history by rememberSaveable { mutableStateOf(false) }
-    Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { padding ->
+    val listState = key(draft != null) { rememberLazyListState() }
+    Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { padding ->
         val body = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)
         if (draft != null) {
             var confirm by rememberSaveable(draft.day.toEpochDay()) { mutableStateOf(false) }
@@ -64,7 +86,7 @@ private fun ProfileContent(state: ProfileState, event: (ProfileEvent) -> Unit,
                 Text(if (state.fatOnly) "Вес этого дня не меняется." else "Можно заполнить одно поле. На каждую дату сохраняется один замер.")
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 GlassButton({ event(ProfileEvent.Save) }, LocalDiaryAccents.current.kcal,
-                    enabled = draft.valid && draft.day <= LocalDate.now(), style = GlassButtonStyle.Liquid) { Text("Сохранить замер") }
+                    enabled = draft.valid && draft.day <= today, style = GlassButtonStyle.Liquid) { Text("Сохранить замер") }
                 if (!state.fatOnly && state.stats?.measurements?.any { it.day == draft.day } == true) {
                     TextButton(onClick = { confirm = true }) { Text("Удалить замер") }
                 }
@@ -73,118 +95,156 @@ private fun ProfileContent(state: ProfileState, event: (ProfileEvent) -> Unit,
                     confirmButton = { TextButton(onClick = { confirm = false; event(ProfileEvent.Delete) }) { Text("Удалить") } },
                     dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } })
             }
-        } else LazyColumn(body, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp + LocalDiaryNavigationClearance.current)) {
-            item {
-                ScreenTitleRow("Профиль") {
-                    IconButton(onClick = onSettings) {
-                        Icon(painterResource(R.drawable.ic_settings), contentDescription = "Настройки")
+        } else {
+            val sections = buildMap<String, @Composable () -> Unit> {
+                put("header") {
+                    ScreenTitleRow("Профиль") {
+                        IconButton(onClick = onSettings) {
+                            Icon(painterResource(R.drawable.ic_settings), contentDescription = "Настройки")
+                        }
+                    }
+                    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (period in ProfilePeriod.entries) {
+                            DiaryFilterChip(selected = state.period == period, onClick = { event(ProfileEvent.Period(period)) },
+                                label = { Text(period.label) })
+                        }
+                    }
+                    val period = state.period
+                    val calendar = state.calendar
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        DateArrow(R.drawable.ic_chevron_left, "Предыдущий период", calendar?.canGoBack == true && !state.busy) {
+                            event(ProfileEvent.Move(1))
+                        }
+                        Text((calendar?.window ?: period.window(today, state.offset)).caption(period),
+                            style = MaterialTheme.typography.titleSmall)
+                        DateArrow(R.drawable.ic_chevron_right, "Следующий период", state.offset > 0 && !state.busy) {
+                            event(ProfileEvent.Move(-1))
+                        }
+                    }
+                    state.error?.let { message ->
+                        Text(message, color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = { event(ProfileEvent.Retry) }) { Text("Повторить") }
                     }
                 }
-                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((days,label) in listOf(7 to "7 дней",30 to "30 дней",0 to "Всё время")) {
-                        DiaryFilterChip(selected = state.days == days, onClick = { event(ProfileEvent.Period(days)) }, label = { Text(label) })
-                    }
-                }
-            }
-            if (myData != null) item { myData() }
-            state.error?.let { message -> item {
-                Text(message, color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = { event(ProfileEvent.Period(state.days)) }) { Text("Повторить") }
-            } }
-            val profile = state.stats
-            if (profile != null) {
-                val stats = profile.current
-                val series = profile.series
-                val caloriePeriod = when {
-                    state.days != 0 -> "по дням"
-                    series.calories.size > 1 && series.calories[0].day.plusMonths(1) == series.calories[1].day -> "по месяцам"
-                    else -> "по неделям"
-                }
-                item { ProfileBlock("Калории $caloriePeriod") {
-                    CaloriesChart(series, stats, caloriePeriod)
-                    if (profile.todayEntries.isNotEmpty()) {
-                        ChartLabel("Сегодня: ${profile.todayEntries.sumOf { it.calories }.groupedNumber()} ккал",
-                            color = LocalNutrientColors.current.kcal)
-                    }
-                } }
-                item { ProfileBlock("БЖУ") { MacrosChart(series) } }
-                item { ProfileBlock("Мои замеры") {
-                    val weight = profile.measurements.firstOrNull { it.weight.isNotEmpty() }
-                    val fat = profile.measurements.firstOrNull { it.fat.isNotEmpty() }
-                    if (weight == null && fat == null) Text("Добавь первый замер.")
-                    if (weight != null || fat != null) {
+                if (myData != null) put("personal", myData)
+                val calendar = state.calendar
+                if (calendar != null) {
+                    val profile = calendar.stats
+                    val stats = profile.current
+                    val series = profile.series
+                    val period = state.period
+                    val page: (Int) -> Unit = { event(ProfileEvent.Move(it)) }
+                    val caloriePeriod = if (period == ProfilePeriod.YEAR) "по месяцам" else "по дням"
+                    put(ProfileAnchor.DEFICIT.name) { ProfileDeficitCalendar(period, calendar, page) }
+                    put("protein") { ProfileProteinCalendar(period, calendar, page) }
+                    put("calories") { ProfileBlock("Калории $caloriePeriod") {
+                        CaloriesChart(series, stats, caloriePeriod)
+                        if (profile.todayEntries.isNotEmpty()) {
+                            ChartLabel("Сегодня: ${profile.todayEntries.sumOf { it.calories }.groupedNumber()} ккал",
+                                color = LocalNutrientColors.current.kcal)
+                        }
+                    } }
+                    put("macros") { ProfileBlock("БЖУ") { MacrosChart(series) } }
+                    put("measurements") { ProfileBlock("Мои замеры") {
+                        val records = profile.measurements.filter { it.day in calendar.window.start..minOf(calendar.window.end, profile.end) }
+                        val weight = records.firstOrNull { it.weight.isNotEmpty() }
+                        val fat = records.firstOrNull { it.fat.isNotEmpty() }
+                        if (profile.measurements.isEmpty()) {
+                            Text("—", style = MaterialTheme.typography.titleLarge)
+                            Text("Добавь первый замер.")
+                        }
+                        if (weight != null || fat != null) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                weight?.let { ProfileMetric("ВЕС", "${it.weight.amount()?.display() ?: it.weight} кг", Modifier.weight(1f), it.day.caption()) }
+                                fat?.let { ProfileMetric("ЖИР", "${it.fat.amount()?.display() ?: it.fat}%", Modifier.weight(1f), it.day.caption()) }
+                            }
+                        }
+                        ProfileWeightCalendar(period, calendar, records, page)
+                        MeasurementTrends(records, hasHistory = profile.measurements.isNotEmpty(), period = period)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            weight?.let { ProfileMetric("ВЕС", "${it.weight.amount()?.display() ?: it.weight} кг", Modifier.weight(1f), it.day.caption()) }
-                            fat?.let { ProfileMetric("ЖИР", "${it.fat.amount()?.display() ?: it.fat}%", Modifier.weight(1f), it.day.caption()) }
+                            Button(onClick = { event(ProfileEvent.Open(today)) }, Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) { Text("Записать замер") }
+                            OutlinedButton(onClick = { event(ProfileEvent.OpenFat(today)) }, Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) { Text("Записать % жира") }
                         }
-                    }
-                    MeasurementTrends(profile.measurements, profile.end, state.days)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { event(ProfileEvent.Open(LocalDate.now())) }, Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) { Text("Записать замер") }
-                        OutlinedButton(onClick = { event(ProfileEvent.OpenFat(LocalDate.now())) }, Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) { Text("Записать % жира") }
-                    }
-                    if (profile.measurements.isNotEmpty()) TextButton(onClick = { history = !history }) {
-                        Text(if (history) "Скрыть историю" else "История всех замеров")
-                    }
-                } }
-                if (history) items(profile.measurements, key = { it.day.toEpochDay() }) { m ->
-                    OutlinedCard(onClick = { event(ProfileEvent.Open(m.day)) }, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(m.day.caption(), style = MaterialTheme.typography.titleMedium)
-                            Text(listOfNotNull(m.weight.takeIf(String::isNotEmpty)?.let { "$it кг" },
-                                m.fat.takeIf(String::isNotEmpty)?.let { "Жир $it%" }).joinToString(" · "))
+                        if (profile.measurements.isNotEmpty()) TextButton(onClick = { history = !history }) {
+                            Text(if (history) "Скрыть историю" else "История всех замеров")
                         }
-                    }
-                }
-                item { ProfileBlock("Тренировки") {
-                    if (stats.workouts == 0) Text("Добавь тренировку.")
-                    else {
-                        val color = LocalDiaryAccents.current.workout
-                        val points = series.workouts
-                        val period = when {
-                            state.days == 7 -> "по дням"
-                            points.size > 1 && points[0].day.plusMonths(1) == points[1].day -> "по месяцам"
-                            else -> "по неделям"
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(stats.workouts.toBigDecimal().groupedNumber(), style = MaterialTheme.typography.titleLarge, color = color)
-                            ChartLabel("Занятия $period")
-                        }
-                        ChartBars(points.map { it.count.takeIf { count -> count > 0 }?.toFloat() }, color,
-                            "Тренировки $period, занятий ${stats.workouts}")
-                        ChartDates(points.first().day, points.last().day)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ProfileMetric("ПОДХОДОВ", stats.sets.toBigDecimal().groupedNumber(), Modifier.weight(1f))
-                            ProfileMetric("ПОВТОРЕНИЙ", stats.reps.toBigDecimal().groupedNumber(), Modifier.weight(1f))
-                            ProfileMetric("ОБЪЁМ", "${stats.volume.groupedNumber()} кг", Modifier.weight(1f))
-                        }
-                        stats.averageMinutes?.let { average ->
-                            ChartLabel("Время · ${stats.totalMinutes} мин · в среднем ${average.display()} мин")
-                        }
-                    }
-                } }
-                state.weeklyMuscles?.let { load -> item { WeeklyMusclesBlock(load) } }
-                item { ProfileBlock("Жим штанги лёжа") {
-                    if (series.bench.isEmpty()) Text("Добавь рабочий подход жима лёжа.")
-                    else {
-                        TrendChart("Лучший рабочий вес", "кг", LocalDiaryAccents.current.workout,
-                            series.bench.map { it.day to it.weight })
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            stats.benchRecords.forEach { (reps, weight) ->
-                                WorkoutSetTile(weight.groupedNumber(), reps.toString())
+                    } }
+                    if (history) for (m in profile.measurements) put("measurement:${m.day}") {
+                        OutlinedCard(onClick = { event(ProfileEvent.Open(m.day)) }, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(m.day.caption(), style = MaterialTheme.typography.titleMedium)
+                                Text(listOfNotNull(m.weight.takeIf(String::isNotEmpty)?.let { "$it кг" },
+                                    m.fat.takeIf(String::isNotEmpty)?.let { "Жир $it%" }).joinToString(" · "))
                             }
                         }
                     }
-                } }
-                profile.previous?.takeIf { state.days == 7 || state.days == 30 }?.let { previous ->
-                    item { ProfileBlock("Сравнение периодов") {
-                        PeriodComparison(stats, previous, state.days)
+                    put(ProfileAnchor.WORKOUTS.name) { ProfileBlock("Тренировки") {
+                        val color = diaryAccents(LocalDiaryDark.current, training = true).workout
+                        val points = series.workouts
+                        val grouping = when (period) {
+                            ProfilePeriod.WEEK -> "по дням"
+                            ProfilePeriod.DAYS_30 -> "по неделям"
+                            ProfilePeriod.YEAR -> "по месяцам"
+                        }
+                        if (stats.workouts == 0) {
+                            Text("—", style = MaterialTheme.typography.titleLarge)
+                            Text("Добавь тренировку.")
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stats.workouts.toBigDecimal().groupedNumber(), style = MaterialTheme.typography.titleLarge, color = color)
+                                ChartLabel("Занятия $grouping")
+                            }
+                        }
+                        ProfileWorkoutCalendar(period, calendar, page)
+                        if (stats.workouts > 0) {
+                            ChartBars(points.map { it.count.takeIf { count -> count > 0 }?.toFloat() }, color,
+                                "Тренировки $grouping, занятий ${stats.workouts}")
+                            ChartDates(points.first().day, points.last().day)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ProfileMetric("ПОДХОДОВ", stats.sets.toBigDecimal().groupedNumber(), Modifier.weight(1f))
+                                ProfileMetric("ПОВТОРЕНИЙ", stats.reps.toBigDecimal().groupedNumber(), Modifier.weight(1f))
+                                ProfileMetric("ОБЪЁМ", "${stats.volume.groupedNumber()} кг", Modifier.weight(1f))
+                            }
+                            stats.averageMinutes?.let { average ->
+                                ChartLabel("Время · ${stats.totalMinutes} мин · в среднем ${average.display()} мин")
+                            }
+                        }
                     } }
+                    state.weeklyMuscles?.let { load -> put("muscles") { WeeklyMusclesBlock(load) } }
+                    put("bench") { ProfileBlock("Жим штанги лёжа") {
+                        if (series.bench.isEmpty()) Text("Добавь рабочий подход жима лёжа.")
+                        else {
+                            TrendChart("Лучший рабочий вес", "кг", LocalDiaryAccents.current.workout,
+                                series.bench.map { it.day to it.weight })
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                stats.benchRecords.forEach { (reps, weight) ->
+                                    WorkoutSetTile(weight.groupedNumber(), reps.toString())
+                                }
+                            }
+                        }
+                    } }
+                    profile.previous?.let { previous ->
+                        put("comparison") { ProfileBlock("Сравнение периодов") {
+                            PeriodComparison(stats, previous, calendar.window.caption(period), calendar.previousWindow.caption(period))
+                        } }
+                    }
+                    put("meal-hours") { ProfileBlock("Когда я обычно ем") { MealHours(profile.hours) } }
                 }
-                item { ProfileBlock("Когда я обычно ем") { MealHours(profile.hours) } }
+            }.entries.toList()
+            val anchorIndex = sections.indexOfFirst { it.key == anchor?.name }
+            LaunchedEffect(anchor, anchorIndex, state.busy, state.period, state.offset) {
+                if (anchorIndex >= 0 && !state.busy && state.period == ProfilePeriod.WEEK && state.offset == 0) {
+                    listState.scrollToItem(anchorIndex)
+                    onAnchorReached()
+                }
+            }
+            LazyColumn(body, state = listState, verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 16.dp + LocalDiaryNavigationClearance.current)) {
+                items(sections, key = { it.key }) { section -> section.value() }
             }
         }
     }
@@ -218,7 +278,7 @@ private fun WeeklyMusclesBlock(load: MuscleLoad) {
 }
 
 @Composable
-private fun MyDataBlock(profile: UserProfile?, measurement: Measurement?, savedBmi: Bmi?, recalculate: () -> Unit) {
+private fun MyDataBlock(profile: UserProfile?, measurement: Measurement?, year: Int, recalculate: () -> Unit) {
     val color = baseAccents(LocalDiaryDark.current).kcal
     ProfileBlock("Мои данные") {
         val goal = when (profile?.kind) {
@@ -238,11 +298,11 @@ private fun MyDataBlock(profile: UserProfile?, measurement: Measurement?, savedB
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ProfileMetric("ВОЗРАСТ", profile?.let { (LocalDate.now().year - it.birthYear).toString() } ?: "—", Modifier.weight(1f))
+            ProfileMetric("ВОЗРАСТ", profile?.let { (year - it.birthYear).toString() } ?: "—", Modifier.weight(1f))
             ProfileMetric("РОСТ", profile?.let { "${it.heightCm} см" } ?: "—", Modifier.weight(1f))
             ProfileMetric("ВЕС", measurement?.weight?.amount()?.let { "${it.display()} кг" } ?: "—", Modifier.weight(1f))
         }
-        val bmi = savedBmi ?: profileBmi(profile?.heightCm, measurement?.weight?.amount())
+        val bmi = profileBmi(profile?.heightCm, measurement?.weight?.amount())
         if (bmi != null) {
             Text("ИМТ · ${bmi.value.display()}", style = MaterialTheme.typography.titleSmall)
             BmiChart(bmi)

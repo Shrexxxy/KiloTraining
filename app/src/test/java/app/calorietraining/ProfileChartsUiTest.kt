@@ -18,12 +18,28 @@ class ProfileChartsUiTest {
     @get:Rule(order = 0) internal val skipOnboarding = SkipOnboardingRule()
     @get:Rule(order = 1) val ui = createComposeRule()
 
+    @Test fun currentPeriodHasDateCaption() {
+        openProfile()
+        ui.onNodeWithText("30 дней").assertIsDisplayed()
+        val end = LocalDate.now()
+        val format = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
+        val start = end.minusDays(29)
+        val startLabel = if (start.year == end.year) start.format(format).take(5) else start.format(format)
+        ui.onNodeWithText("$startLabel–${end.format(format)}").assertIsDisplayed()
+    }
+
+    @Test fun yearsReplaceAllTime() {
+        openProfile()
+        ui.onNodeWithText("Год").assertIsDisplayed()
+        ui.onNodeWithText("Всё время").assertDoesNotExist()
+    }
+
     @Test fun weekCaloriesExposeAverageAndStrictlyAboveGoalDays() {
-        val monday = LocalDate.now().minusDays(6)
+        val monday = LocalDate.of(2026, 12, 7)
         FoodStore(RuntimeEnvironment.getApplication()).use { store ->
             seedProfileCalories(store, monday)
         }
-        openProfile()
+        openProfile(WorkoutTestClock().apply { set("2026-12-13T19:11:00") })
         ui.onNodeWithText("7 дней").performClick()
         val chart = hasContentDescription("среднее 2067 ккал", substring = true, ignoreCase = true) and
             hasContentDescription("выше цели 1 день", substring = true, ignoreCase = true)
@@ -67,10 +83,10 @@ class ProfileChartsUiTest {
         }
     }
 
-    private fun openProfile() {
-        ui.setContent { DiaryTheme(ThemeMode.DARK) { DiaryApp(ThemeMode.DARK, {}) } }
+    private fun openProfile(clock: java.time.Clock = java.time.Clock.systemDefaultZone()) {
+        ui.setContent { DiaryTheme(ThemeMode.DARK) { DiaryApp(ThemeMode.DARK, clock, {}) } }
         ui.onNode(hasText("Профиль") and isSelectable()).performClick()
-        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Калории по дням").fetchSemanticsNodes().isNotEmpty() }
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Дефицит").fetchSemanticsNodes().isNotEmpty() }
     }
 }
 

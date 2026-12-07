@@ -1,5 +1,12 @@
 package app.calorietraining
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -8,25 +15,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -41,27 +43,31 @@ internal fun CalendarWeek.dateRange(): String =
     "${monday.format(dayMonth)}–${dates.last().format(dayMonth)}"
 
 @Composable
-internal fun WeekCard(history: DeficitHistory) {
-    KiloCard(Modifier.fillMaxWidth()) {
+internal fun WeekCard(history: DeficitHistory, onClick: () -> Unit) {
+    KiloCard(Modifier.fillMaxWidth(), onClick = onClick) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            WeekHeading("Неделя", history.calendar.dateRange())
-            WeekOverview(history)
+            WeekHeading("Неделя", history.calendar.dateRange(), navigates = true)
+            WeekOverview(history, showMondayHint = true)
         }
     }
 }
 
 @Composable
-internal fun WeekHeading(title: String, subtitle: String) {
+internal fun WeekHeading(title: String, subtitle: String, navigates: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (navigates) Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
 @Composable
-private fun WeekOverview(history: DeficitHistory) {
+private fun WeekOverview(history: DeficitHistory, showMondayHint: Boolean = false) {
     val week = history.week
     val scheme = MaterialTheme.colorScheme
     val nutrients = LocalNutrientColors.current
@@ -69,7 +75,10 @@ private fun WeekOverview(history: DeficitHistory) {
     val days = history.days.associateBy { it.day }
     val deficit = week.deficit
 
-    if (deficit == null) {
+    if (showMondayHint && history.calendar.today == history.calendar.monday) {
+        Text("—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Итог появится завтра", color = scheme.onSurfaceVariant)
+    } else if (deficit == null) {
         Text(when {
             week.foodDays == 0 -> "За неделю нет записей еды"
             !history.hasProfile -> "Заполните анкету, чтобы считать дефицит"
@@ -79,20 +88,15 @@ private fun WeekOverview(history: DeficitHistory) {
         WeekEnergy(deficit, week.fatGrams)
     }
 
-    WeekCalendar(history.calendar, height = 22.dp) { date ->
-        val day = days[date]
-        val value = day?.deficit
-        when {
-            date == history.calendar.today -> WeekCalendarCell("день не завершён", Color.Transparent)
-            date > history.calendar.today -> WeekCalendarCell("будущий день", Color.Transparent)
-            day?.eaten == null -> WeekCalendarCell("нет записей еды", scheme.surfaceContainerHighest)
-            value == null -> WeekCalendarCell("дефицит неизвестен", scheme.surfaceContainerHighest)
-            else -> {
-                val status = if (value.signum() == 0) "баланс, 0 ккал"
-                    else "${value.balanceLabel().lowercase()} ${value.balanceAmount()} ккал"
-                val color = if (value.signum() == 0) scheme.outline else balanceColor(value)
-                WeekCalendarCell(status, color)
-            }
+    val calendar = history.calendar
+    if (showMondayHint) {
+        PeriodCalendar(ProfilePeriod.WEEK, ProfileWindow(calendar.monday, calendar.dates.last()), calendar.today,
+            shortDates = true) { date -> DeficitCalendarCell(date, calendar.today, days[date], signed = true) }
+    } else {
+        WeekCalendar(calendar, height = 22.dp) { date ->
+            val cell = if (date > calendar.today) PeriodCalendarCell("будущий день", Color.Transparent)
+                else DeficitCalendarCell(date, calendar.today, days[date], signed = true)
+            WeekCalendarCell(cell.status, cell.color)
         }
     }
 
@@ -160,10 +164,10 @@ private fun WeekTile(title: String, accent: Color, modifier: Modifier, content: 
     }
 }
 
-internal data class WeekCalendarCell(val status: String, val color: Color)
+private data class WeekCalendarCell(val status: String, val color: Color)
 
 @Composable
-internal fun WeekCalendar(
+private fun WeekCalendar(
     week: CalendarWeek,
     height: Dp,
     cell: @Composable (LocalDate) -> WeekCalendarCell,
@@ -200,20 +204,36 @@ internal fun WeekCalendar(
     }
 }
 
+@Composable
+internal fun DeficitCalendarCell(date: LocalDate, today: LocalDate, day: DeficitDay?, signed: Boolean = false): PeriodCalendarCell {
+    val scheme = MaterialTheme.colorScheme
+    val value = day?.deficit
+    return when {
+        date == today -> PeriodCalendarCell("день не завершён", Color.Transparent)
+        day?.eaten == null -> PeriodCalendarCell("нет записей еды", scheme.surfaceContainerHighest)
+        value == null -> PeriodCalendarCell("дефицит неизвестен", scheme.surfaceContainerHighest)
+        value.signum() == 0 -> PeriodCalendarCell("баланс, 0 ккал", scheme.outline)
+        else -> {
+            val amount = if (signed) value.balanceAmount() else value.abs().ringNumber()
+            PeriodCalendarCell("${value.balanceLabel().lowercase()} $amount ккал", balanceColor(value))
+        }
+    }
+}
+
 private fun BigDecimal.balanceLabel() = when (signum()) {
     1 -> "Дефицит"
     -1 -> "Профицит"
     else -> "Баланс"
 }
 
-private fun BigDecimal.balanceAmount() = when (signum()) {
+internal fun BigDecimal.balanceAmount() = when (signum()) {
     1 -> "−${ringNumber()}"
     -1 -> "+${abs().ringNumber()}"
     else -> "0"
 }
 
 @Composable
-private fun balanceColor(deficit: BigDecimal): Color = when (deficit.signum()) {
+internal fun balanceColor(deficit: BigDecimal): Color = when (deficit.signum()) {
     1 -> LocalNutrientColors.current.kcal
     -1 -> if (LocalDiaryDark.current) Color(0xFFF3A07A) else Color(0xFFAD4D30)
     else -> MaterialTheme.colorScheme.onSurface

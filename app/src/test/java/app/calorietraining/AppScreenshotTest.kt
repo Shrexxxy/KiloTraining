@@ -97,7 +97,7 @@ class AppScreenshotTest {
         if (tab == "Настройки") ui.onNodeWithContentDescription("Настройки").performClick()
         val ready = when (tab) {
             "Главная" -> if (live) "Идёт тренировка" else "Последняя тренировка"
-            "Профиль" -> "Калории по дням"
+            "Профиль" -> "Дефицит"
             "Настройки" -> "Сервер продуктов"
             else -> "Завтрак"
         }

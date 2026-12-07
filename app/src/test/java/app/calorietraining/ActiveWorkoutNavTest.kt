@@ -101,13 +101,30 @@ class ActiveWorkoutNavTest {
         ui.onNodeWithText("1 ч 05 мин").assertExists()
     }
 
-    @Test fun onlyContinueButtonOpensLiveWorkout() {
-        val opened = mutableListOf<Workout?>()
-        showHome(stateWith(live())) { opened += it }
-        val announcement = ui.onNodeWithText("Идёт тренировка", useUnmergedTree = true)
-        announcement.assert(!hasClickAction() and !hasAnyAncestor(hasClickAction()))
-        ui.onNodeWithText("Продолжить").performScrollTo().assertHasClickAction().performClick()
-        assertEquals(listOf(1L), opened.map { it?.id })
+    @Test fun activeWorkoutBlockAndContinueOpenWorkoutWhileCardOpensProfile() {
+        val opened = mutableListOf<Long?>()
+        val anchors = mutableListOf<ProfileAnchor>()
+        ui.setContent {
+            DiaryTheme(ThemeMode.DARK) {
+                DiaryBackground(home = true) {
+                    HomeScreen(app, stateWith(live()), {}, { _, _ -> }, { opened += it?.id },
+                        openProfile = { anchors += it })
+                }
+            }
+        }
+        ui.onNodeWithText("Идёт тренировка", useUnmergedTree = true)
+            .performScrollTo().performTouchInput { click() }
+        assertEquals(listOf(1L), opened)
+        assertTrue(anchors.isEmpty())
+
+        ui.onNodeWithText("Продолжить").performScrollTo().assertHasClickAction().performTouchInput { click() }
+        assertEquals(listOf(1L, 1L), opened)
+        assertTrue(anchors.isEmpty())
+
+        ui.onNodeWithText("Тренировка", useUnmergedTree = true)
+            .performScrollTo().performTouchInput { click() }
+        assertEquals(listOf(ProfileAnchor.WORKOUTS), anchors)
+        assertEquals(listOf(1L, 1L), opened)
     }
 
     private fun showNav(fontScale: Float = 1f, state: () -> WorkoutState) {

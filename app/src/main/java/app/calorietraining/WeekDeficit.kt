@@ -30,9 +30,7 @@ internal data class DeficitTotals(
 )
 
 internal data class CalendarWeek(val today: LocalDate) {
-    val monday: LocalDate = today.with(previousOrSame(MONDAY)).let {
-        if (it == today) it.minusWeeks(1) else it
-    }
+    val monday: LocalDate = today.with(previousOrSame(MONDAY))
     val dates: List<LocalDate> = (0L..6L).map(monday::plusDays)
 }
 
@@ -52,11 +50,25 @@ internal fun calculateDeficitHistory(
     goals: Map<LocalDate, DailyGoals>,
     workouts: Map<LocalDate, List<Workout>>,
 ): DeficitHistory {
+    val days = calculateDeficitDays(finishedDays(today), profile, weights, food, goals, workouts)
+    val calendar = CalendarWeek(today)
+    return DeficitHistory(profile != null, calendar, days,
+        days.filter { it.day in calendar.dates }.totals(), days.totals())
+}
+
+internal fun calculateDeficitDays(
+    dates: List<LocalDate>,
+    profile: UserProfile?,
+    weights: List<Measurement>,
+    food: Map<LocalDate, List<FoodEntry>>,
+    goals: Map<LocalDate, DailyGoals>,
+    workouts: Map<LocalDate, List<Workout>> = emptyMap(),
+): List<DeficitDay> {
     val measurements = weights.mapNotNull { measurement ->
         val weight = measurement.weight.amount()?.toDouble()?.takeIf { it.isFinite() && it > 0 }
         weight?.let { Triple(measurement.day, it, measurement.fat.amount()?.toDouble()) }
     }.sortedBy { it.first }
-    val days = finishedDays(today).map { day ->
+    return dates.map { day ->
         val measured = measurements.lastOrNull { it.first <= day }
         val maintenance = if (profile != null && measured != null) {
             calculateGoals(GoalInput(profile.sex, profile.birthYear, profile.heightCm,
@@ -74,9 +86,6 @@ internal fun calculateDeficitHistory(
         DeficitDay(day, eaten, maintenance, deficit, protein,
             goals[day]?.macros?.protein?.takeIf { eaten != null }, workoutCalories)
     }
-    val calendar = CalendarWeek(today)
-    return DeficitHistory(profile != null, calendar, days,
-        days.filter { it.day in calendar.dates }.totals(), days.totals())
 }
 
 internal fun finishedDays(today: LocalDate): List<LocalDate> = (1L..30L).map(today::minusDays)
@@ -90,7 +99,7 @@ private fun Workout.workCalories(weight: Double): Double {
     return 6 * weight * seconds / 3600
 }
 
-private fun List<DeficitDay>.totals(): DeficitTotals {
+internal fun List<DeficitDay>.totals(): DeficitTotals {
     val deficit = mapNotNull { it.deficit }.takeIf { it.isNotEmpty() }?.sumOf { it }
     val fat = deficit?.takeIf { it.signum() != 0 }
         ?.let { (it.abs().toDouble() * 100 / KCAL_PER_KILOGRAM_OF_FAT).roundToInt() * 10 * it.signum() }

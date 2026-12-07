@@ -2,6 +2,7 @@ package app.calorietraining
 
 import android.app.Application
 import android.database.SQLException
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -56,6 +57,7 @@ internal fun HomeScreen(
     openWorkout: (Workout?) -> Unit,
     home: HomeData = remember { HomeData() },
     onWeightGoalApplied: () -> Unit = {},
+    openProfile: (ProfileAnchor) -> Unit = {},
 ) {
     val clock = workout.clock
     val today = produceState(LocalDate.now(clock), clock) {
@@ -122,8 +124,8 @@ internal fun HomeScreen(
                     attempt++
                 })
             }
-            TrainingCard(calendar, workout, openWorkout)
-            history?.let { WeekCard(it) }
+            TrainingCard(calendar, workout, openWorkout) { openProfile(ProfileAnchor.WORKOUTS) }
+            history?.let { WeekCard(it) { openProfile(ProfileAnchor.DEFICIT) } }
             DelayedProgress(!loadError && home.nutrition == null)
             if (loadError) {
                 Text("Не удалось загрузить сводку", color = MaterialTheme.colorScheme.error)
@@ -151,7 +153,9 @@ internal fun HomeScreen(
 }
 
 @Composable
-private fun TrainingCard(calendar: CalendarWeek, workout: WorkoutState, openWorkout: (Workout?) -> Unit) {
+private fun TrainingCard(
+    calendar: CalendarWeek, workout: WorkoutState, openWorkout: (Workout?) -> Unit, openProfile: () -> Unit,
+) {
     val accent = diaryAccents(LocalDiaryDark.current, training = true).workout
     val scheme = MaterialTheme.colorScheme
     val active = workout.activeWorkout
@@ -163,9 +167,9 @@ private fun TrainingCard(calendar: CalendarWeek, workout: WorkoutState, openWork
         completed.filter { it.day in calendar.dates }.groupingBy(Workout::day).eachCount()
     }
     val last = completed.maxOfOrNull { it.day }
-    KiloCard(Modifier.fillMaxWidth()) {
+    KiloCard(Modifier.fillMaxWidth(), onClick = openProfile) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            WeekHeading("Тренировка", calendar.dateRange())
+            WeekHeading("Тренировка", calendar.dateRange(), navigates = true)
             if (!workout.busy || completed.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(week.values.sum().toString(), style = MaterialTheme.typography.headlineMedium,
@@ -176,22 +180,15 @@ private fun TrainingCard(calendar: CalendarWeek, workout: WorkoutState, openWork
                     }
                 }
             }
-            WeekCalendar(calendar, height = 26.dp) { date ->
+            PeriodCalendar(ProfilePeriod.WEEK, ProfileWindow(calendar.monday, calendar.dates.last()),
+                calendar.today, weekHeight = 26.dp, shortDates = true) { date ->
                 val count = week[date] ?: 0
                 val fill = when {
                     count > 0 -> accent
                     date >= calendar.today -> Color.Transparent
                     else -> scheme.surfaceContainerHighest
                 }
-                val status = when {
-                    date > calendar.today -> "будущий день"
-                    count == 0 -> "тренировок нет"
-                    count % 100 in 11..14 -> "$count тренировок"
-                    count % 10 == 1 -> "$count тренировка"
-                    count % 10 in 2..4 -> "$count тренировки"
-                    else -> "$count тренировок"
-                }
-                WeekCalendarCell(status, fill)
+                PeriodCalendarCell(workoutDayStatus(count), fill)
             }
             if (last != null) {
                 Text("Последняя тренировка: ${last.caption()}", style = MaterialTheme.typography.bodySmall,
@@ -221,21 +218,23 @@ private fun ActiveWorkoutDetails(active: Workout, clock: Clock, accent: Color, o
             delay((60 - seconds % 60) * 1000)
         }
     }
-    HorizontalDivider()
-    Text("Идёт тренировка", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        Column {
-            Text(elapsedCaption(minutes), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("время", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HorizontalDivider()
+        Text("Идёт тренировка", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column {
+                Text(elapsedCaption(minutes), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("время", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column {
+                Text("${active.sets.count { !it.planned }}/${active.sets.size}",
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("подходы", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        Column {
-            Text("${active.sets.count { !it.planned }}/${active.sets.size}",
-                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("подходы", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        GlassButton(onOpen, accent, Modifier.fillMaxWidth(), style = GlassButtonStyle.Liquid) {
+            Text("Продолжить")
         }
-    }
-    GlassButton(onOpen, accent, Modifier.fillMaxWidth(), style = GlassButtonStyle.Liquid) {
-        Text("Продолжить")
     }
 }
 

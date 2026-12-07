@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import java.time.Clock
 import java.time.LocalDate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
@@ -49,7 +50,11 @@ private fun Modifier.navigationContentFade(navigationHeight: () -> Int): Modifie
 
 /** Показывает разделы дневника и открывает настройки из профиля. */
 @Composable
-fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
+fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) =
+    DiaryApp(mode, remember { Clock.systemDefaultZone() }, onThemeChange)
+
+@Composable
+internal fun DiaryApp(mode: ThemeMode, clock: Clock, onThemeChange: (ThemeMode) -> Unit) {
     var tab by rememberSaveable { mutableStateOf("Главная") }
     // Вкладки «История» больше нет: сохранённое значение с неё ведёт на Главную.
     if (tab !in setOf("Главная", "Питание", "Тренировки", "Профиль")) tab = "Главная"
@@ -106,7 +111,7 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
             food.onEvent(FoodEvent.Day(foodState.day))
         }
     }
-    val workout: WorkoutViewModel = viewModel(key = "workout-${backupState.revision}") { WorkoutViewModel(app) }
+    val workout: WorkoutViewModel = viewModel(key = "workout-${backupState.revision}") { WorkoutViewModel(app, clock) }
     val workoutState by workout.uiState.collectAsStateWithLifecycle()
     val editing = when (tab) {
         "Тренировки" -> workoutState.draft != null
@@ -117,7 +122,9 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     var requestedDay by rememberSaveable { mutableStateOf<String?>(null) }
     // Питание пропускает события во время загрузки, поэтому запрос ждёт, пока оно освободится.
     var requestedMeal by rememberSaveable { mutableStateOf<Meal?>(null) }
+    var profileAnchor by rememberSaveable { mutableStateOf<ProfileAnchor?>(null) }
     fun selectTab(title: String) {
+        profileAnchor = null
         requestedDay = null
         requestedMeal = null
         tab = title
@@ -141,7 +148,7 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     }
     if (showingSettings) {
         DiaryBackground {
-            val model: ProfileViewModel = viewModel(key = "profile-" + revision) { ProfileViewModel(app) }
+            val model: ProfileViewModel = viewModel(key = "profile-" + revision) { ProfileViewModel(app, clock) }
             SettingsScreen(model, mode, onThemeChange,
                 onBackup = { copying = true }, onBack = { showingSettings = false },
                 photoProgress = backupState.photoProgress)
@@ -178,8 +185,9 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                     WorkoutContent(workoutState, workout::event)
                 }
                 else if (tab == "Профиль") ProfileScreen(
-                    viewModel(key = "profile-$revision") { ProfileViewModel(app) }, { showingSettings = true },
+                    viewModel(key = "profile-$revision") { ProfileViewModel(app, clock) }, { showingSettings = true },
                     onboardingData.profile, onboardingData.measurement,
+                    anchor = profileAnchor, onAnchorReached = { profileAnchor = null },
                     onRecalculate = { measurement ->
                         questionnaireWeight = measurement
                         questionnaire = true
@@ -187,6 +195,10 @@ fun DiaryApp(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                 )
                 else if (tab == "Главная") HomeScreen(app, workoutState, home = home,
                     onWeightGoalApplied = { refreshWeightGoal = true },
+                    openProfile = { anchor ->
+                        selectTab("Профиль")
+                        profileAnchor = anchor
+                    },
                     openNutrition = { day ->
                         selectTab("Питание")
                         requestedDay = day.toString()

@@ -166,7 +166,7 @@ class FoodDaySwipeTest {
         for ((tab, ready) in listOf(
             "Главная" to "Добавить приём пищи",
             "Тренировки" to "Начать тренировку",
-            "Профиль" to "Калории по дням",
+            "Профиль" to "Дефицит",
         )) {
             val item = hasText(tab) and isSelectable()
             ui.onNode(item).performClick()
