@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -38,6 +39,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -94,7 +97,7 @@ internal fun rememberWorkoutSummary(workout: Workout, workouts: List<Workout>): 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WorkoutSummaryPreview(workout: Workout, summary: WorkoutSummaryData, onOpen: () -> Unit) {
-    TintedGlassCard(LocalDiaryAccents.current.workout) {
+    KiloCard {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.width(116.dp)) { SummaryMuscles(summary.muscles, 76.dp, showCaptions = false) }
@@ -131,15 +134,16 @@ internal fun WorkoutSummaryDialog(
     var shown by rememberSaveable { mutableIntStateOf(0) }
     fun show(page: Int) { scope.launch { pager.animateScrollToPage(page) } }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    // Окно рисуется под системными панелями: градиент идёт под строку состояния и жестовую панель.
+    val properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    Dialog(onDismissRequest = onClose, properties = properties) {
         CompositionLocalProvider(LocalDensity provides density) {
-            val comparison = pager.currentPage == 1
             Surface(
-                Modifier.fillMaxSize().then(if (comparison) Modifier.trainingBackdrop(LocalDiaryDark.current) else Modifier),
-                color = if (comparison) Color.Transparent else MaterialTheme.colorScheme.surface,
+                Modifier.fillMaxSize().testTag("summary-backdrop").trainingBackdrop(LocalDiaryDark.current),
+                color = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
-                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
                     Box(Modifier.fillMaxWidth().height(52.dp)) {
                         Row(Modifier.align(Alignment.Center)) {
                             repeat(pager.pageCount) { page ->
@@ -158,7 +162,7 @@ internal fun WorkoutSummaryDialog(
                             Icon(painterResource(R.drawable.ic_close), "Закрыть")
                         }
                     }
-                    HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
+                    HorizontalPager(state = pager, modifier = Modifier.weight(1f).testTag("summary-pager")) { page ->
                         val blocks = when (page) {
                             0 -> overviewBlocks(workout, summary.muscles)
                             1 -> comparisonBlocks(summary, if (workout.day == today) "Сегодня" else workout.day.caption())
@@ -188,6 +192,9 @@ internal fun WorkoutSummaryDialog(
 
 private typealias SummaryBlock = @Composable (Float) -> Unit
 
+/** Размер области слайда: блоки подбирают по нему высоту, чтобы занять экран. */
+private val LocalSummaryPage = compositionLocalOf { DpSize(360.dp, 600.dp) }
+
 @Composable
 private fun SummaryPage(blocks: List<SummaryBlock>, active: Boolean, shown: Boolean, onShown: () -> Unit) {
     val progress = remember { Animatable(if (shown) 1f else 0f) }
@@ -201,15 +208,19 @@ private fun SummaryPage(blocks: List<SummaryBlock>, active: Boolean, shown: Bool
             progress.animateTo(1f, tween(duration, easing = LinearEasing))
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        blocks.forEachIndexed { index, block ->
-            val fraction = ((progress.value * duration - index * advance) / entrance).coerceIn(0f, 1f)
-            val eased = LinearOutSlowInEasing.transform(fraction)
-            Box(Modifier.fillMaxWidth().graphicsLayer {
-                alpha = eased
-                translationY = (1f - eased) * 14.dp.toPx()
-            }) { block(eased) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalSummaryPage provides DpSize(maxWidth, maxHeight)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                blocks.forEachIndexed { index, block ->
+                    val fraction = ((progress.value * duration - index * advance) / entrance).coerceIn(0f, 1f)
+                    val eased = LinearOutSlowInEasing.transform(fraction)
+                    Box(Modifier.fillMaxWidth().graphicsLayer {
+                        alpha = eased
+                        translationY = (1f - eased) * 14.dp.toPx()
+                    }) { block(eased) }
+                }
+            }
         }
     }
 }
@@ -232,7 +243,13 @@ private fun overviewBlocks(workout: Workout, muscles: MuscleLoad): List<SummaryB
     {
         OverviewMetrics(workout)
     },
-    { SummaryMuscles(muscles, if (LocalDensity.current.fontScale > 1.4f) 145.dp else 210.dp) },
+    {
+        val page = LocalSummaryPage.current
+        // Фигура 1:2 не выше, чем позволяет ширина половины слайда; остальное отдано шапке и сводке.
+        val byWidth = (page.width - 8.dp) / 2 * (978f / 487f)
+        val height = if (LocalDensity.current.fontScale > 1.4f) 145.dp else min(page.height - 250.dp, byWidth).coerceAtLeast(210.dp)
+        SummaryMuscles(muscles, height, zoomable = true)
+    },
 )
 
 @Composable
@@ -242,14 +259,15 @@ private fun OverviewMetrics(workout: Workout) {
         "Подходы" to workout.sets.count { it.isWorkingSet() }.toString(),
         "Объём" to "${workout.workingVolume().groupedNumber()} кг",
     )
-    TintedGlassCard(LocalDiaryAccents.current.workout) {
+    KiloCard {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
             if (maxWidth >= 280.dp && LocalDensity.current.fontScale <= 1.4f) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     values.forEach { (label, value) ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             SecondaryText(label)
-                            Text(value, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -270,13 +288,14 @@ private fun SummaryMetric(label: String, value: String) {
 }
 
 @Composable
-private fun SummaryMuscles(load: MuscleLoad, height: Dp, showCaptions: Boolean = true) {
+private fun SummaryMuscles(load: MuscleLoad, height: Dp, showCaptions: Boolean = true, zoomable: Boolean = false) {
     val accent = LocalDiaryAccents.current.workout
     val shown = load.scores.filterKeys { it in load.primary }
     val maximum = shown.values.maxOrNull()?.toFloat() ?: 1f
     val names = shown.entries.sortedByDescending { it.value }
         .joinToString { (muscle, score) -> "${muscle.label} ${score.display()}" }
-    MuscleDiagram("Нагрузка мышц за тренировку: $names", figureHeight = height, showCaptions = showCaptions) { muscle ->
+    MuscleDiagram("Нагрузка мышц за тренировку: $names", figureHeight = height, showCaptions = showCaptions,
+        zoomable = zoomable) { muscle ->
         shown[muscle]?.let { accent.copy(alpha = 0.25f + 0.75f * it.toFloat() / maximum) } ?: Color.Transparent
     }
 }
@@ -342,7 +361,7 @@ private fun ComparisonCard(comparison: ExerciseComparison, currentDayLabel: Stri
 }
 
 @Composable
-private fun ResultLabel(label: String, result: ExerciseResult) {
+private fun ResultLabel(label: String, result: ExerciseResult, style: TextStyle = MaterialTheme.typography.labelMedium) {
     val accents = baseAccents(LocalDiaryDark.current)
     val color = when (result) {
         ExerciseResult.Better -> accents.protein
@@ -350,32 +369,45 @@ private fun ResultLabel(label: String, result: ExerciseResult) {
         ExerciseResult.Equal, ExerciseResult.First -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Text(label, Modifier.background(color.copy(alpha = .12f), RoundedCornerShape(8.dp)).padding(6.dp, 3.dp),
-        color = color, style = MaterialTheme.typography.labelMedium)
+        color = color, style = style)
 }
 
 private fun volumeBlocks(workout: Workout, summary: WorkoutSummaryData, today: LocalDate): List<SummaryBlock> = buildList {
     add { SummaryHeading("Общий объём") }
-    add { Text("${workout.workingVolume().groupedNumber()} кг", style = MaterialTheme.typography.headlineLarge) }
+    add { Text("${workout.workingVolume().groupedNumber()} кг", style = MaterialTheme.typography.displayMedium,
+        fontWeight = FontWeight.Bold) }
     val history = summary.volumeHistory
     if (history.isNotEmpty()) {
         val previous = history[history.lastIndex - 1]
         val delta = workout.workingVolume() - previous.workingVolume()
         add {
             val day = previous.day.caption()
+            val big = MaterialTheme.typography.titleSmall
             when (delta.signum()) {
-                1 -> ResultLabel("На ${delta.groupedNumber()} кг больше, чем $day", ExerciseResult.Better)
-                -1 -> ResultLabel("На ${delta.abs().groupedNumber()} кг меньше, чем $day", ExerciseResult.Lower)
-                else -> ResultLabel("Столько же, сколько $day", ExerciseResult.Equal)
+                1 -> ResultLabel("На ${delta.groupedNumber()} кг больше, чем $day", ExerciseResult.Better, big)
+                -1 -> ResultLabel("На ${delta.abs().groupedNumber()} кг меньше, чем $day", ExerciseResult.Lower, big)
+                else -> ResultLabel("Столько же, сколько $day", ExerciseResult.Equal, big)
             }
         }
         add { progress -> VolumeBars(history, today, progress) }
         add { SecondaryText("Тренировки «${workout.title}»") }
     }
     summary.records.forEach { record ->
-        add {
-            TintedGlassCard(LocalDiaryAccents.current.workout) {
-                Text("Рекорд: $record", Modifier.fillMaxWidth().padding(12.dp), fontWeight = FontWeight.SemiBold)
-            }
+        add { RecordCard(record) }
+    }
+}
+
+/** Рекорд «название вес × повторы»: вес с повторами на отдельной строке и без переноса внутри. */
+@Composable
+private fun RecordCard(record: String) {
+    val split = Regex("^(.*) (\\S+ кг|своё тело) × (\\S+)$").matchEntire(record)
+    val name = split?.groupValues?.get(1) ?: record
+    val result = split?.let { "${it.groupValues[2]} × ${it.groupValues[3]}".replace(' ', '\u00A0') }
+    KiloCard {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            SecondaryText("Рекорд")
+            Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            result?.let { Text(it, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
         }
     }
 }
@@ -387,8 +419,9 @@ private fun VolumeBars(workouts: List<Workout>, today: LocalDate, progress: Floa
     val volumes = remember(workouts) { workouts.map { it.workingVolume() } }
     val max = volumes.max().toFloat().coerceAtLeast(1f)
     val color = LocalDiaryAccents.current.workout
-    TintedGlassCard(color) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val barsHeight = (LocalSummaryPage.current.height - 380.dp).coerceIn(120.dp, 220.dp)
+    KiloCard {
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             workouts.forEachIndexed { index, workout ->
                 val latest = index == workouts.lastIndex
                 val showToday = latest && workout.day == today
@@ -397,12 +430,12 @@ private fun VolumeBars(workouts: List<Workout>, today: LocalDate, progress: Floa
                 val spokenDate = if (showToday) "Сегодня, $date" else date
                 Column(Modifier.weight(1f).semantics { contentDescription = "$spokenDate · ${volumes[index].groupedNumber()} кг" },
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.height(120.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                        Box(Modifier.fillMaxWidth().height((120 * volumes[index].toFloat() / max).coerceAtLeast(2f).dp)
+                    Box(Modifier.height(barsHeight).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxWidth().height(barsHeight * (volumes[index].toFloat() / max).coerceAtLeast(.02f))
                             .graphicsLayer { scaleY = progress; transformOrigin = TransformOrigin(.5f, 1f) }
                             .background(color.copy(alpha = if (latest) 1f else .35f), RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp)))
                     }
-                    Text(label, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.labelSmall,
+                    Text(label, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 }
             }
@@ -413,15 +446,33 @@ private fun VolumeBars(workouts: List<Workout>, today: LocalDate, progress: Floa
 private fun nextBlocks(workout: Workout, onSave: () -> Unit, onRepeat: () -> Unit): List<SummaryBlock> = listOf(
     { SummaryHeading("Что дальше") },
     {
-        GlassTonalButton(onClick = onSave, enabled = workout.sets.isNotEmpty(), modifier = Modifier.fillMaxWidth(),
-            contentPadding = ButtonDefaults.ContentPadding) { Text("Сохранить как шаблон") }
+        NextAction("Сохранить как шаблон", "Заготовка для будущих тренировок", workout.sets.isNotEmpty(), onSave) {
+            Icon(painterResource(R.drawable.ic_exercise_catalog), null, Modifier.size(32.dp))
+        }
     },
     {
-        OutlinedButton(onClick = onRepeat, enabled = workout.sets.any { !it.planned }, modifier = Modifier.fillMaxWidth()) {
-            Text("Повторить в другой день")
+        NextAction("Повторить в другой день", "Те же упражнения на новую дату", workout.sets.any { !it.planned }, onRepeat) {
+            WorkoutDetailIcon(WorkoutDetailSymbol.Date, iconSize = 32.dp)
         }
     },
 )
+
+/** Крупная карточка-действие слайда «Что дальше»: на всю ширину, без обводки. */
+@Composable
+private fun NextAction(title: String, hint: String, enabled: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    val height = ((LocalSummaryPage.current.height - 120.dp) / 2).coerceIn(96.dp, 160.dp)
+    KiloCard(Modifier.fillMaxWidth().heightIn(min = height).testTag("summary-action-$title"), onClick = onClick, enabled = enabled) {
+        Row(Modifier.fillMaxWidth().heightIn(min = height).padding(20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(56.dp).background(LocalDiaryAccents.current.workout.copy(alpha = .16f), CircleShape),
+                contentAlignment = Alignment.Center) { icon() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                SecondaryText(hint)
+            }
+        }
+    }
+}
 
 @Composable
 private fun SummaryHeading(text: String) {
@@ -462,9 +513,9 @@ internal fun WorkoutDetailRow(
 }
 
 @Composable
-internal fun WorkoutDetailIcon(symbol: WorkoutDetailSymbol, description: String? = null) {
+internal fun WorkoutDetailIcon(symbol: WorkoutDetailSymbol, description: String? = null, iconSize: Dp = 22.dp) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Canvas(Modifier.size(22.dp).then(if (description == null) Modifier else Modifier.semantics { contentDescription = description })) {
+    Canvas(Modifier.size(iconSize).then(if (description == null) Modifier else Modifier.semantics { contentDescription = description })) {
         val u = size.width / 24f
         fun point(x: Int, y: Int) = Offset(x * u, y * u)
         fun line(x: Int, y: Int, x2: Int, y2: Int) =
