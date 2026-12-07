@@ -199,6 +199,7 @@ class MealsScreenTest {
     @Test fun m4BarcodeFromDinner() {
         seed { saveMyProduct(MyProduct(name = "Йогурт", barcode = "12345678", energy = "120")) }
         add(Meal.DINNER)
+        ui.grantCameraPermission()
         ui.onNodeWithContentDescription("Сканировать штрихкод").performClick()
         ui.deliverScan("12345678")
         waitFor("Вес порции, г")

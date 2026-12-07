@@ -23,6 +23,7 @@ class MvpScreenTest {
         node("Питание").performClick()
         waitText("Завтрак")
         ui.addInMeal(Meal.BREAKFAST)
+        ui.grantCameraPermission()
         ui.onNodeWithContentDescription("Сканировать штрихкод").performClick()
         ui.awaitUntil(10_000) { org.robolectric.Shadows.shadowOf(ui.activity).peekNextStartedActivityForResult() != null }
         val intent = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivityForResult.intent
@@ -39,6 +40,7 @@ class MvpScreenTest {
         node("Питание").performClick()
         waitText("Завтрак")
         ui.addInMeal(Meal.BREAKFAST)
+        ui.grantCameraPermission()
         ui.onNodeWithContentDescription("Сканировать штрихкод").performClick()
         ui.awaitUntil(10_000) { org.robolectric.Shadows.shadowOf(ui.activity).peekNextStartedActivityForResult() != null }
         val started = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivityForResult
@@ -51,6 +53,7 @@ class MvpScreenTest {
         waitText("Завтрак")
         FoodStore(ui.activity.application).use { it.cacheProduct("12345678",Product("Йогурт","120")) }
         ui.addInMeal(Meal.BREAKFAST)
+        ui.grantCameraPermission()
         ui.onNodeWithContentDescription("Сканировать штрихкод").performClick()
         ui.deliverScan("12345678")
         waitText("Вес порции, г")

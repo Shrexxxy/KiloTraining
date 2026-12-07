@@ -16,3 +16,7 @@ internal fun AndroidComposeTestRule<*, out ComponentActivity>.deliverScan(code: 
             if (code == null) Activity.RESULT_CANCELED else Activity.RESULT_OK, data)
     }
 }
+
+internal fun AndroidComposeTestRule<*, out ComponentActivity>.grantCameraPermission() {
+    shadowOf(activity.application).grantPermissions(android.Manifest.permission.CAMERA)
+}
