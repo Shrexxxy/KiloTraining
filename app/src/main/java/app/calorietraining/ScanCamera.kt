@@ -69,6 +69,7 @@ internal fun ScanCamera(busy: Boolean, onEvent: (FoodEvent) -> Unit): Boolean {
         })
     }
     var step by rememberSaveable { mutableStateOf(ScanStep.START) }
+    var pausedDuringRequest by rememberSaveable { mutableStateOf(false) }
     fun hasPermission() = activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
     fun openCamera() {
         if (step == ScanStep.OPENED) return
@@ -82,9 +83,9 @@ internal fun ScanCamera(busy: Boolean, onEvent: (FoodEvent) -> Unit): Boolean {
         if (granted && hasPermission()) {
             openCamera()
         } else {
-            // Android может вернуть false для rationale и до первого отказа, и после окончательного.
             val alreadyDenied = preferences.getBoolean("denied", false)
-            step = if (!alreadyDenied || activity.shouldShowRequestPermissionRationale(permission)) {
+            val showRationale = activity.shouldShowRequestPermissionRationale(permission)
+            step = if (showRationale || (pausedDuringRequest && !alreadyDenied)) {
                 ScanStep.RETRY
             } else {
                 ScanStep.SETTINGS
@@ -92,13 +93,20 @@ internal fun ScanCamera(busy: Boolean, onEvent: (FoodEvent) -> Unit): Boolean {
             preferences.edit().putBoolean("denied", true).apply()
         }
     }
+    fun launchPermissionRequest(nextStep: ScanStep) {
+        pausedDuringRequest = false
+        step = nextStep
+        request.launch(permission)
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        // Системный диалог ставит Activity на паузу, а автоматический отказ — нет.
+        if (step == ScanStep.REQUESTING || step == ScanStep.RETRYING) pausedDuringRequest = true
+    }
     LaunchedEffect(Unit) {
         if (step == ScanStep.START) {
             if (hasPermission()) openCamera()
-            else {
-                step = ScanStep.REQUESTING
-                request.launch(permission)
-            }
+            else launchPermissionRequest(ScanStep.REQUESTING)
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -115,8 +123,7 @@ internal fun ScanCamera(busy: Boolean, onEvent: (FoodEvent) -> Unit): Boolean {
             if (settings) {
                 activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${activity.packageName}".toUri()))
             } else if (step == ScanStep.RETRY) {
-                step = ScanStep.RETRYING
-                request.launch(permission)
+                launchPermissionRequest(ScanStep.RETRYING)
             }
         },
         onBarcode = { onEvent(FoodEvent.Barcode(it)) },
@@ -142,7 +149,7 @@ private fun CameraDeniedScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("Чтобы сканировать штрихкод, разрешите приложению доступ к камере. Можно ввести цифры штрихкода вручную")
-                OutlinedButton(onClick = onPermission, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onPermission, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                     Text(if (settings) "Открыть настройки" else "Разрешить доступ")
                 }
                 DiaryTextField(
@@ -162,7 +169,7 @@ private fun CameraDeniedScreen(
                         { Text("Проверьте цифры штрихкода") }
                     } else null,
                 )
-                Button(
+                OutlinedButton(
                     onClick = {
                         invalid = !validBarcode(barcode)
                         if (!invalid) onBarcode(barcode)

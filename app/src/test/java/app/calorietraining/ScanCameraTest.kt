@@ -3,18 +3,20 @@ package app.calorietraining
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
 import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
-import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
@@ -74,11 +76,32 @@ class ScanCameraTest {
         ui.onNodeWithContentDescription("Назад").assertIsDisplayed().assertHasClickAction()
         ui.onNodeWithText("Разрешить доступ").assertIsDisplayed()
         barcodeField().assertIsDisplayed()
-        screenshot.captureScreen("scan-camera-denied-light.png").recycle()
+        val light = captureButtonFills(dark = false)
         ui.runOnIdle { theme.value = ThemeMode.DARK }
-        screenshot.captureScreen("scan-camera-denied-dark.png").recycle()
+        val dark = captureButtonFills(dark = true)
         ui.onNodeWithContentDescription("Назад").performClick()
         ui.onNodeWithText(title).assertIsDisplayed()
+        assertEquals("Заливка кнопок доступа и поиска в светлой теме", listOf(true, false), light)
+        assertEquals("Заливка кнопок доступа и поиска в тёмной теме", listOf(true, false), dark)
+    }
+
+    @Test fun denialWithoutDialogImmediatelyOffersSettings() {
+        showAddFood(granted = false)
+        val preferences = app.getSharedPreferences("camera_permission", Activity.MODE_PRIVATE)
+        assertTrue(!preferences.contains("denied"))
+
+        ui.onNodeWithContentDescription("Сканировать штрихкод").performClick()
+        respond(permissionRequest().requestCode, granted = false, rationale = false)
+
+        ui.onNodeWithText("Открыть настройки").assertIsDisplayed()
+        assertTrue(preferences.getBoolean("denied", false))
+        assertEquals(0, launches)
+    }
+
+    @Test fun firstDenialInDialogWithRationaleOffersRetry() {
+        showAddFood(granted = false)
+        denyFirstRequest(rationale = true)
+        ui.onNodeWithText("Разрешить доступ").assertIsDisplayed().assertHasClickAction()
     }
 
     @Test fun validManualBarcodeOpensProductFromTheSameLookup() {
@@ -115,7 +138,7 @@ class ScanCameraTest {
         ui.onNodeWithText("Разрешить доступ").performClick()
         val second = permissionRequest()
         assertNotSame(first, second)
-        respond(second.requestCode, granted = false, rationale = false)
+        denyInDialog(second.requestCode, rationale = false)
         ui.onNodeWithText("Открыть настройки").assertIsDisplayed().performClick()
         val intent = requireNotNull(shadowOf(app).nextStartedActivity)
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
@@ -149,6 +172,24 @@ class ScanCameraTest {
 
     private fun barcodeField() = ui.onNode(hasText("Штрихкод") and hasSetTextAction())
 
+    private fun captureButtonFills(dark: Boolean): List<Boolean> {
+        val suffix = if (dark) "dark" else "light"
+        val primary = diaryColorScheme(dark).primary.toArgb()
+        val shot = screenshot.captureScreen("scan-camera-denied-$suffix.png")
+        try {
+            return listOf("Разрешить доступ", "Найти").map { label ->
+                buttonInterior(shot, label) == primary
+            }
+        } finally {
+            shot.recycle()
+        }
+    }
+
+    private fun buttonInterior(shot: Bitmap, label: String): Int {
+        val bounds = ui.onNode(hasText(label) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        return shot.getPixel((bounds.left + bounds.width / 4).toInt(), bounds.center.y.toInt())
+    }
+
     private fun permissionRequest(): ShadowActivity.PermissionsRequest {
         ui.waitForIdle()
         return requireNotNull(shadowOf(ui.activity).lastRequestedPermission) { "Не запрошен доступ к камере" }.also {
@@ -160,9 +201,15 @@ class ScanCameraTest {
         ui.onNodeWithContentDescription("Сканировать штрихкод").performClick()
         val first = permissionRequest()
         assertEquals(0, launches)
-        respond(first.requestCode, granted = false, rationale = rationale)
+        denyInDialog(first.requestCode, rationale)
         ui.onNodeWithText("Нет доступа к камере").assertIsDisplayed()
         return first
+    }
+
+    private fun denyInDialog(requestCode: Int, rationale: Boolean) {
+        ui.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        respond(requestCode, granted = false, rationale = rationale)
+        ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
     }
 
     private fun respond(requestCode: Int, granted: Boolean, rationale: Boolean = false) {
