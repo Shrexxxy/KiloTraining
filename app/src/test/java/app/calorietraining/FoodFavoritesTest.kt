@@ -75,6 +75,7 @@ class FoodFavoritesTest {
             val old = JSONObject(backup).apply {
                 put("format", "calorietraining/20")
                 remove("food_favorite")
+                withoutStreak()
             }
             FoodStore(context, "favorite-restored").use { restored ->
                 FoodStore(context, "favorite-staged").use { stage ->

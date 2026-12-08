@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,7 @@ internal class HomeData {
     var nutrition by mutableStateOf<HomeNutrition?>(null)
     var history by mutableStateOf<DeficitHistory?>(null)
     var weight by mutableStateOf<WeightGoalState?>(null)
+    var streak by mutableStateOf<StreakState?>(null)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,6 +77,7 @@ internal fun HomeScreen(
     val calendar = remember(today, weeksBack) { CalendarWeek(today, weeksBack) }
     val history = home.history?.takeIf { it.calendar == thisWeek }?.forWeek(calendar)
     var choosingMeal by rememberSaveable { mutableStateOf(false) }
+    var streakOpen by rememberSaveable { mutableStateOf(false) }
     var loadError by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(app, home, today, attempt) {
@@ -92,6 +95,12 @@ internal fun HomeScreen(
             home.history = history
             // Сохранение веса могло завершиться после начала чтения.
             if (home.weight === previousWeight) home.weight = weight
+            // Сбой огонька не должен прятать остальную главную.
+            home.streak = try {
+                withContext(Dispatchers.IO) { FoodStore(app, clock = clock).use { it.foodStreak() } }
+            } catch (e: SQLException) {
+                null
+            }
         } catch (e: SQLException) {
             loadError = true
         }
@@ -107,7 +116,9 @@ internal fun HomeScreen(
                 ScreenTitleRow("Главная")
                 Text(today.caption(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            home.nutrition?.let { TodayCard(it, onClick = { openNutrition(today) }, onAddMeal = { choosingMeal = true }) }
+            home.nutrition?.let {
+                TodayCard(it, home.streak, onStreak = { streakOpen = true }, onClick = { openNutrition(today) }, onAddMeal = { choosingMeal = true })
+            }
             home.weight?.let { state ->
                 WeightCard(today, state, save = { weight ->
                     val saveDay = LocalDate.now(workout.clock)
@@ -135,6 +146,17 @@ internal fun HomeScreen(
                 Text("Не удалось загрузить сводку", color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { attempt++ }) { Text("Повторить") }
             }
+        }
+    }
+    if (streakOpen) home.streak?.let { state ->
+        StreakDialog(state, close = { streakOpen = false }) {
+            home.streak = withContext(Dispatchers.IO) {
+                FoodStore(app, clock = clock).use { store ->
+                    store.restoreStreak()
+                    store.foodStreak()
+                }
+            }
+            streakOpen = false
         }
     }
     if (choosingMeal) ModalBottomSheet(
@@ -257,13 +279,25 @@ internal fun elapsedCaption(minutes: Long): String =
     if (minutes < 60) "$minutes мин" else "${minutes / 60} ч ${(minutes % 60).toString().padStart(2, '0')} мин"
 
 @Composable
-private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit, onAddMeal: () -> Unit) {
+private fun TodayCard(
+    summary: HomeNutrition, streak: StreakState?, onStreak: () -> Unit, onClick: () -> Unit, onAddMeal: () -> Unit,
+) {
     val accents = LocalDiaryAccents.current
     val nutrients = LocalNutrientColors.current
     val goal = summary.goals.kcal
     KiloCard(Modifier.fillMaxWidth(), onClick = onClick) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Сегодня", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        // Значок огонька занимает 48 dp: верхний отступ и низ строки уменьшены, чтобы карточка не выросла.
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = if (streak != null) 4.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                val trim = if (streak != null) 12.dp.roundToPx().coerceAtMost(placeable.height) else 0
+                layout(placeable.width, placeable.height - trim) { placeable.place(0, 0) }
+            }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Сегодня", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                streak?.let { StreakBadge(it, onStreak) }
+            }
+            if (streak?.milestone == true) StreakCongrats(streak.days)
             if (goal == null) {
                 Text("${summary.calories.ringNumber(grouped = false)} ккал",
                     style = MaterialTheme.typography.titleLarge, color = nutrients.kcal)
