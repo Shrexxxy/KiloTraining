@@ -191,7 +191,7 @@ class AddMealAllTest {
 
     @Test fun e5SearchReplacesAllAndClearingRestoresIt() {
         openBreakfast { seedRecent() }
-        val search = ui.onNode(hasSetTextAction() and hasText("Название продукта или блюда"))
+        val search = ui.onNode(hasSetTextAction() and hasText("Продукт или блюдо"))
         tab("Избранное").performClick()
         search.performTextInput("гре")
         awaitText("Грецкий орех")

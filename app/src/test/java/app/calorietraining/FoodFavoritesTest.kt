@@ -145,7 +145,7 @@ class FoodFavoritesTest {
 
     private fun openLunch() = ui.addInMeal(Meal.LUNCH)
 
-    private fun search() = ui.onNodeWithText("Название продукта или блюда").performTextInput("компот")
+    private fun search() = ui.onNodeWithText("Продукт или блюдо").performTextInput("компот")
 
     private fun star(name: String, description: String) = ui.onNode(
         hasContentDescription(description) and hasAnyAncestor(hasAnyDescendant(hasText(name)) and hasClickAction()),

@@ -512,6 +512,7 @@ private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
                         if (draft.venueName.isNotBlank()) Text(draft.venueName)
                     }
                 }
+                if (basket) DishPhotoField(draft, state.busy, onEvent)
                 if (!basket) {
                     FoodMealChips(draft.meal) { edit(draft.copy(meal = it)) }
                     DiaryDaySelector(day, !state.busy, { onEvent(FoodEvent.PortionDay(it)) })

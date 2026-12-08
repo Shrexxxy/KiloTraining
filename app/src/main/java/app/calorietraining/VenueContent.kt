@@ -70,6 +70,13 @@ internal fun VenueEditorFields(draft: FoodDraft, venues: List<Venue>, busy: Bool
             }
         }
     }
+    DishPhotoField(draft, busy, event, camera)
+}
+
+/** Кнопка «Фото блюда» или миниатюра с кнопкой «Убрать фото». */
+@Composable
+internal fun DishPhotoField(draft: FoodDraft, busy: Boolean, event: (FoodEvent) -> Unit,
+    camera: () -> Unit = rememberVenueCamera(event)) {
     val photo = draft.photoPath
     if (photo == null) {
         OutlinedButton(onClick = camera, enabled = !busy) { Text("Фото блюда") }

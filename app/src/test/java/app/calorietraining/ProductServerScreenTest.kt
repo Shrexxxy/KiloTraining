@@ -33,7 +33,7 @@ class ProductServerScreenTest {
                 ))
             }
         }
-        ui.onNodeWithText("Название продукта или блюда").performTextInput("чай")
+        ui.onNodeWithText("Продукт или блюдо").performTextInput("чай")
         val headings = listOf("Мои продукты", "Ваша база", "Open Food Facts · ODbL").map {
             ui.onNodeWithText(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
         }

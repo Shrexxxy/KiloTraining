@@ -60,7 +60,7 @@ class AddMealTabsTest {
             })
         }
         for (result in listOf(server, catalog)) {
-            ui.onNodeWithText("Название продукта или блюда").performTextInput("чай")
+            ui.onNodeWithText("Продукт или блюдо").performTextInput("чай")
             ui.onNodeWithText(result.name).performClick()
             ui.onNodeWithText("Порция").assertIsDisplayed()
             ui.onNodeWithText(result.name).assertIsDisplayed()

@@ -7,6 +7,7 @@ import java.io.File
 import java.io.IOException
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -290,6 +291,7 @@ class FoodViewModel internal constructor(
                     scanOutcome = null, error = null)
             }
             is FoodEvent.BasketRemove -> if (event.index in current.basket.indices) {
+                dropPhotos(listOf(current.basket[event.index]))
                 state.value = current.copy(basket = current.basket.filterIndexed { i, _ -> i != event.index }, error = null)
             }
             FoodEvent.SaveBasket -> if (current.basket.isNotEmpty() && validMealTime(current.basketTime)) {
@@ -298,6 +300,7 @@ class FoodViewModel internal constructor(
                 refresh(day, sync = items.any { !it.fromRecipe }) { saveAll(day, items) }
             }
             FoodEvent.DiscardBasket -> {
+                dropPhotos(current.basket)
                 state.value = current.copy(basket = emptyList(), basketTime = "")
                 onEvent(FoodEvent.Close)
             }
@@ -308,6 +311,7 @@ class FoodViewModel internal constructor(
                 if (!keepDraft) discardUnsavedPhoto()
                 if (!keepMeal) searchJob?.cancel()
                 val keptMeal = current.addingMeal.takeIf { keepMeal }
+                if (keptMeal == null) dropPhotos(current.basket)
                 state.value = current.copy(draft = current.draft.takeIf { keepDraft }, portionDay = null, scanning = false,
                     addingMeal = keptMeal, basketEdit = null, newProduct = null,
                     basket = current.basket.takeIf { keptMeal != null }.orEmpty(),
@@ -322,6 +326,8 @@ class FoodViewModel internal constructor(
                 if (current.addingToBasket) {
                     addToBasket(current, draft)
                 } else if (recipe == null) {
+                    // При наборе приёма новая запись в дневник напрямую не пишется: только через набор.
+                    if (current.addingMeal != null && draft.id == null) return
                     val day = current.portionDay ?: current.day
                     refresh(day, sync = !draft.fromRecipe) { save(day, draft) }
                 } else {
@@ -358,6 +364,10 @@ class FoodViewModel internal constructor(
     private fun addToBasket(current: FoodUiState, draft: FoodDraft) {
         val item = draft.copy(id = null, meal = current.addingMeal ?: draft.meal, mealTime = "")
         val index = current.basketEdit
+        val replaced = index?.let(current.basket::getOrNull)
+        if (replaced?.photoPath != null && replaced.photoPath != item.photoPath) dropPhotos(listOf(replaced))
+        // Файл фото теперь принадлежит позиции набора, а не черновику.
+        unsavedPhoto = null
         val basket = if (index != null && index in current.basket.indices) {
             current.basket.mapIndexed { i, old -> if (i == index) item else old }
         } else current.basket + item
@@ -371,10 +381,14 @@ class FoodViewModel internal constructor(
         state.value = current.copy(busy = true, error = null)
         viewModelScope.launch {
             try {
-                val card = product.copy(id = null, source = "manual", updatedAt = "")
+                val card = product.copy(source = "manual", updatedAt = "")
                 val products = withContext(io) {
                     FoodStore(getApplication(), clock = clock).use { store ->
-                        store.saveMyProduct(card)
+                        store.writableDatabase.atomic {
+                            // Переименованную карточку обновляем по id, чтобы не оставить прежнюю копию.
+                            card.id?.let(store::deleteMyProduct)
+                            store.saveMyProduct(card.copy(id = null))
+                        }
                         store.myProducts()
                     }
                 }
@@ -394,7 +408,14 @@ class FoodViewModel internal constructor(
         val draft = food.copy(id = null, meal = current.addingMeal ?: Meal.UNSPECIFIED,
             mealTime = defaultMealTime(current.day, clock))
         if (draft.copy(grams = "100").calories == null) {
-            onEvent(FoodEvent.Edit(draft))
+            if (current.addingMeal != null && current.recipe == null) {
+                // Карточку без калорий дозаполняют формой продукта, а не записью дневника.
+                val card = current.myProducts.firstOrNull {
+                    it.name == food.name && it.brand == food.brand && it.barcode == food.barcode && it.weighted == food.weighted
+                } ?: MyProduct(name = food.name, brand = food.brand, barcode = food.barcode, weighted = food.weighted,
+                    energy = food.energy, macros = food.macros)
+                state.value = current.copy(newProduct = card, draft = null, scanOutcome = null, error = null)
+            } else onEvent(FoodEvent.Edit(draft))
             return
         }
         state.value = current.copy(draft = draft, portionDay = current.day, scanOutcome = null, error = null)
@@ -428,6 +449,7 @@ class FoodViewModel internal constructor(
     /** Открывает добавление в приём пищи; без приёма выбирает первый незаполненный в указанном дне. */
     private fun openMeal(meal: Meal?, day: LocalDate = state.value.day) {
         val current = state.value
+        dropPhotos(current.basket)
         state.value = current.copy(busy = true, error = null)
         viewModelScope.launch {
             try {
@@ -509,13 +531,20 @@ class FoodViewModel internal constructor(
         }
     }
 
+    private fun dropPhotos(items: List<FoodDraft>) {
+        items.forEach { item -> item.photoPath?.let { File(it).delete() } }
+    }
+
     private fun discardUnsavedPhoto() {
         unsavedPhoto?.let { File(it).delete() }
         unsavedPhoto = null
     }
 
     override fun onCleared() {
-        if (!state.value.busy) discardUnsavedPhoto()
+        if (!state.value.busy) {
+            discardUnsavedPhoto()
+            dropPhotos(state.value.basket)
+        }
         super.onCleared()
     }
 
@@ -736,6 +765,12 @@ class FoodViewModel internal constructor(
                     syncProducts()
                 }
             } catch (e: SQLException) {
+                state.value = state.value.copy(busy = false, loadingDay = null,
+                    error = "Не удалось открыть или сохранить дневник. Попробуйте ещё раз.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("FoodViewModel", "Сбой при обновлении дневника", e)
                 state.value = state.value.copy(busy = false, loadingDay = null,
                     error = "Не удалось открыть или сохранить дневник. Попробуйте ещё раз.")
             }

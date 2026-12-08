@@ -9,6 +9,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -42,15 +44,20 @@ internal fun BasketBar(state: FoodUiState, open: Boolean, onOpen: (Boolean) -> U
     Surface(modifier.fillMaxWidth(), color = colors.surfaceContainerHigh,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp), tonalElevation = 3.dp) {
         Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
-            if (open) {
+            if (open) Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.6f).dp)
+                .verticalScroll(rememberScrollState())) {
                 DiaryTextField(state.basketTime, { event(FoodEvent.BasketTime(it)) }, Modifier.fillMaxWidth(),
                     label = { Text("Время еды") }, placeholder = { Text("ЧЧ:ММ") }, singleLine = true, isError = invalidTime,
                     supportingText = { Text(if (invalidTime) "Введите время в формате ЧЧ:ММ" else "Одно время на весь приём") })
-                Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth()) {
                     state.basket.forEachIndexed { index, item ->
                         Row(Modifier.fillMaxWidth().testTag("basket-item-$index")
                             .clickable(enabled = !state.busy, onClickLabel = "Изменить вес") { event(FoodEvent.BasketEdit(index)) }
                             .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            item.photoPath?.let {
+                                VenueThumbnail(it, 40.dp, description = "Фото блюда")
+                                Spacer(Modifier.width(12.dp))
+                            }
                             Column(Modifier.weight(1f)) {
                                 Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                                 Text(item.basketLine(), style = MaterialTheme.typography.bodySmall,
@@ -70,8 +77,13 @@ internal fun BasketBar(state: FoodUiState, open: Boolean, onOpen: (Boolean) -> U
                     .heightIn(min = 48.dp), verticalArrangement = Arrangement.Center) {
                     Text(basketSummary(state.basket.size, state.basketCalories), style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold)
-                    Text(if (open) "Свернуть" else "Время, вес, удаление", style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (open) "Свернуть" else "Время, вес, удаление", style = MaterialTheme.typography.labelLarge,
+                            color = if (open) colors.primary else colors.onSurfaceVariant)
+                        Icon(painterResource(R.drawable.ic_chevron_down), null,
+                            Modifier.size(20.dp).rotate(if (open) 0f else 180f),
+                            tint = if (open) colors.primary else colors.onSurfaceVariant)
+                    }
                 }
                 GlassButton({ event(FoodEvent.SaveBasket) }, LocalDiaryAccents.current.kcal,
                     Modifier.heightIn(min = 48.dp), !state.busy && !invalidTime, GlassButtonStyle.Liquid) {

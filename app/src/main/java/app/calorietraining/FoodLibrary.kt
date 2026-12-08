@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -67,7 +68,7 @@ internal fun FoodLibrary(foods: List<FoodDraft>, onChoose: (FoodDraft) -> Unit, 
     Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface,
         bottomBar = bottomBar) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).imePadding().padding(horizontal = 20.dp)) {
-            ScreenHeader(if (meal == null) "Поиск продуктов" else "Добавить · ${meal.label}", onBack = onClose) {
+            ScreenHeader(if (meal == null) "Поиск продуктов" else "Добавить · ${meal.label}", onBack = onClose, singleLine = meal != null) {
                 if (meal != null) {
                     onVenue?.let {
                         IconButton(onClick = it) { Icon(painterResource(R.drawable.ic_venue), "Из заведения") }
@@ -76,16 +77,17 @@ internal fun FoodLibrary(foods: List<FoodDraft>, onChoose: (FoodDraft) -> Unit, 
                 }
             }
             if (meal == null) onManage?.let { TextButton(onClick = it) { Text("Мои продукты") } }
-            Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically,
+            Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DiaryTextField(query, {
                     if (query != it) onQueryChanged()
                     query = it
                 }, Modifier.weight(1f),
-                    label = { Text("Название продукта или блюда", maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true,
+                    label = { Text("Продукт или блюдо", maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true,
                     trailingIcon = { SearchProgress(loading) })
                 if (meal != null) {
-                    FilledTonalIconButton(onClick = onManual, Modifier.fillMaxHeight().aspectRatio(1f).defaultMinSize(56.dp, 56.dp)) {
+                    FilledTonalIconButton(onClick = onManual, Modifier.size(56.dp),
+                        shape = RoundedCornerShape(14.dp)) {
                         Icon(painterResource(R.drawable.ic_add), "Новый продукт")
                     }
                 }

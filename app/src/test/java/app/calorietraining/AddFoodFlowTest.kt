@@ -59,6 +59,14 @@ class AddFoodFlowTest {
         ui.onNodeWithContentDescription("Новый продукт").performClick()
     }
 
+    @Test fun portionInBasketModeOffersDishPhoto() {
+        seedProducts()
+        addBreakfast()
+        text("Кофе").performClick()
+        text("Порция").assertIsDisplayed()
+        text("Фото блюда").assertIsDisplayed().assertHasClickAction()
+    }
+
     @Test fun s1HeaderHasVenueScannerAndPlusBesideSearchField() {
         addBreakfast()
         ui.onNodeWithContentDescription("Из заведения").assertIsDisplayed().assertHasClickAction()
@@ -70,8 +78,12 @@ class AddFoodFlowTest {
         assertTrue("Зона нажатия «+» не меньше 48 dp", button.width.value >= 48f && button.height.value >= 48f)
         val field = ui.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
         assertTrue("«+» справа от поля", button.left.value >= field.right.value - 1f)
-        assertEquals("«+» той же высоты, что поле", field.height.value, button.height.value, 1f)
-        assertEquals(field.top.value, button.top.value, 1f)
+        // Рамка поля ниже его узла на отступ под плавающую подпись, поэтому сверяем по центру и высоте рамки.
+        assertEquals("«+» по центру поля", field.top.value + field.height.value / 2, button.top.value + button.height.value / 2, 1f)
+        assertTrue("«+» той же высоты, что рамка поля", button.height.value in (field.height.value - 12f)..field.height.value)
+        assertEquals("«+» квадратная", button.width.value, button.height.value, 1f)
+        val title = ui.onNodeWithText("Добавить · Завтрак").getUnclippedBoundsInRoot()
+        assertTrue("Заголовок в одну строку: ${title.height}", title.height.value < 32f)
         val tabs = ui.onNodeWithText("Всё").getUnclippedBoundsInRoot()
         assertTrue("Вкладки сразу под полем", tabs.top.value - field.bottom.value in -1f..40f)
     }

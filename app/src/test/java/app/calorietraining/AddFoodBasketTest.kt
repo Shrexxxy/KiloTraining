@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class AddFoodBasketTest {
     private val application get() = RuntimeEnvironment.getApplication()
-    private val clock = Clock.fixed(Instant.parse("2026-12-09T06:30:00Z"), ZoneOffset.UTC)
+    private val clock = FlakyClock(Instant.parse("2026-12-09T06:30:00Z"))
     private val code = "4607001771159"
 
     private val coffee = FoodDraft(name = "Кофе", weighted = true, energy = "40", macros = Macros("1", "2", "3"))
@@ -298,5 +298,145 @@ class AddFoodBasketTest {
         val draft = requireNotNull(model.state().draft)
         assertTrue(!draft.weighted)
         assertEquals(0, BigDecimal("320").compareTo(draft.calories))
+    }
+
+    @Test fun cardWithoutCaloriesOpensCardFormAndKeepsBasket() = withModel { model ->
+        addPortion(model, coffee, "250")
+        addPortion(model, cheese, "30")
+        FoodStore(application, clock = clock).use { it.saveMyProduct(MyProduct(name = "Пустой", weighted = true)) }
+        val card = FoodStore(application, clock = clock).use { it.myProducts().single { c -> c.name == "Пустой" } }
+        model.onEvent(FoodEvent.RepeatFood(card.toDraft()))
+        runCurrent()
+        val opened = model.state()
+        assertEquals("Пустой", opened.newProduct?.name)
+        assertNull("Старая форма записи не открывается", opened.draft)
+        assertEquals(2, opened.basket.size)
+        model.onEvent(FoodEvent.EditNewProduct(requireNotNull(opened.newProduct).copy(energy = "200")))
+        model.onEvent(FoodEvent.SaveNewProduct)
+        runCurrent()
+        assertEquals("Пустой", model.state().draft?.name)
+        model.onEvent(FoodEvent.Edit(requireNotNull(model.state().draft).copy(grams = "100")))
+        model.onEvent(FoodEvent.Save)
+        runCurrent()
+        val state = model.state()
+        assertEquals(listOf("Кофе", "Сыр", "Пустой"), state.basket.map { it.name })
+        assertEquals(Meal.BREAKFAST, state.addingMeal)
+        assertTrue("Дневник пуст до сохранения приёма", entries(model).isEmpty())
+        val cards = FoodStore(application, clock = clock).use { it.myProducts() }.filter { it.name == "Пустой" }
+        assertEquals("Карточка обновлена, а не задвоена", 1, cards.size)
+        assertEquals("200", cards.single().energy)
+    }
+
+    @Test fun saveInAddModeWithoutPortionNeverWritesDiary() = withModel { model ->
+        addPortion(model, coffee, "250")
+        model.onEvent(FoodEvent.Edit(FoodDraft(name = "Прямая", energy = "100", mealTime = "06:30")))
+        model.onEvent(FoodEvent.Save)
+        runCurrent()
+        assertTrue(entries(model).isEmpty())
+        assertEquals(1, model.state().basket.size)
+        assertEquals(Meal.BREAKFAST, model.state().addingMeal)
+    }
+
+    private fun TestScope.photoFor(model: FoodViewModel): String {
+        val capture = java.io.File.createTempFile("shot-", ".jpg", application.cacheDir)
+        val bitmap = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
+        capture.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        model.onEvent(FoodEvent.VenuePhoto(android.net.Uri.fromFile(capture), capture))
+        runCurrent()
+        return requireNotNull(model.state().draft?.photoPath)
+    }
+
+    private fun TestScope.addPortionWithPhoto(model: FoodViewModel, food: FoodDraft, grams: String): String {
+        model.onEvent(FoodEvent.RepeatFood(food))
+        runCurrent()
+        val path = photoFor(model)
+        model.onEvent(FoodEvent.Edit(requireNotNull(model.state().draft).copy(grams = grams)))
+        model.onEvent(FoodEvent.Save)
+        runCurrent()
+        return path
+    }
+
+    @Test fun photoOfPositionIsWrittenWithTheEntry() = withModel { model ->
+        val path = addPortionWithPhoto(model, coffee, "250")
+        assertEquals(path, model.state().basket.single().photoPath)
+        assertTrue(java.io.File(path).exists())
+        model.onEvent(FoodEvent.SaveBasket)
+        runCurrent()
+        assertEquals(path, entries(model).single().photoPath)
+        assertTrue(java.io.File(path).exists())
+    }
+
+    @Test fun secondPhotoDoesNotRemoveFirstPositionPhoto() = withModel { model ->
+        val first = addPortionWithPhoto(model, coffee, "250")
+        val second = addPortionWithPhoto(model, cheese, "30")
+        assertTrue(java.io.File(first).exists())
+        model.onEvent(FoodEvent.SaveBasket)
+        runCurrent()
+        assertEquals(listOf(first, second), entries(model).map { it.photoPath }.sortedBy { listOf(first, second).indexOf(it) })
+        assertTrue(java.io.File(first).exists() && java.io.File(second).exists())
+    }
+
+    @Test fun discardingBasketRemovesPhotoFiles() = withModel { model ->
+        val first = addPortionWithPhoto(model, coffee, "250")
+        val second = addPortionWithPhoto(model, cheese, "30")
+        model.onEvent(FoodEvent.DiscardBasket)
+        runCurrent()
+        assertTrue(!java.io.File(first).exists())
+        assertTrue(!java.io.File(second).exists())
+    }
+
+    @Test fun removingPositionRemovesItsPhoto() = withModel { model ->
+        val first = addPortionWithPhoto(model, coffee, "250")
+        val second = addPortionWithPhoto(model, cheese, "30")
+        model.onEvent(FoodEvent.BasketRemove(0))
+        runCurrent()
+        assertTrue(!java.io.File(first).exists())
+        assertTrue(java.io.File(second).exists())
+        assertEquals(listOf("Сыр"), model.state().basket.map { it.name })
+    }
+
+    @Test fun replacingPhotoOfPositionRemovesOldFile() = withModel { model ->
+        val old = addPortionWithPhoto(model, coffee, "250")
+        model.onEvent(FoodEvent.BasketEdit(0))
+        runCurrent()
+        val replaced = photoFor(model)
+        model.onEvent(FoodEvent.Save)
+        runCurrent()
+        assertEquals(replaced, model.state().basket.single().photoPath)
+        assertTrue(!java.io.File(old).exists())
+        assertTrue(java.io.File(replaced).exists())
+    }
+
+    @Test fun leavingPortionWithoutAddingRemovesNewPhoto() = withModel { model ->
+        model.onEvent(FoodEvent.RepeatFood(coffee))
+        runCurrent()
+        val path = photoFor(model)
+        model.onEvent(FoodEvent.Close)
+        runCurrent()
+        assertTrue(!java.io.File(path).exists())
+        assertTrue(model.state().basket.isEmpty())
+    }
+
+    @Test fun unexpectedFailureDuringSaveDoesNotLeaveScreenBusy() = withModel { model ->
+        addPortion(model, coffee, "250")
+        clock.fail = true
+        model.onEvent(FoodEvent.SaveBasket)
+        runCurrent()
+        clock.fail = false
+        val state = model.state()
+        assertTrue("Экран не должен зависнуть в busy", !state.busy)
+        assertNotNull(state.error)
+        assertEquals(1, state.basket.size)
+    }
+}
+
+/** Часы, которые по команде бросают не SQL-исключение. */
+private class FlakyClock(private val now: Instant) : Clock() {
+    var fail = false
+    override fun getZone() = ZoneOffset.UTC
+    override fun withZone(zone: java.time.ZoneId) = this
+    override fun instant(): Instant {
+        check(!fail) { "сбой часов" }
+        return now
     }
 }

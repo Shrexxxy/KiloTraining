@@ -1,6 +1,9 @@
 package app.calorietraining
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Rule
 import org.junit.Test
@@ -25,9 +28,11 @@ class AddFoodScreenshotTest {
             MyProduct(name = "Творог 5%", brand = "Простоквашино", energy = "121")),
         venues = listOf(Venue(1, "Кафе", null, 1)))
 
-    private fun shoot(name: String, state: FoodUiState, dialog: Boolean = false, act: () -> Unit = {}) {
+    private fun shoot(name: String, state: FoodUiState, dialog: Boolean = false, fontScale: Float = 1f, act: () -> Unit = {}) {
         val screen = ui.setScreenshotContent(ThemeMode.DARK) {
-            DiaryBackground(food = true) { FoodContent(state, {}) }
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                DiaryBackground(food = true) { FoodContent(state, {}) }
+            }
         }
         ui.waitForIdle()
         act()
@@ -48,5 +53,16 @@ class AddFoodScreenshotTest {
 
     @Test fun leaveDialog() = shoot("leave-dialog", adding.copy(basket = listOf(coffee, cheese), basketTime = "08:15"), dialog = true) {
         ui.headerBack()
+    }
+
+    @Test fun portionWithPhotoButton() = shoot("portion", adding.copy(portionDay = java.time.LocalDate.of(2026, 12, 9),
+        draft = coffee.copy(grams = "250", mealTime = "")))
+
+    @Test fun basketCollapsedLargeFont() = shoot("basket-collapsed-font2", adding.copy(basket = listOf(coffee, cheese),
+        basketTime = "08:15"), fontScale = 2f)
+
+    @Test fun basketExpandedLargeFont() = shoot("basket-expanded-font2", adding.copy(basket = listOf(coffee, cheese),
+        basketTime = "08:15"), fontScale = 2f) {
+        ui.onNode(hasText("2 продукта", substring = true) and hasClickAction()).performClick()
     }
 }
