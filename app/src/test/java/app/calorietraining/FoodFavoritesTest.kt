@@ -49,10 +49,10 @@ class FoodFavoritesTest {
         ui.onNodeWithText("Всё").assertIsSelected()
         ui.onNodeWithText("59 ккал").assertIsDisplayed()
         ui.onNodeWithText(compote.name).performClick()
-        ui.onNode(hasSetTextAction() and hasText("Ккал на 100 г")).assertTextContains("59")
-        ui.onNode(hasSetTextAction() and hasText("Белки, г")).assertTextContains("0,3")
-        ui.onNodeWithText("КБЖУ на 100 г").assertExists()
-        ui.onNodeWithText("За порцию").assertDoesNotExist()
+        ui.onNodeWithText("Порция").assertIsDisplayed()
+        ui.onNode(hasText("На 100 г", substring = true) and hasText("59 ккал", substring = true)).assertIsDisplayed()
+        ui.onNode(hasText("0,3", substring = true) and !hasSetTextAction()).assertIsDisplayed()
+        ui.onNodeWithText("Вес порции, г").assertIsDisplayed()
         ui.headerBack()
         star(compote.name, "Убрать из избранного").performClick()
         ui.awaitUntil(5_000) { model.uiState.value.favorites.isEmpty() }
@@ -146,7 +146,7 @@ class FoodFavoritesTest {
 
     private fun openLunch() = ui.addInMeal(Meal.LUNCH)
 
-    private fun search() = ui.onNodeWithText("Название продукта или блюда").performTextInput("компот")
+    private fun search() = ui.onNodeWithText("Продукт или блюдо").performTextInput("компот")
 
     private fun star(name: String, description: String) = ui.onNode(
         hasContentDescription(description) and hasAnyAncestor(hasAnyDescendant(hasText(name)) and hasClickAction()),

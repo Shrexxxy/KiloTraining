@@ -26,6 +26,9 @@ data class MyProduct(
         return query.searchableName().split(' ').all(text::contains)
     }
 
+    /** Карточку можно сохранить: есть название, калорийность и допустимые БЖУ. */
+    internal fun fillsCard() = name.isNotBlank() && energy.amount() != null && macros.valid
+
     internal fun toDraft() = FoodDraft(name = name, weighted = weighted, energy = energy,
         barcode = barcode, macros = macros, brand = brand,
         origin = ProductOrigin(source, name, energy, macros, brand, barcode, weighted))

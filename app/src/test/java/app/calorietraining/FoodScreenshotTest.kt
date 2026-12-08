@@ -118,7 +118,7 @@ class FoodScreenshotTest {
         choose("Рецепты")
         ui.onNodeWithText("Рис с овощами").assertIsDisplayed()
         capture("recipes")
-        choose("Из заведения")
+        ui.onNodeWithContentDescription("Из заведения").performClick()
         ui.onNodeWithText("Столовая").assertIsDisplayed()
         capture("venues")
         ui.headerBack()

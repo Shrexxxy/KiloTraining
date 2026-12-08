@@ -58,6 +58,7 @@ class MvpScreenTest {
         ui.deliverScan("12345678")
         waitText("Вес порции, г")
         node("Вес порции, г").performTextInput("75")
+        node("Добавить").performClick()
         node("Сохранить").performClick()
         waitText("90")
     }

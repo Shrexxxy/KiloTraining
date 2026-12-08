@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -17,6 +18,7 @@ internal fun ScreenHeader(
     backEnabled: Boolean = true,
     subtitle: String? = null,
     handleSystemBack: Boolean = true,
+    singleLine: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     BackHandler(enabled = handleSystemBack) { if (backEnabled) onBack() }
@@ -27,7 +29,10 @@ internal fun ScreenHeader(
     ) {
         DateArrow(R.drawable.ic_chevron_left, "Назад", backEnabled, onBack)
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            // С двумя иконками в шапке заголовок мельче и в одну строку; многоточие только как запас.
+            Text(title, style = if (singleLine) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold, maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis)
             subtitle?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

@@ -141,6 +141,10 @@ private fun FoodBody(
             modifier = modifier, error = state.error, busy = state.busy)
         return
     }
+    state.newProduct?.let { product ->
+        NewProductForm(product, state, onEvent, modifier)
+        return
+    }
     state.draft?.let { draft ->
         state.library?.let { foods ->
             val barcode = draft.barcode.takeIf { state.scanOutcome != null }
@@ -489,6 +493,8 @@ private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
     fun edit(value: FoodDraft) = onEvent(FoodEvent.Edit(value))
     val invalidTime = !validMealTime(draft.mealTime)
     val calories = draft.calories
+    // В наборе приёма время и приём общие для всех позиций, поэтому здесь только вес.
+    val basket = state.addingToBasket
     Scaffold(modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).imePadding().padding(horizontal = 20.dp)) {
             ScreenHeader("Порция", onBack = { onEvent(FoodEvent.Close) }, backEnabled = !state.busy)
@@ -506,12 +512,15 @@ private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
                         if (draft.venueName.isNotBlank()) Text(draft.venueName)
                     }
                 }
-                FoodMealChips(draft.meal) { edit(draft.copy(meal = it)) }
-                DiaryDaySelector(day, !state.busy, { onEvent(FoodEvent.PortionDay(it)) })
-                DiaryTextField(draft.mealTime, { edit(draft.copy(mealTime = it)) }, Modifier.fillMaxWidth(),
-                    label = { Text("Время еды") }, placeholder = { Text("ЧЧ:ММ") }, singleLine = true,
-                    isError = invalidTime,
-                    supportingText = { Text(if (invalidTime) "Введите время в формате ЧЧ:ММ" else "Можно оставить пустым") })
+                if (basket) DishPhotoField(draft, state.busy, onEvent)
+                if (!basket) {
+                    FoodMealChips(draft.meal) { edit(draft.copy(meal = it)) }
+                    DiaryDaySelector(day, !state.busy, { onEvent(FoodEvent.PortionDay(it)) })
+                    DiaryTextField(draft.mealTime, { edit(draft.copy(mealTime = it)) }, Modifier.fillMaxWidth(),
+                        label = { Text("Время еды") }, placeholder = { Text("ЧЧ:ММ") }, singleLine = true,
+                        isError = invalidTime,
+                        supportingText = { Text(if (invalidTime) "Введите время в формате ЧЧ:ММ" else "Можно оставить пустым") })
+                }
                 if (draft.weighted) {
                     AmountField("Вес порции, г", draft.grams, !state.busy) {
                         edit(draft.copy(grams = it))
@@ -544,7 +553,7 @@ private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
             }
             GlassButton({ onEvent(FoodEvent.Save) }, LocalDiaryAccents.current.kcal,
                 Modifier.fillMaxWidth().padding(vertical = 12.dp), calories != null && !state.busy, GlassButtonStyle.Liquid) {
-                Text("Сохранить")
+                Text(if (!basket) "Сохранить" else if (state.basketEdit != null) "Готово" else "Добавить")
             }
         }
     }

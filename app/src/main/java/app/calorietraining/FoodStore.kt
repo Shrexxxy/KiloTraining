@@ -466,6 +466,11 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         cleanUnusedPhotos()
     }
 
+    /** Записывает все позиции приёма одной транзакцией: при сбое не остаётся ни одной. */
+    fun saveAll(day: LocalDate, drafts: List<FoodDraft>) {
+        writableDatabase.atomic { drafts.forEach { save(day, it) } }
+    }
+
     /** Запись за сегодняшний день, сделанная сегодня, зажигает огонёк. */
     private fun markCountedToday(db: SQLiteDatabase, day: LocalDate) {
         if (day == LocalDate.now(clock)) db.markStreakDay(day, clock.millis())

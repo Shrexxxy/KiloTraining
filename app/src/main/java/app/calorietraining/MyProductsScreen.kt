@@ -145,7 +145,7 @@ private fun ProductEditor(
         DiaryTextField(card.name, { onChange(card.copy(name = it)) }, Modifier.fillMaxWidth(),
             label = { Text("Название") }, singleLine = true)
         DiaryTextField(card.brand, { onChange(card.copy(brand = it)) }, Modifier.fillMaxWidth(),
-            label = { Text("Бренд") }, singleLine = true)
+            label = { Text("Производитель") }, singleLine = true)
         card.barcode?.let {
             DiaryTextField(it, {}, Modifier.fillMaxWidth(), label = { Text("Штрихкод") },
                 readOnly = true, singleLine = true)

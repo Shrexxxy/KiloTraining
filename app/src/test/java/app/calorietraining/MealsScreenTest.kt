@@ -71,6 +71,12 @@ class MealsScreenTest {
         ui.addInMeal(meal)
         text("Добавить · ${meal.label}").assertIsDisplayed()
     }
+    /** «Добавить» на «Порции»: позиция уходит в набор приёма, дневник пока пуст. */
+    private fun addPortion(meal: Meal, grams: String? = null) {
+        grams?.let { text("Вес порции, г").performTextInput(it) }
+        text("Добавить").performClick()
+        waitFor("Добавить · ${meal.label}")
+    }
     private fun save(name: String, meal: Meal) {
         text("Сохранить").performClick()
         ui.awaitUntil(10_000) {
@@ -98,12 +104,18 @@ class MealsScreenTest {
 
     @Test fun m2ManualEntryInLunch() {
         add(Meal.LUNCH)
-        text("Новый продукт").performClick()
-        text("На 100 г").performClick()
+        ui.onNodeWithContentDescription("Новый продукт").performClick()
         text("Название").performTextInput("Гречка")
-        text("Вес порции, г").performTextInput("150")
         text("Ккал на 100 г").performTextInput("110")
+        text("Сохранить").performClick()
+        waitFor("Порция")
+        addPortion(Meal.LUNCH, "150")
+        assertTrue(FoodStore(ui.activity.application).use { it.entries(day) }.isEmpty())
         save("Гречка", Meal.LUNCH)
+        FoodStore(ui.activity.application).use {
+            assertEquals("150", it.entries(day).single().grams)
+            assertEquals("110", it.myProducts().single().energy)
+        }
     }
 
     @Test fun m3FrequentFoodsPrecedeRecentWithoutDuplicates() {
@@ -123,8 +135,8 @@ class MealsScreenTest {
         assertTrue(text("Овсянка").fetchSemanticsNode().boundsInRoot.top <
             text("Банан").fetchSemanticsNode().boundsInRoot.top)
         text("Овсянка").performClick()
-        text("Завтрак").assertIsSelected()
         text("Порция").assertIsDisplayed()
+        text("Завтрак").assertDoesNotExist()
         assertPortionNutrition("Овсянка", "145", "5", "3", "22")
         text("Вес порции, г").assertDoesNotExist()
     }
@@ -148,6 +160,7 @@ class MealsScreenTest {
         text("Порция").assertIsDisplayed()
         assertPortionNutrition("Кофе с молоком", "75", "4", "3", "8")
         text("Вес порции, г").assertDoesNotExist()
+        addPortion(Meal.LUNCH)
         save("Кофе с молоком", Meal.LUNCH)
         FoodStore(ui.activity.application).use {
             val original = it.entries(yesterday).single()
@@ -158,29 +171,23 @@ class MealsScreenTest {
         }
     }
 
-    @Test fun repeatWeightedProductIntoYesterdayDinner() {
-        val yesterday = day.minusDays(1)
+    @Test fun repeatWeightedProductIntoLunchWithOneBasketTime() {
         seed { saveMyProduct(MyProduct(name = "Творог", weighted = true, energy = "120")) }
         add(Meal.LUNCH)
         ui.onNode(hasSetTextAction()).performTextInput("творог")
         text("Творог").performClick()
-        text("Сохранить").assertIsNotEnabled()
+        text("Добавить").assertIsNotEnabled()
         text("Порция").assertIsDisplayed()
+        text("Время еды").assertDoesNotExist()
         text("Вес порции, г").performTextInput("150")
-        text("Ужин").performClick()
-        text("Время еды").performTextReplacement("19:15")
-        ui.onNodeWithContentDescription("Предыдущий день").performClick()
-        text("Сохранить").performClick()
-        ui.awaitUntil(10_000) {
-            ui.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty() &&
-                ui.onAllNodesWithContentDescription("Выбрать дату, ${yesterday.caption()}").fetchSemanticsNodes().isNotEmpty()
-        }
-        ui.mealList().performScrollToNode(hasText("Творог"))
-        text("Творог").assertIsDisplayed()
+        text("Добавить").performClick()
+        waitFor("Добавить · Обед")
+        ui.onNode(hasText("1 продукт", substring = true) and hasClickAction()).performClick()
+        ui.onNode(hasSetTextAction() and hasText("Время еды")).performTextReplacement("19:15")
+        save("Творог", Meal.LUNCH)
         FoodStore(ui.activity.application).use {
-            assertTrue(it.entries(day).isEmpty())
-            val entry = it.entries(yesterday).single()
-            assertEquals(Meal.DINNER, entry.meal)
+            val entry = it.entries(day).single()
+            assertEquals(Meal.LUNCH, entry.meal)
             assertEquals("150", entry.grams)
             assertEquals("19:15", entry.mealTime)
             assertEquals("180", entry.calories.display())
@@ -204,8 +211,8 @@ class MealsScreenTest {
         ui.deliverScan("12345678")
         waitFor("Вес порции, г")
         text("Йогурт").assertIsDisplayed()
-        text("Ужин").assertIsSelected()
-        text("Вес порции, г").performTextInput("75")
+        text("Ужин").assertDoesNotExist()
+        addPortion(Meal.DINNER, "75")
         save("Йогурт", Meal.DINNER)
     }
 
@@ -219,8 +226,7 @@ class MealsScreenTest {
         waitFor("Рисовая каша")
         text("Рисовая каша").performClick()
         text("Порция").assertIsDisplayed()
-        text("Перекус").assertIsSelected()
-        text("Вес порции, г").performTextInput("150")
+        addPortion(Meal.SNACK, "150")
         save("Рисовая каша", Meal.SNACK)
         FoodStore(ui.activity.application).use {
             assertEquals("175", it.entries(day).single().calories.display())
@@ -289,10 +295,10 @@ class MealsScreenTest {
         text("Добавить · Обед").assertDoesNotExist()
     }
 
-    @Test fun m8MealSelectorAboveName() {
+    @Test fun m8ProductFormHasNoMealSelector() {
         add(Meal.LUNCH)
-        text("Новый продукт").performClick()
-        assertTrue(text("Завтрак").fetchSemanticsNode().boundsInRoot.top <
-            text("Название").fetchSemanticsNode().boundsInRoot.top)
+        ui.onNodeWithContentDescription("Новый продукт").performClick()
+        text("Название").assertIsDisplayed()
+        for (meal in meals) text(meal.label).assertDoesNotExist()
     }
 }

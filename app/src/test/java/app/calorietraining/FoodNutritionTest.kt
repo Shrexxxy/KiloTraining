@@ -117,7 +117,7 @@ class FoodNutritionTest {
         compose.setContent { MaterialTheme {
             FoodLibrary(emptyList(), {}, { closed = true }, search = {}, online = online.value)
         } }
-        compose.onNodeWithText("Название продукта или блюда").performTextInput("чай")
+        compose.onNodeWithText("Продукт или блюдо").performTextInput("чай")
         compose.onNodeWithText("Каталог недоступен", substring = true).assertExists()
         compose.runOnIdle { online.value = CatalogSearch.Results("чай", emptyList()) }
         compose.onNodeWithText("В каталоге нет совпадений с калорийностью").assertExists()
@@ -132,7 +132,7 @@ class FoodNutritionTest {
             FoodLibrary(emptyList(), { chosen = it }, {}, search = { request = it },
                 online = CatalogSearch.Results("кефир", listOf(FoodDraft(name="Кефир", weighted=true, energy="50"))))
         } }
-        compose.onNodeWithText("Название продукта или блюда").performTextInput("кефир")
+        compose.onNodeWithText("Продукт или блюдо").performTextInput("кефир")
         compose.onNodeWithText("Найти в интернете").assertDoesNotExist()
         compose.awaitUntil(5_000) { request == "кефир" }
         assertEquals("кефир", request)
@@ -152,7 +152,7 @@ class FoodNutritionTest {
         compose.setContent { MaterialTheme {
             FoodLibrary(emptyList(), {}, {}, search = { requests.add(it) }, online = CatalogSearch.Idle)
         } }
-        val input = compose.onNodeWithText("Название продукта или блюда")
+        val input = compose.onNodeWithText("Продукт или блюдо")
         input.performTextInput("к")
         compose.mainClock.advanceTimeBy(600)
         assertTrue(requests.isEmpty())
@@ -172,7 +172,7 @@ class FoodNutritionTest {
         compose.setContent { MaterialTheme {
             FoodLibrary(emptyList(), {}, {}, search = {}, online = online.value)
         } }
-        val input = compose.onNodeWithText("Название продукта или блюда")
+        val input = compose.onNodeWithText("Продукт или блюдо")
         input.performTextInput("ком")
         input.performTextReplacement("компот")
         compose.runOnIdle {

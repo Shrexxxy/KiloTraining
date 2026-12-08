@@ -68,7 +68,7 @@ class AddMealAllTest {
     }
 
     @Test fun recentAndFullDiaryOpenSamePortionFormForSelectedMeal() {
-        openBreakfast {
+        val model = openBreakfast {
             seedLongDiary()
             save(LocalDate.now().minusDays(1), food("Овсянка").copy(meal = Meal.DINNER))
         }
@@ -78,7 +78,7 @@ class AddMealAllTest {
             ui.onNodeWithText("Овсянка").performClick()
             awaitText("Порция")
             ui.onNodeWithText("Овсянка").assertIsDisplayed()
-            ui.onNodeWithText("Завтрак").assertIsSelected()
+            assertEquals(Meal.BREAKFAST, model.uiState.value.draft?.meal)
             ui.headerBack()
             awaitText("Добавить · Завтрак")
         }
@@ -191,7 +191,7 @@ class AddMealAllTest {
 
     @Test fun e5SearchReplacesAllAndClearingRestoresIt() {
         openBreakfast { seedRecent() }
-        val search = ui.onNode(hasSetTextAction() and hasText("Название продукта или блюда"))
+        val search = ui.onNode(hasSetTextAction() and hasText("Продукт или блюдо"))
         tab("Избранное").performClick()
         search.performTextInput("гре")
         awaitText("Грецкий орех")

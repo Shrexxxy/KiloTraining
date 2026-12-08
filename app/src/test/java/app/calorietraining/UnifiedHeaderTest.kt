@@ -63,21 +63,21 @@ class UnifiedHeaderTest {
     @Test fun newProductStartsEmptyInBreakfast() {
         breakfast()
         text("Ввести вручную").assertDoesNotExist()
-        text("Новый продукт").performClick()
-        text("Завтрак").assertIsSelected()
+        ui.onNodeWithContentDescription("Новый продукт").performClick()
+        text("Завтрак").assertDoesNotExist()
         ui.onNode(hasText("Название") and hasSetTextAction() and
             SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(""))).assertExists()
     }
 
     @Test fun editorHeaderDiscardsUnsavedEntry() {
         lunch()
-        text("Новый продукт").performClick()
+        ui.onNodeWithContentDescription("Новый продукт").performClick()
         discardEntry { ui.headerBack() }
     }
 
     @Test fun systemBackDiscardsUnsavedEntry() {
         lunch()
-        text("Новый продукт").performClick()
+        ui.onNodeWithContentDescription("Новый продукт").performClick()
         discardEntry { ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() } }
     }
 
@@ -91,7 +91,7 @@ class UnifiedHeaderTest {
         text("Название").performTextInput("Черновик")
         back()
         text("Добавить · Обед").assertIsDisplayed()
-        text("Новая запись").assertDoesNotExist()
+        text("Новый продукт").assertDoesNotExist()
         FoodStore(ui.activity.application).use { assertTrue(it.entries(LocalDate.now()).isEmpty()) }
     }
 
