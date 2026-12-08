@@ -64,52 +64,103 @@ class HomeWeekSwitchTest {
         ui.onAllNodesWithText("Неделя").assertCountEquals(0)
     }
 
-    @Test fun thisWeekIsSelectedByDefault() {
+    @Test fun switchIsGoneOnMonday() = assertNoSwitch("2026-12-07")
+
+    @Test fun switchIsGoneOnTuesday() = assertNoSwitch("2026-12-08")
+
+    private fun assertNoSwitch(day: String) {
+        clock.set("${day}T19:11:00")
         showHome()
         waitFor(hasText("За неделю нет записей еды"))
-        ui.onNodeWithText("Эта неделя").assertIsSelected()
-        ui.onNodeWithText("Прошлая неделя").assertIsNotSelected()
-        ui.onAllNodesWithText("07.12–13.12", useUnmergedTree = true).assertCountEquals(2)
+        ui.onAllNodesWithText("Эта неделя").assertCountEquals(0)
+        ui.onAllNodesWithText("Прошлая неделя").assertCountEquals(0)
     }
 
-    @Test fun lastWeekShowsPreviousWeekOnBothCards() {
+    @Test fun mondayShowsLastWeekOnBothCardsWithoutSwitch() {
+        clock.set("2026-12-07T19:11:00")
         seedProfile()
         FoodStore(app).use {
             it.meal(monday.minusDays(5), 1717)
-            it.meal(monday.plusDays(1), 2000)
-            it.completedWorkout(monday.minusDays(5))
-            it.completedWorkout(monday.plusDays(1))
+            it.meal(monday, 3000)
+            it.completedWorkout(monday.minusDays(4))
         }
         showHome()
-        waitFor(hasText("−527 ккал"))
-        ui.awaitUntil(10_000) {
-            ui.onAllNodes(hasContentDescription("08.12, 1 тренировка"), useUnmergedTree = true)
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-
-        ui.onNodeWithText("Прошлая неделя").performClick()
-        ui.onNodeWithText("Прошлая неделя").assertIsSelected()
         waitFor(hasText("−810 ккал"))
         ui.awaitUntil(10_000) {
-            ui.onAllNodes(hasContentDescription("02.12, 1 тренировка"), useUnmergedTree = true)
+            ui.onAllNodes(hasContentDescription("03.12, 1 тренировка"), useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
         ui.onAllNodesWithText("30.11–06.12", useUnmergedTree = true).assertCountEquals(2)
         ui.onNodeWithText("на прошлой неделе", useUnmergedTree = true).assertExists()
-        ui.onNodeWithContentDescription("02.12, 1 тренировка", useUnmergedTree = true).assertExists()
-        ui.onNodeWithContentDescription("02.12, дефицит −810 ккал", useUnmergedTree = true).assertExists()
-        ui.onAllNodesWithContentDescription("08.12", substring = true, useUnmergedTree = true).assertCountEquals(0)
-        ui.onNodeWithText("−527 ккал").assertDoesNotExist()
+        ui.onAllNodesWithText("Итог появится завтра").assertCountEquals(0)
+        ui.onAllNodesWithText("Дефицит").assertCountEquals(1)
+        ui.onNodeWithText("Итог недели").assertExists()
+        ui.onAllNodesWithContentDescription("07.12", substring = true, useUnmergedTree = true).assertCountEquals(0)
         for (marker in listOf("сегодня", "будущий день", "день не завершён")) {
             ui.onAllNodes(hasContentDescription(marker, substring = true), useUnmergedTree = true).assertCountEquals(0)
         }
+        ui.onAllNodes(hasText("Последняя тренировка", substring = true), useUnmergedTree = true).assertCountEquals(0)
     }
 
-    @Test fun lastWeekButtonOpensProfileOnLastWeekWindow() {
+    @Test fun tuesdayShowsCurrentWeekWithLastWorkoutLine() {
+        clock.set("2026-12-08T19:11:00")
+        seedProfile()
+        FoodStore(app).use { it.completedWorkout(monday) }
+        showHome()
+        waitFor(hasText("на этой неделе"))
+        ui.onAllNodesWithText("07.12–13.12", useUnmergedTree = true).assertCountEquals(2)
+        ui.awaitUntil(10_000) {
+            ui.onAllNodes(hasContentDescription("07.12, 1 тренировка"), useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        ui.onNode(hasText("Последняя тренировка", substring = true), useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun totalCounterSitsOnTheRightOfTheSameRow() {
+        FoodStore(app).use {
+            it.completedWorkout(monday.minusDays(20))
+            it.completedWorkout(monday.minusDays(10))
+            it.completedWorkout(monday.minusDays(5))
+            it.completedWorkout(monday.plusDays(1))
+        }
+        showHome()
+        waitFor(hasText("всего"))
+        val card = hasTestTag("glass-card") and hasAnyDescendant(hasText("Тренировка"))
+        ui.onAllNodes(hasText("всего 4")).assertCountEquals(0)
+        val total = ui.onNode(hasText("4") and hasAnyAncestor(card), useUnmergedTree = true)
+        val week = ui.onNode(hasText("1") and hasAnyAncestor(card), useUnmergedTree = true)
+        val caption = ui.onNode(hasText("всего") and hasAnyAncestor(card), useUnmergedTree = true)
+        total.assertExists(); caption.assertExists()
+        val cardBounds = ui.onAllNodes(card, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+        val totalBounds = total.fetchSemanticsNode().boundsInRoot
+        val weekBounds = week.fetchSemanticsNode().boundsInRoot
+        val density = ui.density.density
+        assert(kotlin.math.abs(cardBounds.right - 16 * density - totalBounds.right) < 3 * density) {
+            "число «всего» не у правого края: $totalBounds в $cardBounds"
+        }
+        assert(kotlin.math.abs(totalBounds.center.y - weekBounds.center.y) < 2 * density) {
+            "числа не на одной строке: $totalBounds и $weekBounds"
+        }
+        assert(totalBounds.left > weekBounds.right) { "число «всего» должно быть правее числа недели" }
+    }
+
+    @Test fun mondayTrainingButtonOpensProfileOnLastWeekWindow() {
+        clock.set("2026-12-07T19:11:00")
         showHome()
         waitFor(hasText("За неделю нет записей еды"))
-        ui.onNodeWithText("Прошлая неделя").performClick()
-        waitFor(hasText("30.11–06.12", substring = true))
+        ui.onNode(trainingButton).performScrollTo().performClick()
+        tab("Профиль").assertIsSelected()
+        val list = ui.onNode(hasScrollToIndexAction())
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("нет тренировок").fetchSemanticsNodes().isNotEmpty() }
+        list.performScrollToIndex(0)
+        ui.onNodeWithText("7 дней").assertIsSelected()
+        ui.onNodeWithText("30.11–06.12.2026").assertIsDisplayed()
+    }
+
+    @Test fun mondayDeficitButtonOpensProfileOnLastWeekWindow() {
+        clock.set("2026-12-07T19:11:00")
+        showHome()
+        waitFor(hasText("За неделю нет записей еды"))
         clickDeficitButton()
         tab("Профиль").assertIsSelected()
         val list = ui.onNode(hasScrollToIndexAction())
@@ -124,7 +175,8 @@ class HomeWeekSwitchTest {
         ui.onNodeWithText("30.11–06.12.2026").assertIsDisplayed()
     }
 
-    @Test fun thisWeekButtonOpensProfileOnCurrentWeek() {
+    @Test fun tuesdayButtonOpensProfileOnCurrentWeek() {
+        clock.set("2026-12-08T19:11:00")
         showHome()
         waitFor(hasText("За неделю нет записей еды"))
         ui.onNode(trainingButton).performScrollTo().performClick()
@@ -136,20 +188,7 @@ class HomeWeekSwitchTest {
         ui.onNodeWithText("07.12–13.12.2026").assertIsDisplayed()
     }
 
-    @Test fun lastWeekChoiceSurvivesSwitchingTabs() {
-        showHome()
-        waitFor(hasText("За неделю нет записей еды"))
-        ui.onNodeWithText("Прошлая неделя").performClick()
-        waitFor(hasText("30.11–06.12", substring = true))
-        tab("Питание").performClick()
-        waitFor(hasText("Завтрак"))
-        tab("Главная").performClick()
-        waitFor(hasText("За неделю нет записей еды"))
-        ui.onNodeWithText("Прошлая неделя").assertIsSelected()
-        ui.onAllNodesWithText("30.11–06.12", useUnmergedTree = true).assertCountEquals(2)
-    }
-
-    @Test fun snapshotsOfBothWeeks() {
+    @Test fun snapshotOfMonday() {
         seedProfile()
         FoodStore(app).use {
             it.meal(monday.minusDays(5), 1717)
@@ -157,25 +196,22 @@ class HomeWeekSwitchTest {
             it.completedWorkout(monday.minusDays(5))
             it.completedWorkout(monday.plusDays(1))
         }
+        clock.set("2026-12-07T19:11:00")
         val screen = showHome()
-        waitFor(hasText("−527 ккал"))
-        screen.captureScreen("home-week-switch-this.png").recycle()
-        ui.onNodeWithText("Прошлая неделя").performClick()
         waitFor(hasText("−810 ккал"))
-        screen.captureScreen("home-week-switch-last.png").recycle()
+        screen.captureScreen("home-week-monday-086-monday.png").recycle()
     }
 
-    @Test fun lastWorkoutLineIsHiddenOnLastWeek() {
+    @Test fun snapshotOfTuesday() {
         seedProfile()
-        FoodStore(app).use { it.completedWorkout(monday.plusDays(1)) }
-        showHome()
-        waitFor(hasText("на этой неделе"))
-        ui.onNode(hasText("Последняя тренировка", substring = true), useUnmergedTree = true).assertExists()
-        ui.onNodeWithText("Прошлая неделя").performClick()
-        waitFor(hasText("на прошлой неделе"))
-        ui.onAllNodes(hasText("Последняя тренировка", substring = true), useUnmergedTree = true).assertCountEquals(0)
-        ui.onNodeWithText("Эта неделя").performClick()
-        waitFor(hasText("Последняя тренировка", substring = true))
+        FoodStore(app).use {
+            it.meal(monday, 1717)
+            it.completedWorkout(monday)
+        }
+        clock.set("2026-12-08T19:11:00")
+        val screen = showHome()
+        waitFor(hasText("−810 ккал"))
+        screen.captureScreen("home-week-monday-086-tuesday.png").recycle()
     }
 
     /** Без прокрутки до конца кнопка оказывается под плавающей навигацией, и нажатие попадает во вкладку. */

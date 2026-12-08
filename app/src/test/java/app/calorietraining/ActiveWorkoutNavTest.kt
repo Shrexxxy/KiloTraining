@@ -122,7 +122,7 @@ class ActiveWorkoutNavTest {
         assertTrue(anchors.isEmpty())
 
         ui.onNodeWithContentDescription("Статистика: тренировки").performScrollTo().performClick()
-        assertEquals(listOf(ProfileAnchor.WORKOUTS to 0), anchors)
+        assertEquals(listOf(ProfileAnchor.WORKOUTS to 1), anchors)
         assertEquals(listOf(1L, 1L), opened)
     }
 
