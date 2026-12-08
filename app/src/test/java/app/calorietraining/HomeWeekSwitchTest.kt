@@ -90,6 +90,7 @@ class HomeWeekSwitchTest {
             ui.onAllNodes(hasContentDescription("03.12, 1 тренировка"), useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("30.11–06.12", useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
         ui.onAllNodesWithText("30.11–06.12", useUnmergedTree = true).assertCountEquals(2)
         ui.onNodeWithText("на прошлой неделе", useUnmergedTree = true).assertExists()
         ui.onAllNodesWithText("Итог появится завтра").assertCountEquals(0)
@@ -108,6 +109,7 @@ class HomeWeekSwitchTest {
         FoodStore(app).use { it.completedWorkout(monday) }
         showHome()
         waitFor(hasText("на этой неделе"))
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("07.12–13.12", useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
         ui.onAllNodesWithText("07.12–13.12", useUnmergedTree = true).assertCountEquals(2)
         ui.awaitUntil(10_000) {
             ui.onAllNodes(hasContentDescription("07.12, 1 тренировка"), useUnmergedTree = true)
