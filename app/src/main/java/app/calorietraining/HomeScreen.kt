@@ -45,6 +45,7 @@ internal class HomeData {
     var nutrition by mutableStateOf<HomeNutrition?>(null)
     var history by mutableStateOf<DeficitHistory?>(null)
     var weight by mutableStateOf<WeightGoalState?>(null)
+    var streak by mutableStateOf<StreakState?>(null)
     /** Выбор переключателя недель живёт, пока открыто приложение, и не уходит при смене вкладки. */
     var lastWeek by mutableStateOf(false)
 }
@@ -75,6 +76,7 @@ internal fun HomeScreen(
     val calendar = remember(today, weeksBack) { CalendarWeek(today, weeksBack) }
     val history = home.history?.takeIf { it.calendar == thisWeek }?.forWeek(calendar)
     var choosingMeal by rememberSaveable { mutableStateOf(false) }
+    var streakOpen by rememberSaveable { mutableStateOf(false) }
     var loadError by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(app, home, today, attempt) {
@@ -88,6 +90,7 @@ internal fun HomeScreen(
                         store.weightGoalState(today), store.deficitHistory(today))
                 }
             }
+            home.streak = withContext(Dispatchers.IO) { FoodStore(app, clock = clock).use { it.foodStreak() } }
             home.nutrition = summary
             home.history = history
             // Сохранение веса могло завершиться после начала чтения.
@@ -107,7 +110,9 @@ internal fun HomeScreen(
                 ScreenTitleRow("Главная")
                 Text(today.caption(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            home.nutrition?.let { TodayCard(it, onClick = { openNutrition(today) }, onAddMeal = { choosingMeal = true }) }
+            home.nutrition?.let {
+                TodayCard(it, home.streak, onStreak = { streakOpen = true }, onClick = { openNutrition(today) }, onAddMeal = { choosingMeal = true })
+            }
             home.weight?.let { state ->
                 WeightCard(today, state, save = { weight ->
                     val saveDay = LocalDate.now(workout.clock)
@@ -136,6 +141,17 @@ internal fun HomeScreen(
                 Text("Не удалось загрузить сводку", color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { attempt++ }) { Text("Повторить") }
             }
+        }
+    }
+    if (streakOpen) home.streak?.let { state ->
+        StreakDialog(state, close = { streakOpen = false }) {
+            home.streak = withContext(Dispatchers.IO) {
+                FoodStore(app, clock = clock).use { store ->
+                    store.restoreStreak()
+                    store.foodStreak()
+                }
+            }
+            streakOpen = false
         }
     }
     if (choosingMeal) ModalBottomSheet(
@@ -247,13 +263,19 @@ internal fun elapsedCaption(minutes: Long): String =
     if (minutes < 60) "$minutes мин" else "${minutes / 60} ч ${(minutes % 60).toString().padStart(2, '0')} мин"
 
 @Composable
-private fun TodayCard(summary: HomeNutrition, onClick: () -> Unit, onAddMeal: () -> Unit) {
+private fun TodayCard(
+    summary: HomeNutrition, streak: StreakState?, onStreak: () -> Unit, onClick: () -> Unit, onAddMeal: () -> Unit,
+) {
     val accents = LocalDiaryAccents.current
     val nutrients = LocalNutrientColors.current
     val goal = summary.goals.kcal
     KiloCard(Modifier.fillMaxWidth(), onClick = onClick) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Сегодня", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Сегодня", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                streak?.let { StreakBadge(it, onStreak) }
+            }
+            if (streak?.milestone == true) StreakCongrats(streak.days)
             if (goal == null) {
                 Text("${summary.calories.ringNumber(grouped = false)} ккал",
                     style = MaterialTheme.typography.titleLarge, color = nutrients.kcal)

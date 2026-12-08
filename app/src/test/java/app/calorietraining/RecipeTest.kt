@@ -93,10 +93,11 @@ class RecipeTest {
             store.writableDatabase.execSQL("DROP TABLE IF EXISTS recipe_draft")
             store.writableDatabase.execSQL("DROP TABLE IF EXISTS food_favorite")
             store.writableDatabase.dropWeightGoalColumns()
+            store.writableDatabase.dropStreakSchema()
             store.writableDatabase.version = 22
         }
         FoodStore(app).use { store ->
-            assertEquals(25, store.readableDatabase.version)
+            assertEquals(26, store.readableDatabase.version)
             assertEquals("Плов", store.recipes().single().name)
             assertEquals("Рис", store.myProducts().single().name)
             assertEquals(setOf("Жим узкий"), store.exerciseHistory().favorites)
@@ -110,7 +111,7 @@ class RecipeTest {
                 "INSERT INTO recipe_draft(id,name,cooked,ingredients) VALUES(1,'Черновик','200','[]')")
             val backup = StringWriter().also(store::exportDiary).toString()
             val json = org.json.JSONObject(backup)
-            assertEquals("calorietraining/22", json.getString("format"))
+            assertEquals("calorietraining/23", json.getString("format"))
             assertFalse(json.has("recipe_draft"))
             assertFalse(backup.contains("Черновик"))
             store.readBackup(backup.reader())

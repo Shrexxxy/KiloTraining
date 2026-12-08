@@ -20,6 +20,9 @@ class DeltoidsStorageTest {
 
     private fun FoodStore.snapshot() = JSONObject(StringWriter().also(::exportDiary).toString())
 
+    /** База 20 не знает времени создания записей и событий огонька, поэтому в сравнении их нет. */
+    private fun FoodStore.oldSnapshot() = snapshot().withoutStreak()
+
     private fun FoodStore.muscleRows(): Set<Triple<String, String, Int>> =
         readableDatabase.rawQuery("SELECT exercise_key, muscle, is_primary FROM exercise_muscle", null).use {
             buildSet { while (it.moveToNext()) add(Triple(it.getString(0), it.getString(1), it.getInt(2))) }
@@ -40,11 +43,12 @@ class DeltoidsStorageTest {
                 Triple("мои махи", "Shoulders", 0), Triple("мои махи", "Chest", 1),
                 Triple("тяга", "Lats", 1),
             )) db.execSQL("INSERT INTO exercise_muscle VALUES (?,?,?)", arrayOf<Any>(key, muscle, primary))
-            store.snapshot().also {
+            store.oldSnapshot().also {
                 db.execSQL("DROP TABLE exercise_favorite")
                 db.execSQL("DROP TABLE recipe_draft")
                 db.execSQL("DROP TABLE IF EXISTS food_favorite")
                 db.dropWeightGoalColumns()
+                db.dropStreakSchema()
                 db.version = 20
             }
         }
@@ -53,8 +57,8 @@ class DeltoidsStorageTest {
     @Test fun database20SplitsShouldersKeepsRolesAndOtherData() {
         val before = seedVersion20("deltoids-v20")
         FoodStore(app, "deltoids-v20").use { store ->
-            assertEquals(25, store.readableDatabase.version)
-            val after = store.snapshot()
+            assertEquals(26, store.readableDatabase.version)
+            val after = store.oldSnapshot()
             assertEquals(withoutMuscles(before).toString(), withoutMuscles(after).toString())
             assertEquals(
                 buildSet {
@@ -81,16 +85,17 @@ class DeltoidsStorageTest {
         app.deleteDatabase("deltoids-empty")
         val before = FoodStore(app, "deltoids-empty").use {
             it.save(day, FoodDraft(name = "Суп", energy = "100", grams = "300"))
-            it.snapshot().also { _ ->
+            it.oldSnapshot().also { _ ->
                 it.writableDatabase.execSQL("DROP TABLE exercise_favorite")
                 it.writableDatabase.execSQL("DROP TABLE recipe_draft")
                 it.writableDatabase.execSQL("DROP TABLE IF EXISTS food_favorite")
                 it.writableDatabase.dropWeightGoalColumns()
+                it.writableDatabase.dropStreakSchema()
                 it.writableDatabase.version = 20
             }
         }
         FoodStore(app, "deltoids-empty").use { store ->
-            assertEquals(before.toString(), store.snapshot().toString())
+            assertEquals(before.toString(), store.oldSnapshot().toString())
             assertTrue(store.muscleRows().isEmpty())
         }
     }
@@ -100,6 +105,7 @@ class DeltoidsStorageTest {
             val backup = FoodStore(app).use { it.snapshot() }
             backup.put("format", "calorietraining/$version")
             backup.remove("food_favorite")
+            backup.withoutStreak()
             backup.remove("exercise_favorite")
             backup.put("exercise_muscle", JSONArray(
                 """[{"exercise_key":"мой жим","muscle":"Shoulders","is_primary":"1"},
@@ -121,7 +127,7 @@ class DeltoidsStorageTest {
             store.save(day, FoodDraft(name = "Гречка", energy = "130", grams = "200"))
             store.saveCustomMuscles("Мой жим", listOf(Muscle.RearDelts), listOf(Muscle.SideDelts))
             val exported = store.snapshot()
-            assertEquals("calorietraining/22", exported.getString("format"))
+            assertEquals("calorietraining/23", exported.getString("format"))
             store.saveCustomMuscles("Мой жим", emptyList(), emptyList())
             restore(store, exported)
             assertEquals(exported.toString(), store.snapshot().toString())

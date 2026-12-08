@@ -28,7 +28,7 @@ class VenueCompatibilityTest {
             db.version = 17
         }
         FoodStore(context, name).use { store ->
-            assertEquals(25, store.readableDatabase.version)
+            assertEquals(26, store.readableDatabase.version)
             val entry = store.entries(day).single()
             assertEquals("Шаурма", entry.name)
             assertEquals(Meal.LUNCH, entry.meal)

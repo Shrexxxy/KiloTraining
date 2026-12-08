@@ -124,10 +124,11 @@ class ExerciseOrderTest {
             it.writableDatabase.execSQL("DROP TABLE recipe_draft")
             it.writableDatabase.execSQL("DROP TABLE IF EXISTS food_favorite")
             it.writableDatabase.dropWeightGoalColumns()
+            it.writableDatabase.dropStreakSchema()
             it.writableDatabase.version = 21
         }
         FoodStore(app, name).use {
-            assertEquals(25, it.readableDatabase.version)
+            assertEquals(26, it.readableDatabase.version)
             it.readableDatabase.rawQuery("SELECT name FROM exercise_favorite", null).use { rows ->
                 assertFalse(rows.moveToFirst())
             }
@@ -146,10 +147,11 @@ class ExerciseOrderTest {
                     destination.replaceFrom(staging)
                 }
                 val restored = backup(destination)
-                assertEquals("calorietraining/22", restored.getString("format"))
+                assertEquals("calorietraining/23", restored.getString("format"))
                 assertEquals(listOf(pullover), favorites(restored))
                 restored.put("format", "calorietraining/19").remove("exercise_favorite")
                 restored.remove("food_favorite")
+                restored.withoutStreak()
                 FoodStore(app, "order-import19.db").use { staging ->
                     staging.readBackup(restored.toString().reader())
                     destination.replaceFrom(staging)

@@ -35,11 +35,12 @@ class WeightGoalStorageTest {
                 )""")
                 execSQL("""INSERT INTO user_profile VALUES
                     (1,'MALE',1996,180,'MODERATE','LOSE','2026-11-23T10:15:00Z')""")
+                dropStreakSchema()
                 version = 24
             }
         }
         FoodStore(app, "v24").use { store ->
-            assertEquals(25, store.readableDatabase.version)
+            assertEquals(26, store.readableDatabase.version)
             assertEquals(profile, store.onboardingData(day).profile)
             assertEquals(listOf(null, null), store.goalColumns())
             assertEquals(Measurement(day.minusDays(31), "85"), store.measurementOn(day.minusDays(31)))
@@ -52,7 +53,7 @@ class WeightGoalStorageTest {
     }
 
     @Test fun restores21And22IncludingExplicitNull() {        val empty = backup("empty")
-        assertEquals("calorietraining/22", empty.getString("format"))
+        assertEquals("calorietraining/23", empty.getString("format"))
         val row = empty.profileRow()
         for (key in listOf("target_weight", "last_weight_goal_adjustment_day")) {
             assertTrue(row.has(key))
@@ -66,7 +67,7 @@ class WeightGoalStorageTest {
         checkRestore("filled", filled, listOf(target, adjusted))
         checkRestore("cleared", backup("cleared", null, adjusted), listOf(null, adjusted))
 
-        val legacy = JSONObject(filled.toString()).put("format", "calorietraining/21")
+        val legacy = JSONObject(filled.toString()).put("format", "calorietraining/21").withoutStreak()
         legacy.profileRow().remove("target_weight")
         legacy.profileRow().remove("last_weight_goal_adjustment_day")
         checkRestore("legacy21", legacy, listOf(null, null))

@@ -142,7 +142,7 @@ internal fun SQLiteDatabase.importLegacyGoals(kcal: Int, protein: Int, fat: Int,
 
 class FoodStore(internal val context: Context, databaseName: String = "food.db",
     internal val clock: java.time.Clock = java.time.Clock.systemDefaultZone(),
-) : SQLiteOpenHelper(context, databaseName, null, 25) {
+) : SQLiteOpenHelper(context, databaseName, null, 26) {
     internal val unusedPhotos = mutableSetOf<String>()
     private fun createLegacyCalorieTable(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE daily_goal (id INTEGER PRIMARY KEY CHECK(id=1), kcal INTEGER NOT NULL CHECK(kcal>0))")
@@ -299,6 +299,7 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         createRecipeDraftTable(db)
         db.createFoodFavorites()
         db.addWeightGoalColumns()
+        db.addFoodStreak()
     }
 
     private fun createUserProfileAndZeroCarbs(db: SQLiteDatabase) {
@@ -350,6 +351,7 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         if (oldVersion < 23) createRecipeDraftTable(db)
         if (oldVersion < 24) db.createFoodFavorites()
         if (oldVersion < 25) db.addWeightGoalColumns()
+        if (oldVersion < 26) db.addFoodStreak()
     }
 
     private val foodProjection = """SELECT f.id,f.name,energy,grams,calories,meal,meal_time,protein,fat,carbs,
@@ -424,6 +426,8 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
             put("energy", draft.energy.trim())
             put("grams", if (draft.weighted) draft.grams.trim() else "")
             put("calories", requireNotNull(draft.calories).toPlainString())
+            // Время создания ставится один раз: правка записи огонёк не зажигает.
+            if (draft.id == null) put("created_at", clock.millis())
         }
         val db = writableDatabase
         db.atomic {
@@ -463,10 +467,10 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
 
     fun copyMeal(source: LocalDate, destination: LocalDate, meal: Meal) {
         writableDatabase.execSQL(
-            """INSERT INTO food(day, name, energy, grams, calories, meal, protein, fat, carbs, venue_id, photo_path, photo_hash)
-               SELECT ?, name, energy, grams, calories, meal, protein, fat, carbs, venue_id, photo_path, photo_hash FROM food
+            """INSERT INTO food(day, name, energy, grams, calories, meal, protein, fat, carbs, venue_id, photo_path, photo_hash, created_at)
+               SELECT ?, name, energy, grams, calories, meal, protein, fat, carbs, venue_id, photo_path, photo_hash, ? FROM food
                WHERE day = ? AND meal = ? ORDER BY id""",
-            arrayOf(destination.toString(), source.toString(), meal.name)
+            arrayOf(destination.toString(), clock.millis(), source.toString(), meal.name)
         )
     }
 
