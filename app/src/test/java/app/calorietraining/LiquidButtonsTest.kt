@@ -219,7 +219,7 @@ class LiquidButtonsTest {
 
 
     private fun showOnboarding(onBack: () -> Unit = {}) =
-        show { OnboardingScreen(OnboardingData(null, null, false), { _, _, _ -> }, {}, onBack, {}) }
+        show { OnboardingScreen(OnboardingData(null, null, false), today, { _, _, _ -> }, {}, onBack, {}) }
 
     private fun openMeasurement() {
         FoodStore(app).use { it.saveMeasurement(Measurement(today, "82")) }

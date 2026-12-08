@@ -62,7 +62,7 @@ internal fun LocalDate.caption(): String {
     return format(DateTimeFormatter.ofPattern(pattern, russian)).replaceFirstChar { it.titlecase(russian) }
 }
 
-internal fun LocalDate.shortCaption(today: LocalDate = LocalDate.now()): String {
+internal fun LocalDate.shortCaption(today: LocalDate): String {
     val pattern = if (year == today.year) "d MMM" else "d MMM yyyy"
     return format(DateTimeFormatter.ofPattern(pattern, russian))
 }
@@ -179,7 +179,7 @@ private fun FoodBody(
     LaunchedEffect(state.copiedMeal) {
         val copiedMeal = state.copiedMeal ?: return@LaunchedEffect
         val destination = copiedMeal.destination
-        val date = destination.shortCaption()
+        val date = destination.shortCaption(today)
         val relative = destination.relativeCaption(today)
         val target = if (relative == null) date else "$relative, $date"
         val result = try {
@@ -327,7 +327,7 @@ private fun FoodBody(
                                 val entries = byMeal[meal].orEmpty()
                                 if (meal != Meal.UNSPECIFIED || entries.isNotEmpty()) {
                                     item(key = meal.name, contentType = "meal") {
-                                        MealCard(day, meal, entries, total) { if (selected) onEvent(it) }
+                                        MealCard(day, today, meal, entries, total) { if (selected) onEvent(it) }
                                     }
                                 }
                             }
@@ -365,12 +365,12 @@ private fun Modifier.underHeaderFade(headerHeight: Int, contentAlpha: () -> Floa
     }
 
 @Composable
-private fun MealCard(day: LocalDate, meal: Meal, entries: List<FoodEntry>, total: BigDecimal, onEvent: (FoodEvent) -> Unit) {
+private fun MealCard(day: LocalDate, today: LocalDate, meal: Meal, entries: List<FoodEntry>, total: BigDecimal, onEvent: (FoodEvent) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val barShape = RoundedCornerShape(3.dp)
     NeutralGlassCard {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            MealGroupHeader(day, meal, entries, true) { destination ->
+            MealGroupHeader(day, today, meal, entries, true) { destination ->
                 onEvent(FoodEvent.CopyMeal(day, destination, meal))
             }
             val fraction = if (total.signum() == 0) 0f else

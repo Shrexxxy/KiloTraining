@@ -11,14 +11,13 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
 @Composable
-internal fun MealGroupHeader(source: LocalDate, meal: Meal, entries: List<FoodEntry>, enabled: Boolean,
+internal fun MealGroupHeader(source: LocalDate, today: LocalDate, meal: Meal, entries: List<FoodEntry>, enabled: Boolean,
     modifier: Modifier = Modifier, onCopy: (LocalDate) -> Unit) {
     var targetDay by rememberSaveable(source.toEpochDay(), meal.name) { mutableStateOf<Long?>(null) }
     val total = entries.sumOf { it.calories }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(meal.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (entries.isNotEmpty()) TextButton(enabled = enabled, onClick = {
-            val today = LocalDate.now()
             targetDay = (if (source == today) today.plusDays(1) else today).toEpochDay()
         }) { Text("Повторить", style = MaterialTheme.typography.labelMedium) }
         Text("${total.ringNumber()} ккал", style = MaterialTheme.typography.titleMedium,
@@ -26,7 +25,6 @@ internal fun MealGroupHeader(source: LocalDate, meal: Meal, entries: List<FoodEn
     }
     targetDay?.let { epoch ->
         val destination = LocalDate.ofEpochDay(epoch)
-        val today = LocalDate.now()
         val tomorrow = today.plusDays(1)
         AlertDialog(
             onDismissRequest = { targetDay = null },
@@ -50,7 +48,7 @@ internal fun MealGroupHeader(source: LocalDate, meal: Meal, entries: List<FoodEn
             confirmButton = { Button(enabled = enabled, onClick = {
                 targetDay = null
                 onCopy(destination)
-            }) { Text("Добавить на ${destination.relativeCaption(today) ?: destination.shortCaption()}") } },
+            }) { Text("Добавить на ${destination.relativeCaption(today) ?: destination.shortCaption(today)}") } },
             dismissButton = { TextButton(onClick = { targetDay = null }) { Text("Отмена") } }
         )
     }

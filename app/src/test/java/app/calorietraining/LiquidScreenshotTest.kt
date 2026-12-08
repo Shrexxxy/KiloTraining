@@ -80,7 +80,7 @@ class LiquidScreenshotTest {
     @Test fun productLight() = product(ThemeMode.LIGHT)
 
     private fun onboarding(mode: ThemeMode) =
-        shot("onboarding", mode) { OnboardingScreen(OnboardingData(null, null, false), { _, _, _ -> }, {}, {}, {}) }
+        shot("onboarding", mode) { OnboardingScreen(OnboardingData(null, null, false), today, { _, _, _ -> }, {}, {}, {}) }
     @Test fun onboardingDark() = onboarding(ThemeMode.DARK)
     @Test fun onboardingLight() = onboarding(ThemeMode.LIGHT)
 

@@ -28,12 +28,12 @@ import java.util.Locale
 @Composable
 internal fun OnboardingScreen(
     data: OnboardingData,
+    today: LocalDate,
     save: (UserProfile, Measurement, DailyGoals) -> Unit,
     onSaved: () -> Unit,
     onBack: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    val today = LocalDate.now()
     var step by rememberSaveable { mutableIntStateOf(0) }
     var kind by rememberSaveable { mutableStateOf(data.profile?.kind) }
     var sex by rememberSaveable { mutableStateOf(data.profile?.sex) }

@@ -172,6 +172,42 @@ class ScanCameraTest {
         assertEquals(1, launches)
     }
 
+    @Test fun retryWithoutSystemDialogOpensAppSettings() {
+        showAddFood(granted = false)
+        denyFirstRequest()
+        startedActions()
+        ui.onNodeWithText("Разрешить доступ").performClick()
+        // Отказ без окна: разрешение запрещено навсегда вне приложения, система отвечает сразу.
+        respond(permissionRequest().requestCode, granted = false, rationale = false)
+
+        assertTrue("Нажатие не открыло настройки", startedActions().contains(Settings.ACTION_APPLICATION_DETAILS_SETTINGS))
+        assertEquals(0, launches)
+    }
+
+    @Test fun retryWithoutDeniedFlagAndSystemDialogOpensAppSettings() {
+        showAddFood(granted = false)
+        denyFirstRequest()
+        app.getSharedPreferences("camera_permission", Activity.MODE_PRIVATE).edit().remove("denied").commit()
+        startedActions()
+        ui.onNodeWithText("Разрешить доступ").performClick()
+        respond(permissionRequest().requestCode, granted = false, rationale = false)
+
+        assertTrue("Нажатие не открыло настройки", startedActions().contains(Settings.ACTION_APPLICATION_DETAILS_SETTINGS))
+    }
+
+    @Test fun retryWithSystemDialogKeepsRetryAndDoesNotOpenSettings() {
+        showAddFood(granted = false)
+        denyFirstRequest()
+        startedActions()
+        ui.onNodeWithText("Разрешить доступ").performClick()
+        denyInDialog(permissionRequest().requestCode, rationale = true)
+
+        ui.onNodeWithText("Разрешить доступ").assertIsDisplayed()
+        assertTrue(!startedActions().contains(Settings.ACTION_APPLICATION_DETAILS_SETTINGS))
+    }
+    /** Действия всех запущенных с прошлого вызова активностей; очередь при этом сбрасывается. */
+    private fun startedActions() = generateSequence { shadowOf(app).nextStartedActivity }.mapNotNull { it.action }.toList()
+
     private fun barcodeField() = ui.onNode(hasText("Штрихкод") and hasSetTextAction())
 
     private fun captureButtonFills(dark: Boolean): List<Boolean> {

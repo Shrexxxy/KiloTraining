@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -11,7 +12,8 @@ import java.time.format.DateTimeFormatter
 private val clockFormat = DateTimeFormatter.ofPattern("HH:mm")
 private val clockInput = Regex("""(?:[01][0-9]|2[0-3]):[0-5][0-9]""")
 fun validMealTime(value: String) = value.isEmpty() || clockInput.matches(value)
-fun defaultMealTime(day: LocalDate) = if (day == LocalDate.now()) LocalTime.now().format(clockFormat) else ""
+fun defaultMealTime(day: LocalDate, clock: Clock) =
+    if (day == LocalDate.now(clock)) LocalTime.now(clock).format(clockFormat) else ""
 
 fun createMeasurements(db: SQLiteDatabase) {
     db.execSQL("CREATE TABLE measurement(day TEXT PRIMARY KEY, weight TEXT NOT NULL, fat TEXT NOT NULL)")

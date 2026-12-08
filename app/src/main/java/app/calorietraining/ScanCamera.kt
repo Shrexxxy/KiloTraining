@@ -80,6 +80,10 @@ internal fun ScanCamera(busy: Boolean, onEvent: (FoodEvent) -> Unit): Boolean {
         open()
     }
 
+    fun openSettings() {
+        activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${activity.packageName}".toUri()))
+    }
+
     val permissionContract = remember { ActivityResultContracts.RequestPermission() }
     val request = rememberLauncherForActivityResult(permissionContract) { granted ->
         if (granted && hasPermission()) {
@@ -87,12 +91,15 @@ internal fun ScanCamera(busy: Boolean, onEvent: (FoodEvent) -> Unit): Boolean {
         } else {
             val alreadyDenied = preferences.getBoolean("denied", false)
             val showRationale = activity.shouldShowRequestPermissionRationale(permission)
+            val pressedByUser = step == ScanStep.RETRYING
             step = if (showRationale || (pausedDuringRequest && !alreadyDenied)) {
                 ScanStep.RETRY
             } else {
                 ScanStep.SETTINGS
             }
             preferences.edit().putBoolean("denied", true).apply()
+            // Система ответила отказом без окна (запрет выставлен вне приложения): нажатие не должно пропасть.
+            if (pressedByUser && !pausedDuringRequest && step == ScanStep.SETTINGS) openSettings()
         }
     }
     fun launchPermissionRequest(nextStep: ScanStep) {
@@ -123,7 +130,7 @@ internal fun ScanCamera(busy: Boolean, onEvent: (FoodEvent) -> Unit): Boolean {
         onBack = { onEvent(FoodEvent.Close) },
         onPermission = {
             if (settings) {
-                activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${activity.packageName}".toUri()))
+                openSettings()
             } else if (step == ScanStep.RETRY) {
                 launchPermissionRequest(ScanStep.RETRYING)
             }

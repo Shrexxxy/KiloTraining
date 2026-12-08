@@ -346,7 +346,7 @@ fun FoodStore.readBackup(input: Reader): String {
             }
             if (version < 12) {
                 fun value(name: String) = legacyGoals.getAsInteger(name) ?: 0
-                db.importLegacyGoals(value("kcal"), value("protein"), value("fat"), value("carbs"))
+                db.importLegacyGoals(value("kcal"), value("protein"), value("fat"), value("carbs"), LocalDate.now(clock))
             }
             db.rawQuery("""SELECT 1 FROM food f LEFT JOIN venue v ON v.id=f.venue_id
                 WHERE f.venue_id IS NOT NULL AND v.id IS NULL LIMIT 1""", null).use { require(!it.moveToFirst()) }

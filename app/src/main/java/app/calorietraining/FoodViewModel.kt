@@ -223,7 +223,7 @@ class FoodViewModel internal constructor(
             is FoodEvent.Edit -> {
                 if (current.draft?.photoPath != event.value.photoPath) discardUnsavedPhoto()
                 val draft = if (current.draft == null && event.value.id == null) {
-                    event.value.copy(mealTime = defaultMealTime(current.day))
+                    event.value.copy(mealTime = defaultMealTime(current.day, clock))
                 } else event.value
                 state.value = current.copy(draft = draft, error = null, library = null,
                     ingredientFromProducts = event.fromProducts ?: current.ingredientFromProducts)
@@ -245,7 +245,7 @@ class FoodViewModel internal constructor(
                 viewModelScope.launch {
                     try {
                         val foods = withContext(io) { FoodStore(getApplication(), clock = clock).use { it.myProducts() } }
-                        state.value = current.copy(busy = false, library = foods.map { it.toDraft() }, myProducts = foods, draft = current.draft ?: FoodDraft(mealTime = defaultMealTime(current.day)), online = CatalogSearch.Idle, error = null)
+                        state.value = current.copy(busy = false, library = foods.map { it.toDraft() }, myProducts = foods, draft = current.draft ?: FoodDraft(mealTime = defaultMealTime(current.day, clock)), online = CatalogSearch.Idle, error = null)
                     } catch (e: SQLException) {
                         state.value = current.copy(busy = false, error = "Не удалось загрузить список продуктов")
                     }
@@ -307,7 +307,7 @@ class FoodViewModel internal constructor(
 
     private fun openPortion(current: FoodUiState, food: FoodDraft) {
         val draft = food.copy(id = null, meal = current.addingMeal ?: Meal.UNSPECIFIED,
-            mealTime = defaultMealTime(current.day))
+            mealTime = defaultMealTime(current.day, clock))
         if (draft.copy(grams = "100").calories == null) {
             onEvent(FoodEvent.Edit(draft))
             return
@@ -561,7 +561,7 @@ class FoodViewModel internal constructor(
                     macros = if (retry.macros == Macros()) found.macros else retry.macros,
                     brand = found.brand, origin = found.origin
                 ) ?: found.copy(meal = current.draft?.meal ?: current.addingMeal.takeIf { current.recipe == null } ?: Meal.UNSPECIFIED,
-                    mealTime = defaultMealTime(current.day))
+                    mealTime = defaultMealTime(current.day, clock))
                 state.value = current.copy(draft = draft, hint = product.hint, scanOutcome = product.outcome,
                     busy = false, scanning = false, ingredientFromProducts = product.outcome == ScanOutcome.PHONE,
                     error = null)

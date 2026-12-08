@@ -204,8 +204,11 @@ class BackupViewModel internal constructor(
     }
 }
 
+/** Имя файла копии по дате часов приложения. */
+internal fun backupFileName(clock: java.time.Clock) = "diary-${LocalDate.now(clock)}.json"
+
 @Composable
-fun BackupScreen(model: BackupViewModel, onClose: () -> Unit) {
+fun BackupScreen(model: BackupViewModel, onClose: () -> Unit, clock: java.time.Clock = java.time.Clock.systemDefaultZone()) {
     val state by model.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(model) { model.loadServerCopies() }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
@@ -231,7 +234,7 @@ fun BackupScreen(model: BackupViewModel, onClose: () -> Unit) {
                         Text("Докачать фото")
                     }
                 }
-                Button(enabled = !state.busy, onClick = { create.launch("diary-${LocalDate.now()}.json") }) { Text("Сохранить копию") }
+                Button(enabled = !state.busy, onClick = { create.launch(backupFileName(clock)) }) { Text("Сохранить копию") }
                 OutlinedButton(enabled = !state.busy, onClick = { open.launch(arrayOf("*/*")) }) { Text("Восстановить из файла") }
                 if (state.serverConfigured) {
                     ServerBackupCard(state, model::uploadServerCopy, model::prepareServerCopy)
