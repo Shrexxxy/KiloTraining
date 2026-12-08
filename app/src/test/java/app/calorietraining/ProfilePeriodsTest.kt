@@ -131,7 +131,7 @@ class ProfilePeriodsTest {
         }
         list.performScrollToIndex(0)
         ui.onNodeWithText("7 дней").assertIsSelected()
-        ui.onNodeWithText("07.12–13.12.2026").assertIsDisplayed()
+        ui.onNodeWithText("30.11–06.12.2026").assertIsDisplayed()
     }
 
     @Test fun selectedPeriodUsesFinishedDeficitProteinAndWorkoutAndDatedWeights() {

@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -45,8 +46,6 @@ internal class HomeData {
     var nutrition by mutableStateOf<HomeNutrition?>(null)
     var history by mutableStateOf<DeficitHistory?>(null)
     var weight by mutableStateOf<WeightGoalState?>(null)
-    /** Выбор переключателя недель живёт, пока открыто приложение, и не уходит при смене вкладки. */
-    var lastWeek by mutableStateOf(false)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,7 +70,8 @@ internal fun HomeScreen(
         }
     }.value
     val thisWeek = remember(today) { CalendarWeek(today) }
-    val weeksBack = if (home.lastWeek) 1 else 0
+    // В понедельник текущая неделя ещё пуста, поэтому обе карточки показывают прошлую.
+    val weeksBack = if (today.dayOfWeek == DayOfWeek.MONDAY) 1 else 0
     val calendar = remember(today, weeksBack) { CalendarWeek(today, weeksBack) }
     val history = home.history?.takeIf { it.calendar == thisWeek }?.forWeek(calendar)
     var choosingMeal by rememberSaveable { mutableStateOf(false) }
@@ -128,7 +128,6 @@ internal fun HomeScreen(
                     attempt++
                 })
             }
-            KiloSegmentedSwitch(listOf("Эта неделя", "Прошлая неделя"), weeksBack, { home.lastWeek = it == 1 })
             TrainingCard(calendar, workout, openWorkout) { openProfile(ProfileAnchor.WORKOUTS, weeksBack) }
             history?.let { WeekCard(it) { openProfile(ProfileAnchor.DEFICIT, weeksBack) } }
             DelayedProgress(!loadError && home.nutrition == null)
@@ -176,13 +175,11 @@ private fun TrainingCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WeekHeading("Тренировка", calendar.dateRange(), "Статистика: тренировки", openProfile)
             if (!workout.busy || completed.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(week.values.sum().toString(), style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold, color = accent)
-                    Column {
-                        Text(if (calendar.weeksBack == 0) "на этой неделе" else "на прошлой неделе", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-                        Text("всего ${completed.size}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-                    }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    TrainingCounter(week.values.sum(), if (calendar.weeksBack == 0) "на этой неделе" else "на прошлой неделе",
+                        accent, Alignment.Start)
+                    TrainingCounter(completed.size, "всего", accent, Alignment.End)
                 }
             }
             PeriodCalendar(ProfilePeriod.WEEK, ProfileWindow(calendar.monday, calendar.dates.last()),
@@ -210,6 +207,19 @@ private fun TrainingCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TrainingCounter(count: Int, caption: String, accent: Color, alignment: Alignment.Horizontal) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val number: @Composable () -> Unit = {
+            Text(count.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = accent)
+        }
+        val label: @Composable () -> Unit = {
+            Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (alignment == Alignment.End) { label(); number() } else { number(); label() }
     }
 }
 
