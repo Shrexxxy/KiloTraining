@@ -36,7 +36,8 @@ internal fun FoodLibrary(foods: List<FoodDraft>, onChoose: (FoodDraft) -> Unit, 
     meal: Meal? = null, onScan: () -> Unit = {}, onManual: () -> Unit = {},
     onChooseLocal: (FoodDraft) -> Unit = onChoose, favorites: List<FavoriteFood> = emptyList(),
     toggleFavorite: (FavoriteFood) -> Unit = {}, onQueryChanged: () -> Unit = {},
-    onVenue: (() -> Unit)? = null, whenEmpty: @Composable (Modifier) -> Unit = {}) {
+    onVenue: (() -> Unit)? = null, basketKeys: Set<String> = emptySet(),
+    bottomBar: @Composable () -> Unit = {}, whenEmpty: @Composable (Modifier) -> Unit = {}) {
     var query by rememberSaveable { mutableStateOf("") }
     val favoriteKeys = remember(favorites) { favorites.map { it.food.favoriteKey() }.toSet() }
     fun FoodDraft.isFavorite() = favoriteKey() in favoriteKeys
@@ -63,32 +64,29 @@ internal fun FoodLibrary(foods: List<FoodDraft>, onChoose: (FoodDraft) -> Unit, 
         serverFoods?.let(::distinct) to results?.foods?.let(::distinct).orEmpty()
     }
     val loading = pending != null
-    Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { insets ->
+    Scaffold(modifier = modifier, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface,
+        bottomBar = bottomBar) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).imePadding().padding(horizontal = 20.dp)) {
             ScreenHeader(if (meal == null) "Поиск продуктов" else "Добавить · ${meal.label}", onBack = onClose) {
                 if (meal != null) {
+                    onVenue?.let {
+                        IconButton(onClick = it) { Icon(painterResource(R.drawable.ic_venue), "Из заведения") }
+                    }
                     IconButton(onClick = onScan) { Icon(painterResource(R.drawable.ic_barcode), "Сканировать штрихкод") }
                 }
             }
             if (meal == null) onManage?.let { TextButton(onClick = it) { Text("Мои продукты") } }
-            DiaryTextField(query, {
-                if (query != it) onQueryChanged()
-                query = it
-            }, Modifier.fillMaxWidth(),
-                label = { Text("Название продукта или блюда") }, singleLine = true,
-                trailingIcon = { SearchProgress(loading) })
-            if (meal != null) {
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.End) {
-                    OutlinedButton(onClick = onManual, modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)) {
-                        Text("Новый продукт")
-                    }
-                    onVenue?.let {
-                        TextButton(onClick = it,
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
-                            Text("Из заведения")
-                        }
+            Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DiaryTextField(query, {
+                    if (query != it) onQueryChanged()
+                    query = it
+                }, Modifier.weight(1f),
+                    label = { Text("Название продукта или блюда", maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true,
+                    trailingIcon = { SearchProgress(loading) })
+                if (meal != null) {
+                    FilledTonalIconButton(onClick = onManual, Modifier.fillMaxHeight().aspectRatio(1f).defaultMinSize(56.dp, 56.dp)) {
+                        Icon(painterResource(R.drawable.ic_add), "Новый продукт")
                     }
                 }
             }
@@ -97,10 +95,10 @@ internal fun FoodLibrary(foods: List<FoodDraft>, onChoose: (FoodDraft) -> Unit, 
             } else {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp)) {
                     if (matches.isNotEmpty()) item { Text("Мои продукты", style = MaterialTheme.typography.labelLarge) }
-                    items(matches) { food -> ProductRow(food, onChooseLocal, food.isFavorite()) { toggleFavorite(FavoriteFood(food, true)) } }
+                    items(matches) { food -> ProductRow(food, onChooseLocal, food.isFavorite(), food.favoriteKey() in basketKeys) { toggleFavorite(FavoriteFood(food, true)) } }
                     if (serverMatches != null) {
                         item { Text("Ваша база", style = MaterialTheme.typography.labelLarge) }
-                        items(serverMatches) { food -> ProductRow(food, onChoose, food.isFavorite()) { toggleFavorite(FavoriteFood(food, false)) } }
+                        items(serverMatches) { food -> ProductRow(food, onChoose, food.isFavorite(), food.favoriteKey() in basketKeys) { toggleFavorite(FavoriteFood(food, false)) } }
                     }
                     if (failed != null) item {
                         Text("Каталог недоступен. Попробуйте ещё раз или введите продукт вручную.")
@@ -108,7 +106,7 @@ internal fun FoodLibrary(foods: List<FoodDraft>, onChoose: (FoodDraft) -> Unit, 
                     if (results != null) {
                         item { Text("Open Food Facts · ODbL", style = MaterialTheme.typography.labelLarge) }
                         if (results.foods.isEmpty()) item { Text("В каталоге нет совпадений с калорийностью") }
-                        items(catalogMatches) { food -> ProductRow(food, onChoose, food.isFavorite()) { toggleFavorite(FavoriteFood(food, false)) } }
+                        items(catalogMatches) { food -> ProductRow(food, onChoose, food.isFavorite(), food.favoriteKey() in basketKeys) { toggleFavorite(FavoriteFood(food, false)) } }
                     }
                 }
             }
@@ -163,12 +161,15 @@ internal fun AddMealFood(meal: Meal, state: FoodUiState, event: (FoodEvent) -> U
     val diary = remember(state.frequent, state.recent) {
         (state.frequent + state.recent).distinctBy { foodSuggestionKey(it.name, it.weighted) }
     }
-    fun choose(food: FoodDraft) = event(FoodEvent.Edit(food.copy(meal = meal)))
-    fun repeat(food: FoodDraft) = event(FoodEvent.RepeatFood(food))
+    fun choose(food: FoodDraft) = event(FoodEvent.RepeatFood(food))
+    val basketKeys = remember(state.basket) { state.basket.map { it.favoriteKey() }.toSet() }
     val product: @Composable (FavoriteFood) -> Unit = { favorite ->
-        val onChoose = if (favorite.repeat) ::repeat else ::choose
-        ProductRow(favorite.food, onChoose, favorite.food.favoriteKey() in favoriteKeys) { toggle(favorite) }
+        ProductRow(favorite.food, ::choose, favorite.food.favoriteKey() in favoriteKeys,
+            favorite.food.favoriteKey() in basketKeys) { toggle(favorite) }
     }
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    var basketOpen by rememberSaveable { mutableStateOf(false) }
+    if (leaving && state.basket.isNotEmpty()) LeaveBasketDialog(state, event) { leaving = false }
     if (showDiary) {
         FoodSelectionPage("Из дневника", { showDiary = false }, modifier) {
             FoodSectionDescription(diaryDescription)
@@ -191,11 +192,14 @@ internal fun AddMealFood(meal: Meal, state: FoodUiState, event: (FoodEvent) -> U
         cards.filterNot { it.favoriteKey() in shownKeys }.map { FavoriteFood(it, true) }
     }
     libraryState.SaveableStateProvider("library") {
-        FoodLibrary(cards, ::choose, { event(FoodEvent.Close) }, modifier,
+        FoodLibrary(cards, ::choose, { if (state.basket.isEmpty()) event(FoodEvent.Close) else leaving = true }, modifier,
             search = { event(FoodEvent.FindFood(it)) }, online = state.online, meal = meal,
-            onScan = { event(FoodEvent.Scan) }, onManual = { choose(FoodDraft()) }, onChooseLocal = ::repeat,
+            onScan = { event(FoodEvent.Scan) }, onManual = { event(FoodEvent.NewProduct) }, onChooseLocal = ::choose,
             favorites = state.favorites, toggleFavorite = ::toggle,
-            onQueryChanged = { event(FoodEvent.ClearFoodSearch) }, onVenue = { event(FoodEvent.Venues) }) { content ->
+            onQueryChanged = { event(FoodEvent.ClearFoodSearch) }, onVenue = { event(FoodEvent.Venues) },
+            basketKeys = basketKeys, bottomBar = {
+                if (state.basket.isNotEmpty()) BasketBar(state, basketOpen, { basketOpen = it }, event)
+            }) { content ->
             Column(content.fillMaxWidth()) {
                 SecondaryTabRow(selectedTabIndex = pager.currentPage, containerColor = Color.Transparent) {
                     mealFoodTabs.forEachIndexed { index, tab ->
@@ -284,7 +288,8 @@ private fun String.cleanNutrition(scale: Int): String =
     if (floatingPointTail.containsMatchIn(this)) amount()?.roundedNutrition(scale) ?: this else this
 
 @Composable
-private fun ProductRow(food: FoodDraft, onChoose: (FoodDraft) -> Unit, favorite: Boolean, toggle: () -> Unit) {
+private fun ProductRow(food: FoodDraft, onChoose: (FoodDraft) -> Unit, favorite: Boolean, added: Boolean,
+    toggle: () -> Unit) {
     val category = remember(food.name, food.brand) { foodCategory(food.name, food.brand) }
     FoodChoiceRow(food.name, food.brand,
         onClick = {
@@ -294,6 +299,8 @@ private fun ProductRow(food: FoodDraft, onChoose: (FoodDraft) -> Unit, favorite:
         }, thumbnail = {
             VenueThumbnail(food.photoPath, 44.dp, description = "Фото блюда", fallback = { CategoryIcon(category) })
         }, value = "${food.energy.amount()?.roundedNutrition(0) ?: food.energy} ккал", action = {
+            if (added) Icon(painterResource(R.drawable.ic_check), "Добавлено в приём",
+                tint = MaterialTheme.colorScheme.primary)
             IconButton(onClick = toggle) {
                 val icon = if (favorite) R.drawable.ic_exercise_favorite else R.drawable.ic_exercise_favorite_outline
                 Icon(painterResource(icon), if (favorite) "Убрать из избранного" else "Добавить в избранное")

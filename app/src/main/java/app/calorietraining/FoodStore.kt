@@ -461,6 +461,11 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         cleanUnusedPhotos()
     }
 
+    /** Записывает все позиции приёма одной транзакцией: при сбое не остаётся ни одной. */
+    fun saveAll(day: LocalDate, drafts: List<FoodDraft>) {
+        writableDatabase.atomic { drafts.forEach { save(day, it) } }
+    }
+
     fun copyMeal(source: LocalDate, destination: LocalDate, meal: Meal) {
         writableDatabase.execSQL(
             """INSERT INTO food(day, name, energy, grams, calories, meal, protein, fat, carbs, venue_id, photo_path, photo_hash)

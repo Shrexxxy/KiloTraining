@@ -132,7 +132,7 @@ internal fun ScannedProductPage(draft: FoodDraft, state: FoodUiState, onEvent: (
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CodePlate(code: String, outcome: ScanOutcome, busy: Boolean, retry: () -> Unit) {
+internal fun CodePlate(code: String, outcome: ScanOutcome, busy: Boolean, retry: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val note = when (outcome) {
         ScanOutcome.NO_ENERGY -> "в каталоге без калорий"

@@ -73,7 +73,18 @@ data class FoodUiState(
     val goalKind: GoalKind? = null,
     val latestWeight: BigDecimal? = null,
     val copiedMeal: CopiedMeal? = null,
-)
+    /** Позиции приёма, набранные на экране «Добавить» и ещё не записанные в дневник. */
+    val basket: List<FoodDraft> = emptyList(),
+    val basketTime: String = "",
+    /** Индекс позиции набора, чей вес сейчас правится в «Порции». */
+    val basketEdit: Int? = null,
+    /** Форма новой карточки продукта; пока открыта, запись в дневнике не создаётся. */
+    val newProduct: MyProduct? = null,
+) {
+    /** Открыта «Порция» продукта, который уйдёт в набор приёма, а не сразу в дневник. */
+    val addingToBasket: Boolean get() = addingMeal != null && recipe == null && portionDay != null && draft?.id == null
+    val basketCalories: BigDecimal get() = basket.sumOf { it.calories ?: BigDecimal.ZERO }
+}
 
 sealed interface FoodEvent {
     data class Day(val value: LocalDate) : FoodEvent
@@ -115,6 +126,15 @@ sealed interface FoodEvent {
     ) : FoodEvent
     data class CopyMeal(val source: LocalDate, val destination: LocalDate, val meal: Meal) : FoodEvent
     data class ClearCopiedMeal(val value: CopiedMeal) : FoodEvent
+    data object NewProduct : FoodEvent
+    data class EditNewProduct(val value: MyProduct) : FoodEvent
+    data object CloseNewProduct : FoodEvent
+    data object SaveNewProduct : FoodEvent
+    data class BasketTime(val value: String) : FoodEvent
+    data class BasketEdit(val index: Int) : FoodEvent
+    data class BasketRemove(val index: Int) : FoodEvent
+    data object SaveBasket : FoodEvent
+    data object DiscardBasket : FoodEvent
     data object Close : FoodEvent
     data object Save : FoodEvent
     data object AskDelete : FoodEvent
@@ -131,6 +151,9 @@ class FoodViewModel internal constructor(
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(application, Dispatchers.IO,
         ProductServerSettings::client, Clock.systemDefaultZone(), ::searchCatalog)
+
+    /** Поиск товара по штрихкоду в каталоге; тесты подменяют, чтобы не ходить в сеть. */
+    internal var fetchProduct: suspend (String) -> Product? = ::fetchProductAsync
 
     private val state = MutableStateFlow(LocalDate.now(clock).let { FoodUiState(day = it, today = it) })
     val uiState = state.asStateFlow()
@@ -257,14 +280,38 @@ class FoodViewModel internal constructor(
                 onEvent(FoodEvent.Close)
                 state.value = state.value.copy(error = "Нужен штрихкод с упаковки")
             }
+            FoodEvent.NewProduct -> state.value = current.copy(newProduct = MyProduct(), error = null)
+            is FoodEvent.EditNewProduct -> if (current.newProduct != null) state.value = current.copy(newProduct = event.value)
+            FoodEvent.CloseNewProduct -> state.value = current.copy(newProduct = null, scanOutcome = null, hint = "", error = null)
+            FoodEvent.SaveNewProduct -> current.newProduct?.takeIf { it.fillsCard() }?.let { saveNewProduct(current, it) }
+            is FoodEvent.BasketTime -> state.value = current.copy(basketTime = event.value)
+            is FoodEvent.BasketEdit -> current.basket.getOrNull(event.index)?.let {
+                state.value = current.copy(draft = it, portionDay = current.day, basketEdit = event.index,
+                    scanOutcome = null, error = null)
+            }
+            is FoodEvent.BasketRemove -> if (event.index in current.basket.indices) {
+                state.value = current.copy(basket = current.basket.filterIndexed { i, _ -> i != event.index }, error = null)
+            }
+            FoodEvent.SaveBasket -> if (current.basket.isNotEmpty() && validMealTime(current.basketTime)) {
+                val day = current.day
+                val items = current.basket.map { it.copy(mealTime = current.basketTime) }
+                refresh(day, sync = items.any { !it.fromRecipe }) { saveAll(day, items) }
+            }
+            FoodEvent.DiscardBasket -> {
+                state.value = current.copy(basket = emptyList(), basketTime = "")
+                onEvent(FoodEvent.Close)
+            }
             FoodEvent.Close -> {
                 val keepDraft = current.scanning && current.recipe != null
                 val newEntry = current.draft != null && current.draft.id == null
                 val keepMeal = current.scanning || current.recipe != null || (current.addingMeal != null && newEntry)
                 if (!keepDraft) discardUnsavedPhoto()
                 if (!keepMeal) searchJob?.cancel()
+                val keptMeal = current.addingMeal.takeIf { keepMeal }
                 state.value = current.copy(draft = current.draft.takeIf { keepDraft }, portionDay = null, scanning = false,
-                    addingMeal = current.addingMeal.takeIf { keepMeal },
+                    addingMeal = keptMeal, basketEdit = null, newProduct = null,
+                    basket = current.basket.takeIf { keptMeal != null }.orEmpty(),
+                    basketTime = current.basketTime.takeIf { keptMeal != null }.orEmpty(),
                     venueTab = keepMeal && current.venueTab,
                     openVenue = current.openVenue.takeIf { keepMeal },
                     recipes = current.recipes.takeUnless { current.addingMeal != null && !keepMeal }, hint = "",
@@ -272,7 +319,9 @@ class FoodViewModel internal constructor(
             }
             FoodEvent.Save -> current.draft?.takeIf { it.calories != null }?.let { draft ->
                 val recipe = current.recipe
-                if (recipe == null) {
+                if (current.addingToBasket) {
+                    addToBasket(current, draft)
+                } else if (recipe == null) {
                     val day = current.portionDay ?: current.day
                     refresh(day, sync = !draft.fromRecipe) { save(day, draft) }
                 } else {
@@ -301,6 +350,42 @@ class FoodViewModel internal constructor(
             FoodEvent.CancelDelete -> state.value = current.copy(confirmingDelete = false)
             FoodEvent.Delete -> current.draft?.id?.let { id ->
                 refresh(current.day) { delete(current.day, id) }
+            }
+        }
+    }
+
+    /** Кладёт порцию в набор приёма и возвращает на экран, откуда её открыли. */
+    private fun addToBasket(current: FoodUiState, draft: FoodDraft) {
+        val item = draft.copy(id = null, meal = current.addingMeal ?: draft.meal, mealTime = "")
+        val index = current.basketEdit
+        val basket = if (index != null && index in current.basket.indices) {
+            current.basket.mapIndexed { i, old -> if (i == index) item else old }
+        } else current.basket + item
+        state.value = current.copy(draft = null, portionDay = null, basketEdit = null, scanOutcome = null, hint = "",
+            venueTab = false, openVenue = null, venueDishes = emptyList(),
+            basket = basket, basketTime = if (current.basket.isEmpty()) defaultMealTime(current.day, clock) else current.basketTime,
+            error = null)
+    }
+
+    private fun saveNewProduct(current: FoodUiState, product: MyProduct) {
+        state.value = current.copy(busy = true, error = null)
+        viewModelScope.launch {
+            try {
+                val card = product.copy(id = null, source = "manual", updatedAt = "")
+                val products = withContext(io) {
+                    FoodStore(getApplication(), clock = clock).use { store ->
+                        store.saveMyProduct(card)
+                        store.myProducts()
+                    }
+                }
+                ProductServerSettings.queueChanged()
+                syncProducts()
+                val next = current.copy(busy = false, newProduct = null, myProducts = products, scanOutcome = null,
+                    hint = "", error = null)
+                state.value = next
+                openPortion(next, card.toDraft())
+            } catch (e: SQLException) {
+                state.value = current.copy(busy = false, error = "Не удалось сохранить продукт")
             }
         }
     }
@@ -352,6 +437,7 @@ class FoodViewModel internal constructor(
                             rows = store.entries(day), goals = store.goalsFor(day), loaded = true,
                             draft = null, recipes = null, recipe = null)
                         base.copy(addingMeal = meal ?: nextMealToFill(base.rows.map { it.meal }),
+                            basket = emptyList(), basketTime = "", basketEdit = null, newProduct = null,
                             frequent = store.frequentFoods(day), recent = store.foodSuggestions(day, 12),
                             myProducts = store.myProducts(), venues = store.venues(), favorites = store.favoriteFoods(),
                             venueTab = false, openVenue = null, online = CatalogSearch.Idle, error = null)
@@ -553,8 +639,25 @@ class FoodViewModel internal constructor(
         state.value = state.value.copy(busy = true)
         viewModelScope.launch {
             try {
-                val product = withContext(io) { FoodStore(getApplication(), clock = clock).use { it.lookup(code, productServer.client()) } }
+                val product = withContext(io) { FoodStore(getApplication(), clock = clock).use { it.lookup(code, productServer.client(), fetch = fetchProduct) } }
                 val found = product.draft
+                if (current.addingMeal != null && current.recipe == null) {
+                    if (product.outcome in packageOutcomes) {
+                        val previous = current.newProduct?.takeIf { it.barcode == code }
+                        val card = MyProduct(name = previous?.name?.ifBlank { found.name } ?: found.name,
+                            brand = found.brand.ifBlank { previous?.brand.orEmpty() }, barcode = code, weighted = true,
+                            energy = previous?.energy?.ifBlank { found.energy } ?: found.energy,
+                            macros = previous?.macros?.takeIf { it != Macros() } ?: found.macros)
+                        state.value = current.copy(newProduct = card, draft = null, hint = product.hint,
+                            scanOutcome = product.outcome, busy = false, scanning = false, error = null)
+                    } else {
+                        val next = current.copy(busy = false, scanning = false, hint = product.hint, scanOutcome = null,
+                            error = null)
+                        state.value = next
+                        openPortion(next, found)
+                    }
+                    return@launch
+                }
                 val draft = retry?.copy(
                     name = retry.name.ifBlank { found.name },
                     energy = retry.energy.ifBlank { found.energy },
@@ -603,6 +706,8 @@ class FoodViewModel internal constructor(
                             goals = store.goalsFor(day), loaded = true, venues = store.venues(), favorites = store.favoriteFoods(),
                             recipes = if (showRecipes) store.recipes() else null,
                             addingMeal = current.addingMeal.takeIf { showRecipes },
+                            basket = current.basket.takeIf { showRecipes }.orEmpty(),
+                            basketTime = current.basketTime.takeIf { showRecipes }.orEmpty(),
                             myProducts = current.myProducts.takeIf { showRecipes }.orEmpty(),
                             frequent = current.frequent.takeIf { showRecipes }.orEmpty(),
                             recent = current.recent.takeIf { showRecipes }.orEmpty(),

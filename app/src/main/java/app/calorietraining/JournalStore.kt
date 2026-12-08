@@ -63,7 +63,7 @@ private fun productUrl(code: String): URL {
 fun fetchProduct(code: String): Product? =
     productUrl(code).withHttpConnection(::readCatalog)?.optJSONObject("product")?.asProduct()
 
-private suspend fun fetchProductAsync(code: String): Product? =
+internal suspend fun fetchProductAsync(code: String): Product? =
     productUrl(code).withCancellableHttpConnection(::readCatalog)?.optJSONObject("product")?.asProduct()
 
 private fun catalogSearchUrl(query: String): URL {
