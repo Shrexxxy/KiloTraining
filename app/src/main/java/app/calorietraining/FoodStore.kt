@@ -450,6 +450,7 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
             })
             val saved = if (draft.id == null) {
                 db.insertOrThrow("food", null, values)
+                markCountedToday(db, day)
                 true
             } else db.update("food", values, "id = ? AND day = ?", arrayOf(draft.id.toString(), day.toString())) > 0
             if (saved) oldPhoto?.first?.takeIf { it != path }?.let(unusedPhotos::add)
@@ -465,6 +466,11 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         cleanUnusedPhotos()
     }
 
+    /** Запись за сегодняшний день, сделанная сегодня, зажигает огонёк. */
+    private fun markCountedToday(db: SQLiteDatabase, day: LocalDate) {
+        if (day == LocalDate.now(clock)) db.markStreakDay(day, clock.millis())
+    }
+
     fun copyMeal(source: LocalDate, destination: LocalDate, meal: Meal) {
         writableDatabase.execSQL(
             """INSERT INTO food(day, name, energy, grams, calories, meal, protein, fat, carbs, venue_id, photo_path, photo_hash, created_at)
@@ -472,6 +478,9 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
                WHERE day = ? AND meal = ? ORDER BY id""",
             arrayOf(destination.toString(), clock.millis(), source.toString(), meal.name)
         )
+        if (writableDatabase.rawQuery("SELECT changes()", null).use { it.moveToFirst() && it.getInt(0) > 0 }) {
+            markCountedToday(writableDatabase, destination)
+        }
     }
 
     fun delete(day: LocalDate, id: Long) {

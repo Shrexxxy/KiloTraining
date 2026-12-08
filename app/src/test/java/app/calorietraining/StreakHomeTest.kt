@@ -6,6 +6,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -82,6 +85,22 @@ class StreakHomeTest {
         for (day in 1..7) log(d(day))
         show(d(7))
         ui.onNodeWithTag("streak-congrats", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test fun failedStreakDoesNotHideTheRestOfHome() {
+        FoodStore(app).use { it.writableDatabase.execSQL("DROP TABLE streak_event") }
+        OnboardingSettings(app).skipped = true
+        ui.setContent { DiaryTheme(ThemeMode.DARK) { DiaryApp(ThemeMode.DARK, at(d(8)), {}) } }
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Добавить приём пищи").fetchSemanticsNodes().isNotEmpty() }
+        ui.onAllNodesWithTag("streak-badge").assertCountEquals(0)
+        ui.onAllNodesWithText("Не удалось загрузить сводку").assertCountEquals(0)
+    }
+
+    @Test fun badgeTouchTargetIs48dp() {
+        log(d(8))
+        show(d(8))
+        val bounds = ui.onNodeWithTag("streak-badge").getBoundsInRoot()
+        assertTrue(bounds.height.toString(), bounds.height >= 48.dp && bounds.width >= 48.dp)
     }
 
     @Test fun eighthDayHasNoCongratulations() {

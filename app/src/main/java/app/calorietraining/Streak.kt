@@ -17,6 +17,7 @@ private const val RESTORE_DAYS = 2L
 
 private const val RESTORE = "RESTORE"
 private const val BONUS = "BONUS"
+private const val DAY = "DAY"
 
 /** Состояние огонька на сегодня: горит (запись сегодня есть), серый (записи ещё нет) или погас. */
 enum class StreakPhase { LIT, GRAY, DARK }
@@ -47,18 +48,18 @@ internal data class StreakRun(val days: Int, val darkDay: LocalDate?)
 /**
  * Идёт по дням от первого засчитанного до [today].
  * Пропущенные дни, закрытые восстановлением, в серию не добавляются и не обрывают её.
+ * Если окно восстановления прошло, серия сбрасывается в 0, а записи погасшего периода в новую серию не идут.
  */
 internal fun runStreak(counted: Set<LocalDate>, restoreDays: Set<LocalDate>, today: LocalDate): StreakRun {
     var day = counted.minOrNull() ?: return StreakRun(0, null)
     var streak = 0
     var darkDay: LocalDate? = null
-    // Подряд засчитанные дни и все засчитанные дни за время, пока огонёк погашен.
-    var run = 0
+    // Засчитанные дни за время, пока огонёк погашен: возвращаются в серию только восстановлением.
     var darkCounted = 0
     while (day <= today) {
         val dark = darkDay
         if (dark != null && day >= dark.plusDays(RESTORE_DAYS)) {
-            streak = run
+            streak = 0
             darkDay = null
         } else if (dark != null && day in restoreDays) {
             streak += darkCounted
@@ -66,14 +67,10 @@ internal fun runStreak(counted: Set<LocalDate>, restoreDays: Set<LocalDate>, tod
         }
         val counts = day in counted
         if (darkDay != null) {
-            if (counts) {
-                run++
-                darkCounted++
-            } else run = 0
+            if (counts) darkCounted++
         } else if (counts) streak++
         else if (day < today && streak > 0) {
             darkDay = day.plusDays(1)
-            run = 0
             darkCounted = 0
         }
         day = day.plusDays(1)
@@ -81,16 +78,27 @@ internal fun runStreak(counted: Set<LocalDate>, restoreDays: Set<LocalDate>, tod
     return StreakRun(streak, darkDay)
 }
 
+/** Помечает день засчитанным навсегда: удаление записи серию не отнимает. */
+internal fun SQLiteDatabase.markStreakDay(day: LocalDate, at: Long) {
+    insertWithOnConflict("streak_event", null, ContentValues().apply {
+        put("kind", DAY)
+        put("day", day.toString())
+        put("source", "")
+        put("at", at)
+    }, SQLiteDatabase.CONFLICT_IGNORE)
+}
+
 /** Дни, которые зажгли огонёк: запись еды за день D сделана в тот же календарный день D. */
-private fun FoodStore.countedDays(): Set<LocalDate> = readableDatabase.rawQuery(
-    "SELECT day, created_at FROM food WHERE created_at IS NOT NULL", null,
-).use { rows ->
-    buildSet {
+private fun FoodStore.countedDays(): Set<LocalDate> {
+    // Записи из копий и баз, где день ещё не помечен, догоняем по времени создания.
+    readableDatabase.rawQuery("SELECT day, created_at FROM food WHERE created_at IS NOT NULL", null).use { rows ->
         while (rows.moveToNext()) {
             val day = LocalDate.parse(rows.getString(0))
-            if (Instant.ofEpochMilli(rows.getLong(1)).atZone(clock.zone).toLocalDate() == day) add(day)
+            val created = Instant.ofEpochMilli(rows.getLong(1))
+            if (created.atZone(clock.zone).toLocalDate() == day) writableDatabase.markStreakDay(day, created.toEpochMilli())
         }
     }
+    return eventDays(DAY)
 }
 
 private fun FoodStore.eventDays(kind: String): Set<LocalDate> = readableDatabase.rawQuery(
@@ -109,12 +117,12 @@ private fun FoodStore.awardBonuses(counted: Set<LocalDate>, today: LocalDate) {
     while (monday.plusDays(6) < today) {
         val week = (0L..6L).map(monday::plusDays)
         if (monday !in awarded && week.all { it in counted } && week.none { it in restoreDays }) {
-            writableDatabase.insertOrThrow("streak_event", null, ContentValues().apply {
+            writableDatabase.insertWithOnConflict("streak_event", null, ContentValues().apply {
                 put("kind", BONUS)
                 put("day", monday.toString())
                 put("source", "")
                 put("at", clock.millis())
-            })
+            }, SQLiteDatabase.CONFLICT_IGNORE)
         }
         monday = monday.plusWeeks(1)
     }
@@ -167,7 +175,7 @@ internal fun SQLiteDatabase.addFoodStreak() {
     execSQL("ALTER TABLE food ADD COLUMN created_at INTEGER")
     execSQL("""CREATE TABLE streak_event (
         id INTEGER PRIMARY KEY,
-        kind TEXT NOT NULL CHECK(kind IN ('RESTORE','BONUS')),
+        kind TEXT NOT NULL CHECK(kind IN ('RESTORE','BONUS','DAY')),
         day TEXT NOT NULL,
         source TEXT NOT NULL DEFAULT '' CHECK(source IN ('','BASE','BONUS')),
         at INTEGER NOT NULL,

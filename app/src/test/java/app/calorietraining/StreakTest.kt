@@ -137,6 +137,52 @@ class StreakTest {
         assertEquals(StreakPhase.GRAY, now.phase)
     }
 
+    @Test fun deletingEntriesDoesNotTakeBackCountedDays() {
+        log(d(6)); log(d(7)); log(d(8))
+        on(at(d(8), 13)) { store ->
+            for (day in 6..8) store.entries(d(day)).forEach { store.delete(d(day), it.id) }
+            val now = store.foodStreak()
+            assertEquals(3, now.days)
+            assertEquals(StreakPhase.LIT, now.phase)
+        }
+        assertEquals(3, state(d(9)).days)
+    }
+
+    @Test fun daysLoggedWhileDarkWithoutRestoreDoNotStartNewStreak() {
+        log(d(4)); log(d(5))
+        // 6 пропущено, огонёк погас 7-го; записи 7 и 8 без восстановления.
+        log(d(7)); log(d(8))
+        assertEquals(StreakPhase.DARK, state(d(8), hour = 23).phase)
+        val burnt = state(d(9), hour = 1)
+        assertEquals(0, burnt.days)
+        assertEquals(StreakPhase.GRAY, burnt.phase)
+        log(d(9))
+        assertEquals(1, state(d(9), hour = 20).days)
+    }
+
+    @Test fun bonusIsAwardedOnceAndRepeatedChecksAreHarmless() {
+        for (day in 2..8) log(d(day, 11))
+        repeat(3) { assertEquals(1, state(d(9, 11)).bonusLeft) }
+        assertEquals(listOf<String?>("1"), on(at(d(9, 11))) { it.row("SELECT COUNT(*) FROM streak_event WHERE kind='BONUS'") })
+    }
+
+    @Test fun backupKeepsBonusEventAndCountedDays() {
+        for (day in 2..8) log(d(day, 11), name = "bonus-source")
+        val expected = state(d(9, 11), name = "bonus-source")
+        assertEquals(1, expected.bonusLeft)
+        val json = on(at(d(9, 11)), "bonus-source") { it.export() }
+        assertTrue((0 until json.getJSONArray("streak_event").length()).any {
+            json.getJSONArray("streak_event").getJSONObject(it).getString("kind") == "BONUS"
+        })
+        on(at(d(9, 11)), "bonus-stage") { staged ->
+            staged.readBackup(json.toString().reader())
+            on(at(d(9, 11)), "bonus-destination") { store ->
+                store.replaceFrom(staged)
+                assertEquals(expected, store.foodStreak())
+            }
+        }
+    }
+
     @Test fun spendsBaseFirstThenBonus() {
         for (day in 2..8) log(d(day, 11))
         // Бонус за неделю 2-8 ноября, три базовых тратим подряд в декабре.
@@ -215,7 +261,9 @@ class StreakTest {
         log(d(7), name = "source")
         val json = export("source")
         assertEquals("calorietraining/23", json.getString("format"))
-        assertEquals(1, json.getJSONArray("streak_event").length())
+        assertEquals(1, (0 until json.getJSONArray("streak_event").length()).count {
+            json.getJSONArray("streak_event").getJSONObject(it).getString("kind") == "RESTORE"
+        })
         val expected = state(d(7), hour = 20, name = "source")
 
         on(at(d(7), 20), "stage") { staged ->

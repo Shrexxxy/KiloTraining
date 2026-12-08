@@ -145,7 +145,7 @@ private fun validateRow(table: String, row: ContentValues) {
             require(LocalDate.parse(field("day")).toString() == field("day"))
             require(field("at").toLongOrNull() != null)
             require(if (field("kind") == "RESTORE") field("source") in setOf("BASE", "BONUS")
-                else field("kind") == "BONUS" && field("source").isEmpty())
+                else field("kind") in setOf("BONUS", "DAY") && field("source").isEmpty())
         }
         "food" -> {
             field("created_at")?.let { require(it.toLongOrNull() != null) }

@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
@@ -285,8 +286,14 @@ private fun TodayCard(
     val nutrients = LocalNutrientColors.current
     val goal = summary.goals.kcal
     KiloCard(Modifier.fillMaxWidth(), onClick = onClick) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        // Значок огонька занимает 48 dp: верхний отступ и низ строки уменьшены, чтобы карточка не выросла.
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = if (streak != null) 4.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                val trim = if (streak != null) 12.dp.roundToPx().coerceAtMost(placeable.height) else 0
+                layout(placeable.width, placeable.height - trim) { placeable.place(0, 0) }
+            }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Сегодня", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 streak?.let { StreakBadge(it, onStreak) }
             }

@@ -54,7 +54,7 @@ internal fun StreakBadge(state: StreakState, onClick: () -> Unit) {
     val path = remember { PathParser().parsePathString(FLAME).toPath() }
     Row(
         Modifier.testTag("streak-badge").semantics { contentDescription = "Огонёк: ${streakDays(state.days)}, ${state.caption()}" }
-            .clickable(onClick = onClick).padding(horizontal = 4.dp),
+            .clickable(onClick = onClick).minimumInteractiveComponentSize().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
