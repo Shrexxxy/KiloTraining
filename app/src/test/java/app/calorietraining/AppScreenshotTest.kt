@@ -58,7 +58,7 @@ class AppScreenshotTest {
     @Test fun settings() = capture("Настройки", "settings-dark.png")
     @Test fun settingsHeaderLight() = capture("Настройки", "header-settings-light.png", ThemeMode.LIGHT)
     @Test fun newMealProductDark() = captureMeal("meals-add-new-product-dark.png") {
-        ui.onNodeWithText("Новый продукт").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Новый продукт").assertIsDisplayed()
     }
 
     private fun captureMeal(filename: String, openScreen: () -> Unit) {

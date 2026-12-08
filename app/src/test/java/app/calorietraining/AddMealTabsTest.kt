@@ -44,7 +44,7 @@ class AddMealTabsTest {
     @Test fun tabsAtDefaultFontScale() = checkTabs(1f)
     @Test fun tabsAtLargeFontScale() = checkTabs(1.3f)
 
-    @Test fun searchResultsFromBothRemoteSourcesUseFullEditor() {
+    @Test fun searchResultsFromBothRemoteSourcesOpenPortion() {
         val server = FoodDraft(name = "Чай из базы", energy = "20")
         val catalog = FoodDraft(name = "Чай из каталога", energy = "10")
         val initial = FoodUiState(loaded = true, addingMeal = Meal.LUNCH,
@@ -53,7 +53,7 @@ class AddMealTabsTest {
             var state by remember { mutableStateOf(initial) }
             FoodContent(state, { event ->
                 when (event) {
-                    is FoodEvent.Edit -> state = initial.copy(draft = event.value)
+                    is FoodEvent.RepeatFood -> state = initial.copy(draft = event.food, portionDay = state.day)
                     FoodEvent.Close -> state = initial
                     else -> Unit
                 }
@@ -62,8 +62,8 @@ class AddMealTabsTest {
         for (result in listOf(server, catalog)) {
             ui.onNodeWithText("Название продукта или блюда").performTextInput("чай")
             ui.onNodeWithText(result.name).performClick()
-            ui.onNodeWithText("Новая запись").assertIsDisplayed()
-            ui.onNodeWithText("Ккал на порцию").assertExists()
+            ui.onNodeWithText("Порция").assertIsDisplayed()
+            ui.onNodeWithText(result.name).assertIsDisplayed()
             ui.headerBack()
         }
     }
@@ -121,7 +121,7 @@ class AddMealTabsTest {
         assertEquals(labels.associateWith { 1 }, lineCounts)
         if (fontScale == 1f) screen.captureScreen("add-meal-tabs-dark.png").recycle()
 
-        ui.onNodeWithText("Из заведения").assertIsDisplayed().performClick()
+        ui.onNodeWithContentDescription("Из заведения").assertIsDisplayed().performClick()
         ui.onNodeWithText("Заведения").assertIsDisplayed()
         ui.onNodeWithText("Тестовое кафе").assertIsDisplayed()
         ui.headerBack()

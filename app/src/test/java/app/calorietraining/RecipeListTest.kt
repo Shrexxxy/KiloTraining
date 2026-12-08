@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Assert.assertEquals
@@ -29,16 +30,16 @@ class RecipeListTest {
     ))
     private var state by mutableStateOf(FoodUiState(loaded = true, addingMeal = Meal.BREAKFAST))
 
-    @Test fun recipeBookButtonMatchesNewProductWidth() {
+    @Test fun recipeBookButtonFillsContentWidth() {
         show()
-        val expected = buttonWidth("Новый продукт")
+        val expected = contentWidth()
         openRecipeBook()
         assertEquals(expected, buttonWidth("Создать рецепт"), 1f)
     }
 
-    @Test fun recipesTabButtonMatchesNewProductWidth() {
+    @Test fun recipesTabButtonFillsContentWidth() {
         show()
-        val expected = buttonWidth("Новый продукт")
+        val expected = contentWidth()
         openRecipesTab()
         assertEquals(expected, buttonWidth("Создать рецепт"), 1f)
     }
@@ -136,6 +137,12 @@ class RecipeListTest {
     }
 
     private fun node(label: String) = ui.onNodeWithText(label)
+    /** Ширина экрана без полей по 20 dp: так же растянуты вкладки под полем поиска. */
+    private fun contentWidth(): Float {
+        val bounds = ui.onRoot().getUnclippedBoundsInRoot()
+        return (bounds.right - bounds.left).value - 40f
+    }
+
     private fun buttonWidth(label: String): Float {
         val bounds = node(label).getUnclippedBoundsInRoot()
         return (bounds.right - bounds.left).value

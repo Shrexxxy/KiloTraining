@@ -106,14 +106,15 @@ class VenueFlowTest {
 
     @Test fun labelEntryKeepsCameraPhotoAndItsHash() {
         openNutrition()
-        ui.addInMeal(Meal.LUNCH)
-        node("Новый продукт").performClick()
-        waitFor("Новая запись")
-        enter("Название", "Йогурт")
+        FoodStore(context).use {
+            it.save(day, FoodDraft(name = "Йогурт", weighted = true, grams = "75", energy = "100", meal = Meal.LUNCH))
+        }
+        reloadDay()
+        ui.mealList().performScrollToNode(hasText("Йогурт"))
+        node("Йогурт").performClick()
+        waitFor("Изменить запись")
         enter("Заведение", "Chicken Dener")
         takePhoto()
-        node("На 100 г").performScrollTo().performClick()
-        enter("Вес порции, г", "75")
         node("Ввести с этикетки").performScrollTo().performClick()
         waitFor("С этикетки")
         node("На порцию").performClick()
@@ -123,7 +124,7 @@ class VenueFlowTest {
         enter("Жиры, г", "2")
         enter("Углеводы, г", "6")
         node("Применить").performClick()
-        waitFor("Новая запись")
+        waitFor("Изменить запись")
         ui.onNodeWithContentDescription("Убрать фото").assertExists()
         saveEditor()
         FoodStore(context).use { store ->
@@ -158,7 +159,7 @@ class VenueFlowTest {
         openVenue()
         node("Шаурма").performClick()
         waitFor("Порция")
-        saveEditor()
+        addPortionAndSave()
         FoodStore(context).use { store ->
             val paths = store.readableDatabase.values("SELECT photo_path FROM food ORDER BY id")
             assertEquals(2, paths.size)
@@ -184,8 +185,8 @@ class VenueFlowTest {
         node("Шаурма").performClick()
         waitFor("Порция")
         node("Chicken Dener").assertExists()
-        ui.onNode(hasText("Обед") and isSelected()).assertExists()
-        saveEditor()
+        node("Время еды").assertDoesNotExist()
+        addPortionAndSave()
         ui.mealList().performScrollToNode(hasText("Chicken Dener ·", substring = true))
         ui.onAllNodesWithText("Chicken Dener ·", substring = true).assertCountEquals(2)
     }
@@ -200,7 +201,7 @@ class VenueFlowTest {
             store.writableDatabase.execSQL("UPDATE venue SET logo_path=?", arrayOf(logo.absolutePath))
         }
         ui.addInMeal(Meal.LUNCH)
-        node("Из заведения").performClick()
+        ui.onNodeWithContentDescription("Из заведения").performClick()
         assertThumbnailLeftOf("Логотип заведения", "Chicken Dener")
         node("Chicken Dener").performClick()
         assertThumbnailLeftOf("Фото блюда", "Шаурма")
@@ -236,7 +237,7 @@ class VenueFlowTest {
 
     private fun openVenue(review: Boolean = false) {
         ui.addInMeal(Meal.LUNCH)
-        node("Из заведения").performClick()
+        ui.onNodeWithContentDescription("Из заведения").performClick()
         waitFor("Chicken Dener")
         if (review) capture("venues-tab-dark")
         node("Chicken Dener").performClick()
@@ -247,22 +248,44 @@ class VenueFlowTest {
         }
     }
 
+    /** Блюдо заведения записывается в дневник напрямую; фото снимается при правке записи. */
     private fun saveDish(
         name: String, venue: String = "Chicken Dener", energy: String = "500",
         macros: Macros = Macros(), withPhoto: Boolean = false
     ) {
-        ui.addInMeal(Meal.LUNCH)
-        node("Новый продукт").performClick()
-        waitFor("Новая запись")
-        enter("Название", name)
-        enter("Заведение", venue)
-        if (withPhoto) takePhoto()
-        enter("Время еды", "15:30")
-        enter("Ккал на порцию", energy)
-        if (macros.protein.isNotBlank()) enter("Белки, г", macros.protein)
-        if (macros.fat.isNotBlank()) enter("Жиры, г", macros.fat)
-        if (macros.carbs.isNotBlank()) enter("Углеводы, г", macros.carbs)
-        saveEditor()
+        FoodStore(context).use {
+            it.save(day, FoodDraft(name = name, energy = energy, macros = macros, meal = Meal.LUNCH,
+                mealTime = "15:30", venueName = venue))
+        }
+        reloadDay()
+        if (withPhoto) {
+            ui.mealList().performScrollToNode(hasText(name))
+            node(name).performClick()
+            waitFor("Изменить запись")
+            takePhoto()
+            saveEditor()
+        }
+    }
+
+    private fun reloadDay() {
+        waitFor("Задать дневную цель")
+        changeDay("Предыдущий день", day.minusDays(1))
+        changeDay("Следующий день", day)
+    }
+
+    private fun changeDay(label: String, destination: LocalDate) {
+        val arrow = hasContentDescription(label) and isEnabled()
+        ui.awaitUntil(10_000) { ui.onAllNodes(arrow).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNode(arrow).performClick()
+        waitFor(destination.caption())
+    }
+
+    private fun addPortionAndSave() {
+        node("Добавить").performClick()
+        waitFor("Добавить · Обед")
+        node("Сохранить").performClick()
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Добавить · Обед").fetchSemanticsNodes().isEmpty() }
+        ui.awaitUntil(10_000) { ui.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun saveEditor() {

@@ -115,7 +115,8 @@ class ScanCameraTest {
         ui.onNodeWithText("Найти").performClick()
         ui.awaitUntil(10_000) { !model.uiState.value.scanning && model.uiState.value.draft?.barcode == code }
         assertEquals(listOf(FoodEvent.Barcode(code)), events.filterIsInstance<FoodEvent.Barcode>())
-        assertEquals(ScanOutcome.PHONE, model.uiState.value.scanOutcome)
+        assertEquals(code, model.uiState.value.draft?.barcode)
+        assertTrue(model.uiState.value.portionDay != null)
         ui.onNodeWithText("Вес порции, г").assertIsDisplayed()
         ui.onNodeWithText("Йогурт").assertIsDisplayed()
         assertEquals(0, launches)

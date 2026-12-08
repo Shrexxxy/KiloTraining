@@ -216,6 +216,7 @@ class RecipeFlowTest {
         node("Рисовая каша").performClick()
         waitFor("Порция")
         node("Вес порции, г").performScrollTo().performTextInput("150")
+        node("Добавить").performClick()
         node("Сохранить").performClick()
         waitFor("175")
     }
