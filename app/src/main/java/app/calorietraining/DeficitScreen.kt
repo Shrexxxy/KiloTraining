@@ -47,7 +47,7 @@ internal fun WeekCard(history: DeficitHistory, onOpen: () -> Unit) {
     KiloCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             WeekHeading("Дефицит", history.calendar.dateRange(), "Статистика: дефицит", onOpen)
-            WeekOverview(history, showMondayHint = true)
+            WeekOverview(history, home = true)
         }
     }
 }
@@ -67,7 +67,7 @@ internal fun WeekHeading(title: String, subtitle: String, openDescription: Strin
 }
 
 @Composable
-private fun WeekOverview(history: DeficitHistory, showMondayHint: Boolean = false) {
+private fun WeekOverview(history: DeficitHistory, home: Boolean = false) {
     val week = history.week
     val scheme = MaterialTheme.colorScheme
     val nutrients = LocalNutrientColors.current
@@ -75,21 +75,18 @@ private fun WeekOverview(history: DeficitHistory, showMondayHint: Boolean = fals
     val days = history.days.associateBy { it.day }
     val deficit = week.deficit
 
-    if (showMondayHint && history.calendar.today == history.calendar.monday) {
-        Text("—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Итог появится завтра", color = scheme.onSurfaceVariant)
-    } else if (deficit == null) {
+    if (deficit == null) {
         Text(when {
             week.foodDays == 0 -> "За неделю нет записей еды"
             !history.hasProfile -> "Заполните анкету, чтобы считать дефицит"
             else -> "Нужен вес за день записи еды или раньше"
         }, color = scheme.onSurfaceVariant)
     } else {
-        WeekEnergy(deficit, week.fatGrams)
+        WeekEnergy(deficit, week.fatGrams, if (home) "Итог недели" else deficit.balanceLabel())
     }
 
     val calendar = history.calendar
-    if (showMondayHint) {
+    if (home) {
         PeriodCalendar(ProfilePeriod.WEEK, ProfileWindow(calendar.monday, calendar.dates.last()), calendar.today,
             shortDates = true) { date -> DeficitCalendarCell(date, calendar.today, days[date], signed = true) }
     } else {
@@ -130,9 +127,9 @@ private fun WeekOverview(history: DeficitHistory, showMondayHint: Boolean = fals
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WeekEnergy(deficit: BigDecimal, fatGrams: Int?) {
+private fun WeekEnergy(deficit: BigDecimal, fatGrams: Int?, caption: String) {
     Column {
-        Text(deficit.balanceLabel(), style = MaterialTheme.typography.bodySmall,
+        Text(caption, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {

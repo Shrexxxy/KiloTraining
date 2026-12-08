@@ -26,28 +26,28 @@ class WeekDeficitScreenTest {
     private var renderHistory by mutableStateOf(false)
     private val profile = UserProfile(Sex.MALE, 2001, 182, ActivityLevel.LIGHT, GoalKind.LOSE)
 
-    @Test fun mondayUsesCurrentWeekOnBothCards() {
+    @Test fun mondayUsesLastWeekOnBothCards() {
         clock = clockAt(monday)
         show()
         visible("Дефицит")
-        ui.onAllNodesWithText("07.12–13.12", useUnmergedTree = true).assertCountEquals(2)
+        ui.onAllNodesWithText("30.11–06.12", useUnmergedTree = true).assertCountEquals(2)
+        ui.onAllNodesWithText("07.12–13.12", useUnmergedTree = true).assertCountEquals(0)
     }
 
-    @Test fun mondayWaitsForFirstFinishedDay() {
+    @Test fun mondayShowsFinishedLastWeekWithoutWaitingForTomorrow() {
         clock = clockAt(monday)
         seedProfile()
         FoodStore(app).use { it.meal(monday.minusDays(1), 1400) }
         show()
-        visible("Итог появится завтра")
-        ui.onNodeWithContentDescription("07.12, сегодня, день не завершён", useUnmergedTree = true).assertExists()
-        for (day in 8..13) {
-            val cell = hasContentDescription("${"%02d".format(day)}.12, будущий день")
-            ui.onNode(cell and hasAnyAncestor(hasTestTag("glass-card") and hasAnyDescendant(hasContentDescription("Статистика: дефицит"))),
-                useUnmergedTree = true).assertExists()
+        visible("−1 127 ккал")
+        ui.onAllNodesWithText("Итог появится завтра").assertCountEquals(0)
+        ui.onNodeWithContentDescription("06.12, дефицит −1 127 ккал", useUnmergedTree = true).assertExists()
+        for (marker in listOf("сегодня", "будущий день", "день не завершён")) {
+            ui.onAllNodes(hasContentDescription(marker, substring = true), useUnmergedTree = true).assertCountEquals(0)
         }
     }
 
-    @Test fun mondayCountsTodayAndTuesdayUsesMondayFood() {
+    @Test fun mondayDoesNotCountTodayInLastWeekAndTuesdayUsesMondayFood() {
         clock = clockAt(monday)
         seedProfile()
         FoodStore(app).use {
@@ -57,24 +57,72 @@ class WeekDeficitScreenTest {
             it.completedWorkout(monday)
         }
         show()
-        visible("Итог появится завтра")
-        ui.onAllNodesWithText("07.12–13.12", useUnmergedTree = true).assertCountEquals(2)
+        visible("−1 140 ккал")
+        ui.onAllNodesWithText("30.11–06.12", useUnmergedTree = true).assertCountEquals(2)
         val training = hasAnyAncestor(hasTestTag("glass-card") and hasAnyDescendant(hasText("Тренировка")))
         ui.onNode(training and hasText("1"), useUnmergedTree = true).assertExists()
-        ui.onNode(training and hasText("на этой неделе"), useUnmergedTree = true).assertExists()
-        ui.onNodeWithContentDescription("07.12, сегодня, 1 тренировка", useUnmergedTree = true).assertExists()
-        ui.onNodeWithContentDescription("30.11, 1 тренировка", useUnmergedTree = true).assertDoesNotExist()
+        ui.onNode(training and hasText("2"), useUnmergedTree = true).assertExists()
+        ui.onNode(training and hasText("на прошлой неделе"), useUnmergedTree = true).assertExists()
+        ui.onNodeWithContentDescription("30.11, 1 тренировка", useUnmergedTree = true).assertExists()
+        ui.onNodeWithContentDescription("07.12, сегодня, 1 тренировка", useUnmergedTree = true).assertDoesNotExist()
         showHistory()
         ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
         ui.onNodeWithText("07.12–13.12").assertIsDisplayed()
-        ui.onNodeWithText("Дефицит 1 140 ккал").assertIsDisplayed()
         ui.headerBack()
 
         ui.runOnIdle { clock = clockAt(monday.plusDays(1)) }
         visible("+520 ккал")
         ui.onAllNodesWithText("07.12–13.12", useUnmergedTree = true).assertCountEquals(2)
+        ui.onNode(training and hasText("на этой неделе"), useUnmergedTree = true).assertExists()
         ui.onNodeWithContentDescription("08.12, сегодня, день не завершён", useUnmergedTree = true).assertExists()
         ui.onNodeWithContentDescription("08.12, сегодня, тренировок нет", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun dayChangeMovesHomeBetweenWeeksWithoutRestart() {
+        clock = clockAt(monday.minusDays(1))
+        show()
+        visible("Дефицит")
+        ui.onAllNodesWithText("30.11–06.12", useUnmergedTree = true).assertCountEquals(2)
+        ui.onNodeWithText("на этой неделе", useUnmergedTree = true).assertExists()
+        ui.onNodeWithContentDescription("06.12, сегодня, тренировок нет", useUnmergedTree = true).assertExists()
+
+        ui.runOnIdle { clock = clockAt(monday) }
+        ui.awaitUntil(10_000) {
+            ui.onAllNodesWithText("на прошлой неделе").fetchSemanticsNodes().isNotEmpty() &&
+                ui.onAllNodesWithText("30.11–06.12", useUnmergedTree = true).fetchSemanticsNodes().size == 2
+        }
+        ui.onAllNodes(hasContentDescription("сегодня", substring = true), useUnmergedTree = true).assertCountEquals(0)
+
+        ui.runOnIdle { clock = clockAt(monday.plusDays(1)) }
+        ui.awaitUntil(10_000) {
+            ui.onAllNodesWithText("на этой неделе").fetchSemanticsNodes().isNotEmpty() &&
+                ui.onAllNodesWithText("07.12–13.12", useUnmergedTree = true).fetchSemanticsNodes().size == 2
+        }
+    }
+
+    @Test fun weekTotalCaptionOnlyOnHomeCard() {
+        seedProfile()
+        FoodStore(app).use { it.meal(monday, 1717) }
+        show()
+        visible("Итог недели")
+        ui.onAllNodesWithText("Дефицит").assertCountEquals(1)
+        visible("−810 ккал")
+        showHistory()
+        ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
+        ui.onAllNodesWithText("Итог недели").assertCountEquals(0)
+        ui.onAllNodesWithText("Дефицит").onFirst().assertExists()
+    }
+
+    @Test fun surplusCaptionIsWeekTotalOnHomeAndSurplusInHistory() {
+        seedProfile()
+        FoodStore(app).use { it.meal(monday, 3527) }
+        show()
+        visible("Итог недели")
+        visible("+1 000 ккал")
+        ui.onAllNodesWithText("Профицит").assertCountEquals(0)
+        ui.onAllNodesWithText("Дефицит").assertCountEquals(1)
+        showHistory()
+        ui.onAllNodesWithText("Профицит").onFirst().assertExists()
     }
 
     @Test fun mondayLight() = mondaySnapshot(ThemeMode.LIGHT)
@@ -84,7 +132,7 @@ class WeekDeficitScreenTest {
         clock = clockAt(monday)
         FoodStore(app).use { it.completedWorkout(monday) }
         val screen = show(mode)
-        visible("Итог появится завтра")
+        visible("За неделю нет записей еды")
         screen.captureScreen("home-week-monday-${mode.name.lowercase()}.png").recycle()
     }
 
@@ -98,7 +146,7 @@ class WeekDeficitScreenTest {
             it.completedWorkout(tomorrow.plusWeeks(1))
         }
         val screen = show()
-        visible("всего 2")
+        visible("2")
         visible("1")
         ui.onNodeWithContentDescription("10.12, сегодня, 1 тренировка").assertExists()
         val trainingCard = hasTestTag("glass-card") and hasAnyDescendant(hasText("Тренировка"))
@@ -108,7 +156,7 @@ class WeekDeficitScreenTest {
         screen.captureScreen("home-week-future-workout-before.png").recycle()
 
         ui.runOnIdle { clock = clockAt(tomorrow) }
-        visible("всего 3")
+        visible("3")
         visible("2")
         ui.onNodeWithContentDescription("11.12, сегодня, 1 тренировка").assertExists()
         visible("Последняя тренировка: ${tomorrow.caption()}")
@@ -162,7 +210,7 @@ class WeekDeficitScreenTest {
         seedProfile()
         FoodStore(app).use { it.meal(monday, 2527) }
         show()
-        visible("Баланс")
+        visible("Итог недели")
         visible("0 ккал")
         ui.onNodeWithContentDescription("07.12, баланс, 0 ккал", useUnmergedTree = true).assertExists()
         ui.onNodeWithText("г жира", substring = true).assertDoesNotExist()
@@ -215,7 +263,8 @@ class WeekDeficitScreenTest {
         ui.onNodeWithContentDescription("10.12, сегодня, 1 тренировка", useUnmergedTree = true).assertExists()
         ui.onNodeWithContentDescription("07.12, 2 тренировки", useUnmergedTree = true).assertExists()
         ui.onNodeWithText("3").assertExists()
-        ui.onNodeWithText("всего 4").assertExists()
+        ui.onNodeWithText("4").assertExists()
+        ui.onNodeWithText("всего").assertExists()
         ui.onNodeWithText("Продолжить").assertIsDisplayed()
         val kind = if (surplus) "surplus" else "deficit"
         weekCard().performScrollTo().assertIsDisplayed()
