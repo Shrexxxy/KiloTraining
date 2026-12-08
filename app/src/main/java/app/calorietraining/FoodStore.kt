@@ -472,14 +472,17 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
     }
 
     fun copyMeal(source: LocalDate, destination: LocalDate, meal: Meal) {
-        writableDatabase.execSQL(
-            """INSERT INTO food(day, name, energy, grams, calories, meal, protein, fat, carbs, venue_id, photo_path, photo_hash, created_at)
-               SELECT ?, name, energy, grams, calories, meal, protein, fat, carbs, venue_id, photo_path, photo_hash, ? FROM food
-               WHERE day = ? AND meal = ? ORDER BY id""",
-            arrayOf(destination.toString(), clock.millis(), source.toString(), meal.name)
-        )
-        if (writableDatabase.rawQuery("SELECT changes()", null).use { it.moveToFirst() && it.getInt(0) > 0 }) {
-            markCountedToday(writableDatabase, destination)
+        val db = writableDatabase
+        db.atomic {
+            db.execSQL(
+                """INSERT INTO food(day, name, energy, grams, calories, meal, protein, fat, carbs, venue_id, photo_path, photo_hash, created_at)
+                   SELECT ?, name, energy, grams, calories, meal, protein, fat, carbs, venue_id, photo_path, photo_hash, ? FROM food
+                   WHERE day = ? AND meal = ? ORDER BY id""",
+                arrayOf(destination.toString(), clock.millis(), source.toString(), meal.name)
+            )
+            if (db.rawQuery("SELECT changes()", null).use { it.moveToFirst() && it.getInt(0) > 0 }) {
+                markCountedToday(db, destination)
+            }
         }
     }
 

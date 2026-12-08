@@ -166,6 +166,14 @@ class StreakTest {
         assertEquals(listOf<String?>("1"), on(at(d(9, 11))) { it.row("SELECT COUNT(*) FROM streak_event WHERE kind='BONUS'") })
     }
 
+    @Test fun reopeningDoesNotWriteNewRowsAndKeepsResult() {
+        for (day in 2..8) log(d(day, 11))
+        val first = state(d(9, 11))
+        val rows = on(at(d(9, 11))) { it.row("SELECT COUNT(*), SUM(id), SUM(at) FROM streak_event") }
+        repeat(3) { assertEquals(first, state(d(9, 11))) }
+        assertEquals(rows, on(at(d(9, 11))) { it.row("SELECT COUNT(*), SUM(id), SUM(at) FROM streak_event") })
+    }
+
     @Test fun backupKeepsBonusEventAndCountedDays() {
         for (day in 2..8) log(d(day, 11), name = "bonus-source")
         val expected = state(d(9, 11), name = "bonus-source")

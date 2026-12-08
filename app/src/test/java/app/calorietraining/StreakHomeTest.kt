@@ -103,6 +103,13 @@ class StreakHomeTest {
         assertTrue(bounds.height.toString(), bounds.height >= 48.dp && bounds.width >= 48.dp)
     }
 
+    @Test fun touchAtBottomEdgeOfBadgeOpensWindow() {
+        log(d(8))
+        show(d(8))
+        ui.onNodeWithTag("streak-badge").performTouchInput { click(androidx.compose.ui.geometry.Offset(centerX, height - 2f)) }
+        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Закрыть").fetchSemanticsNodes().isNotEmpty() }
+    }
+
     @Test fun eighthDayHasNoCongratulations() {
         for (day in 1..8) log(d(day))
         show(d(8))

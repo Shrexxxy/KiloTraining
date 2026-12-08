@@ -91,16 +91,16 @@ internal fun HomeScreen(
                         store.weightGoalState(today), store.deficitHistory(today))
                 }
             }
+            home.nutrition = summary
+            home.history = history
+            // Сохранение веса могло завершиться после начала чтения.
+            if (home.weight === previousWeight) home.weight = weight
             // Сбой огонька не должен прятать остальную главную.
             home.streak = try {
                 withContext(Dispatchers.IO) { FoodStore(app, clock = clock).use { it.foodStreak() } }
             } catch (e: SQLException) {
                 null
             }
-            home.nutrition = summary
-            home.history = history
-            // Сохранение веса могло завершиться после начала чтения.
-            if (home.weight === previousWeight) home.weight = weight
         } catch (e: SQLException) {
             loadError = true
         }

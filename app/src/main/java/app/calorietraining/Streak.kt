@@ -90,15 +90,19 @@ internal fun SQLiteDatabase.markStreakDay(day: LocalDate, at: Long) {
 
 /** Дни, которые зажгли огонёк: запись еды за день D сделана в тот же календарный день D. */
 private fun FoodStore.countedDays(): Set<LocalDate> {
+    val marked = eventDays(DAY)
     // Записи из копий и баз, где день ещё не помечен, догоняем по времени создания.
+    val missing = mutableMapOf<LocalDate, Long>()
     readableDatabase.rawQuery("SELECT day, created_at FROM food WHERE created_at IS NOT NULL", null).use { rows ->
         while (rows.moveToNext()) {
             val day = LocalDate.parse(rows.getString(0))
             val created = Instant.ofEpochMilli(rows.getLong(1))
-            if (created.atZone(clock.zone).toLocalDate() == day) writableDatabase.markStreakDay(day, created.toEpochMilli())
+            if (day !in marked && created.atZone(clock.zone).toLocalDate() == day) missing.putIfAbsent(day, created.toEpochMilli())
         }
     }
-    return eventDays(DAY)
+    if (missing.isEmpty()) return marked
+    writableDatabase.atomic { missing.forEach { (day, at) -> writableDatabase.markStreakDay(day, at) } }
+    return marked + missing.keys
 }
 
 private fun FoodStore.eventDays(kind: String): Set<LocalDate> = readableDatabase.rawQuery(
