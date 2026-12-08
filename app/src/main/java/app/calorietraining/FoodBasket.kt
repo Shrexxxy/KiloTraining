@@ -14,6 +14,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
@@ -36,6 +39,7 @@ private fun FoodDraft.basketLine() = listOfNotNull(grams.takeIf { weighted && it
     "${(calories ?: BigDecimal.ZERO).ringNumber()} ккал").joinToString(" · ")
 
 /** Плашка набора приёма внизу «Добавить»: итог, раскрытие позиций и одно время еды, «Сохранить». */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BasketBar(state: FoodUiState, open: Boolean, onOpen: (Boolean) -> Unit, event: (FoodEvent) -> Unit,
     modifier: Modifier = Modifier) {
@@ -55,7 +59,7 @@ internal fun BasketBar(state: FoodUiState, open: Boolean, onOpen: (Boolean) -> U
                             .clickable(enabled = !state.busy, onClickLabel = "Изменить вес") { event(FoodEvent.BasketEdit(index)) }
                             .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                             item.photoPath?.let {
-                                VenueThumbnail(it, 40.dp, description = "Фото блюда")
+                                VenueThumbnail(it, 40.dp, description = "Фото: ${item.name}")
                                 Spacer(Modifier.width(12.dp))
                             }
                             Column(Modifier.weight(1f)) {
@@ -75,8 +79,15 @@ internal fun BasketBar(state: FoodUiState, open: Boolean, onOpen: (Boolean) -> U
                 Column(Modifier.weight(1f).clickable(role = Role.Button,
                     onClickLabel = if (open) "Свернуть набор" else "Показать набор") { onOpen(!open) }
                     .heightIn(min = 48.dp), verticalArrangement = Arrangement.Center) {
-                    Text(basketSummary(state.basket.size, state.basketCalories), style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold)
+                    // При крупном шрифте итог переносится между количеством и калориями, а не внутри них.
+                    val summary = basketSummary(state.basket.size, state.basketCalories)
+                    FlowRow(Modifier.clearAndSetSemantics { text = AnnotatedString(summary) },
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(productsCount(state.basket.size), style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold)
+                        Text("· ${state.basketCalories.ringNumber()} ккал", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold)
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (open) "Свернуть" else "Время, вес, удаление", style = MaterialTheme.typography.labelLarge,
                             color = if (open) colors.primary else colors.onSurfaceVariant)

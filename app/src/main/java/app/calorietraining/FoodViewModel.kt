@@ -162,6 +162,8 @@ class FoodViewModel internal constructor(
     private var previewsJob: Job? = null
 
     private var unsavedPhoto: String? = null
+    // Фото, снятые в текущем наборе: только их можно удалять, остальные файлы принадлежат сохранённым записям.
+    private val basketPhotos = mutableSetOf<String>()
 
     private val productServer = ProductServerSettings(application)
 
@@ -384,11 +386,7 @@ class FoodViewModel internal constructor(
                 val card = product.copy(source = "manual", updatedAt = "")
                 val products = withContext(io) {
                     FoodStore(getApplication(), clock = clock).use { store ->
-                        store.writableDatabase.atomic {
-                            // Переименованную карточку обновляем по id, чтобы не оставить прежнюю копию.
-                            card.id?.let(store::deleteMyProduct)
-                            store.saveMyProduct(card.copy(id = null))
-                        }
+                        store.saveMyProduct(card)
                         store.myProducts()
                     }
                 }
@@ -410,9 +408,13 @@ class FoodViewModel internal constructor(
         if (draft.copy(grams = "100").calories == null) {
             if (current.addingMeal != null && current.recipe == null) {
                 // Карточку без калорий дозаполняют формой продукта, а не записью дневника.
-                val card = current.myProducts.firstOrNull {
+                fun List<MyProduct>.find() = firstOrNull {
                     it.name == food.name && it.brand == food.brand && it.barcode == food.barcode && it.weighted == food.weighted
-                } ?: MyProduct(name = food.name, brand = food.brand, barcode = food.barcode, weighted = food.weighted,
+                }
+                // Список в состоянии мог устареть, поэтому при промахе читаем карточку из базы.
+                val card = current.myProducts.find() ?: try {
+                    FoodStore(getApplication(), clock = clock).use { it.myProducts().find() }
+                } catch (e: SQLException) { null } ?: MyProduct(name = food.name, brand = food.brand, barcode = food.barcode, weighted = food.weighted,
                     energy = food.energy, macros = food.macros)
                 state.value = current.copy(newProduct = card, draft = null, scanOutcome = null, error = null)
             } else onEvent(FoodEvent.Edit(draft))
@@ -514,6 +516,7 @@ class FoodViewModel internal constructor(
                 if (event.venueId == null && draft != null) {
                     discardUnsavedPhoto()
                     unsavedPhoto = path
+                    basketPhotos.add(path)
                     state.value = current.copy(draft = draft.copy(photoPath = path, photoHash = null))
                 } else if (venue != null) {
                     val updated = venue.copy(logoPath = path)
@@ -532,7 +535,9 @@ class FoodViewModel internal constructor(
     }
 
     private fun dropPhotos(items: List<FoodDraft>) {
-        items.forEach { item -> item.photoPath?.let { File(it).delete() } }
+        items.forEach { item ->
+            item.photoPath?.takeIf(basketPhotos::remove)?.let { File(it).delete() }
+        }
     }
 
     private fun discardUnsavedPhoto() {
@@ -757,7 +762,10 @@ class FoodViewModel internal constructor(
                         updated
                     }
                 }
-                if (change == null) discardUnsavedPhoto() else unsavedPhoto = null
+                if (change == null) discardUnsavedPhoto() else {
+                    unsavedPhoto = null
+                    basketPhotos.clear()
+                }
                 state.value = snapshot
                 if (state.value.day == day && state.value.loadingDay == null) loadDayPreviews(day)
                 if (sync) {

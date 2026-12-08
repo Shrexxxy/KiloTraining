@@ -417,6 +417,73 @@ class AddFoodBasketTest {
         assertTrue(model.state().basket.isEmpty())
     }
 
+    /** Запись дневника с фото, как у блюда из заведения, избранного или дневника: файл общий. */
+    private fun savedDishWithPhoto(model: FoodViewModel): Pair<FoodDraft, java.io.File> {
+        val file = java.io.File.createTempFile("venue-", ".jpg", java.io.File(application.filesDir, "photos").apply { mkdirs() })
+        val bitmap = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
+        file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        val dish = FoodDraft(name = "Шаурма", energy = "500", venueName = "Кафе", photoPath = file.absolutePath,
+            meal = Meal.LUNCH, mealTime = "13:00")
+        FoodStore(application, clock = clock).use { it.save(model.state().day, dish) }
+        return dish to file
+    }
+
+    private fun TestScope.assertSavedDishIntact(model: FoodViewModel, file: java.io.File) {
+        assertTrue("Файл сохранённой записи цел", file.exists())
+        val saved = FoodStore(application, clock = clock).use { it.entries(model.state().day) }
+        assertEquals(listOf(file.absolutePath), saved.map { it.photoPath })
+    }
+
+    @Test fun removingPositionKeepsPhotoOfSavedDish() = withModel { model ->
+        val (dish, file) = savedDishWithPhoto(model)
+        addPortion(model, dish.copy(id = null), "")
+        assertEquals(file.absolutePath, model.state().basket.single().photoPath)
+        model.onEvent(FoodEvent.BasketRemove(0))
+        runCurrent()
+        assertSavedDishIntact(model, file)
+    }
+
+    @Test fun discardingBasketKeepsPhotoOfSavedDish() = withModel { model ->
+        val (dish, file) = savedDishWithPhoto(model)
+        addPortion(model, dish.copy(id = null), "")
+        model.onEvent(FoodEvent.DiscardBasket)
+        runCurrent()
+        assertSavedDishIntact(model, file)
+    }
+
+    @Test fun leavingAddScreenKeepsPhotoOfSavedDish() = withModel { model ->
+        val (dish, file) = savedDishWithPhoto(model)
+        addPortion(model, dish.copy(id = null), "")
+        model.onEvent(FoodEvent.Close)
+        runCurrent()
+        assertSavedDishIntact(model, file)
+    }
+
+    @Test fun replacingPhotoOfSavedDishKeepsOriginalFile() = withModel { model ->
+        val (dish, file) = savedDishWithPhoto(model)
+        addPortion(model, dish.copy(id = null), "")
+        model.onEvent(FoodEvent.BasketEdit(0))
+        runCurrent()
+        val replaced = photoFor(model)
+        model.onEvent(FoodEvent.Save)
+        runCurrent()
+        assertSavedDishIntact(model, file)
+        assertTrue(java.io.File(replaced).exists())
+    }
+
+    @Test fun renamingCardKeepsItsId() = withModel { model ->
+        FoodStore(application, clock = clock).use { it.saveMyProduct(MyProduct(name = "Пустой", weighted = true)) }
+        val card = FoodStore(application, clock = clock).use { it.myProducts().single { c -> c.name == "Пустой" } }
+        model.onEvent(FoodEvent.RepeatFood(card.toDraft()))
+        runCurrent()
+        model.onEvent(FoodEvent.EditNewProduct(requireNotNull(model.state().newProduct).copy(name = "Новое имя", energy = "120")))
+        model.onEvent(FoodEvent.SaveNewProduct)
+        runCurrent()
+        val cards = FoodStore(application, clock = clock).use { it.myProducts() }
+        assertEquals(listOf("Новое имя"), cards.map { it.name })
+        assertEquals(card.id, cards.single().id)
+    }
+
     @Test fun unexpectedFailureDuringSaveDoesNotLeaveScreenBusy() = withModel { model ->
         addPortion(model, coffee, "250")
         clock.fail = true

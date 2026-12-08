@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -79,7 +80,9 @@ internal fun DishPhotoField(draft: FoodDraft, busy: Boolean, event: (FoodEvent) 
     camera: () -> Unit = rememberVenueCamera(event)) {
     val photo = draft.photoPath
     if (photo == null) {
-        OutlinedButton(onClick = camera, enabled = !busy) { Text("Фото блюда") }
+        OutlinedButton(onClick = camera, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f))) { Text("Фото блюда") }
     } else {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VenueThumbnail(photo, 96.dp, 72.dp, description = "Фото блюда")
