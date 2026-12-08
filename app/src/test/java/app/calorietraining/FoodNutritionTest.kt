@@ -93,10 +93,11 @@ class FoodNutritionTest {
             store.save(day, FoodDraft(name = "Компот", energy = "59"))
             store.writableDatabase.execSQL("DROP TABLE IF EXISTS food_favorite")
             store.writableDatabase.dropWeightGoalColumns()
+            store.writableDatabase.dropStreakSchema()
             store.writableDatabase.version = 23
         }
         FoodStore(context, name).use { store ->
-            assertEquals(25, store.readableDatabase.version)
+            assertEquals(26, store.readableDatabase.version)
             assertEquals("Компот", store.entries(day).single().name)
             store.readableDatabase.rawQuery("SELECT * FROM food_favorite", null).use {
                 assertEquals(0, it.count)

@@ -16,7 +16,7 @@ private val tables = linkedMapOf(
     "recipe" to listOf("id","name","cooked"),
     "ingredient" to listOf("id","recipe_id","name","grams","energy","protein","fat","carbs"),
     "venue" to listOf("id", "name", "created_at", "logo_hash"),
-    "food" to listOf("id", "day", "name", "energy", "grams", "calories", "meal", "meal_time", "protein", "fat", "carbs", "venue_id", "photo_hash"),
+    "food" to listOf("id", "day", "name", "energy", "grams", "calories", "meal", "meal_time", "protein", "fat", "carbs", "venue_id", "photo_hash", "created_at"),
     "my_product" to listOf("id", "name", "brand", "barcode", "weighted", "energy", "protein", "fat", "carbs", "source", "search_key", "updated_at"),
     "workout" to listOf("id", "day", "title", "minutes", "started_at", "finished_at", "live"),
     "lifting" to listOf("id", "session", "exercise_group", "exercise", "weight", "reps", "planned", "warmup", "done_at"),
@@ -28,6 +28,7 @@ private val tables = linkedMapOf(
     "exercise_muscle" to listOf("exercise_key", "muscle", "is_primary"),
     "exercise_favorite" to listOf("name"),
     "food_favorite" to favoriteFoodColumns,
+    "streak_event" to listOf("id", "kind", "day", "source", "at"),
 )
 
 private val legacyProductColumns = listOf("code", "name", "energy", "protein", "fat", "carbs")
@@ -43,7 +44,7 @@ private val workoutTimeFields = mapOf(
 )
 private val nullableTimeFields = setOf("started_at", "finished_at", "done_at")
 
-private const val FORMAT_VERSION = 22
+private const val FORMAT_VERSION = 23
 private val photoHashFields = mapOf("food" to "photo_hash", "venue" to "logo_hash", "food_favorite" to "photo_hash")
 private const val FORMAT = "calorietraining/$FORMAT_VERSION"
 
@@ -140,7 +141,14 @@ private fun validateRow(table: String, row: ContentValues) {
         "macro_goal" -> require(field("id") == "1" &&
             listOf("protein", "fat", "carbs").all { field(it).toInt() >= 0 })
         "daily_goal" -> require(field("id") == "1" && field("kcal").toInt() > 0)
+        "streak_event" -> {
+            require(LocalDate.parse(field("day")).toString() == field("day"))
+            require(field("at").toLongOrNull() != null)
+            require(if (field("kind") == "RESTORE") field("source") in setOf("BASE", "BONUS")
+                else field("kind") in setOf("BONUS", "DAY") && field("source").isEmpty())
+        }
         "food" -> {
+            field("created_at")?.let { require(it.toLongOrNull() != null) }
             Meal.valueOf(field("meal"))
             require(validMealTime(field("meal_time")))
             val grams = field("grams")
@@ -189,6 +197,8 @@ fun FoodStore.readBackup(input: Reader): String {
     var missingVenueLink = false
     var hasWeightGoalFields = false
     var missingWeightGoalFields = false
+    var hasCreatedAt = false
+    var missingCreatedAt = false
     JsonReader(input).use { json ->
         db.atomic {
             clearRecipeDraft()
@@ -214,7 +224,7 @@ fun FoodStore.readBackup(input: Reader): String {
                     while (json.hasNext()) {
                         val field = json.nextName()
                         require(field in columns && !row.containsKey(field))
-                        if ((key in setOf("my_product", "food_favorite") && field == "barcode" || key == "food" && field == "venue_id" || field in nullableTimeFields || field == photoHashFields[key] || field in weightGoalFields) &&
+                        if ((key in setOf("my_product", "food_favorite") && field == "barcode" || key == "food" && (field == "venue_id" || field == "created_at") || field in nullableTimeFields || field == photoHashFields[key] || field in weightGoalFields) &&
                             json.peek() == JsonToken.NULL) {
                             json.nextNull()
                             row.putNull(field)
@@ -242,6 +252,13 @@ fun FoodStore.readBackup(input: Reader): String {
                         } else {
                             missingVenueLink = true
                             row.putNull("venue_id")
+                        }
+                    }
+                    if (key == "food") {
+                        if (row.containsKey("created_at")) hasCreatedAt = true
+                        else {
+                            missingCreatedAt = true
+                            row.putNull("created_at")
                         }
                     }
                     if (key == "food" && !row.containsKey("meal_time")) {
@@ -308,6 +325,8 @@ fun FoodStore.readBackup(input: Reader): String {
             }
             json.endObject()
             val expected = tables.keys.toMutableSet()
+            if (version < 23) expected.remove("streak_event")
+            require(if (version >= 23) !missingCreatedAt else !hasCreatedAt)
             if (version < 21) expected.remove("food_favorite")
             if (version < 20) expected.remove("exercise_favorite")
             require(version >= 18 || !hasPhotoHash)
