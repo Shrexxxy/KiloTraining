@@ -19,7 +19,9 @@ data class MyProduct(
     val energy: String = "",
     val macros: Macros = Macros(),
     val source: String = "manual",
-    val updatedAt: String = ""
+    val updatedAt: String = "",
+    /** Свои порции продукта: «Кружка 400 г»; порция с названием общей меняет её вес у этого продукта. */
+    val portions: List<PortionUnit> = emptyList()
 ) {
     internal fun matches(query: String): Boolean {
         val text = "$name $brand".searchableName()
@@ -31,7 +33,7 @@ data class MyProduct(
 
     internal fun toDraft() = FoodDraft(name = name, weighted = weighted, energy = energy,
         barcode = barcode, macros = macros, brand = brand,
-        origin = ProductOrigin(source, name, energy, macros, brand, barcode, weighted))
+        origin = ProductOrigin(source, name, energy, macros, brand, barcode, weighted), portions = portions)
 }
 
 data class ProductOrigin(val source: String, val name: String, val energy: String, val macros: Macros,
@@ -53,31 +55,59 @@ internal fun Cursor.card() = MyProduct(getLong(0), getString(1), getString(2), g
 
 internal const val selectCard = "SELECT id,name,brand,barcode,weighted,energy,protein,fat,carbs,source,updated_at FROM my_product"
 
-fun FoodStore.myProducts(query: String = ""): List<MyProduct> =
-    readableDatabase.rawQuery("$selectCard ORDER BY updated_at DESC,id DESC", null).use { rows ->
+fun FoodStore.myProducts(query: String = ""): List<MyProduct> {
+    val portions = readableDatabase.portionsByProduct()
+    return readableDatabase.rawQuery("$selectCard ORDER BY updated_at DESC,id DESC", null).use { rows ->
         buildList {
             while (rows.moveToNext()) {
-                val card = rows.card()
+                val card = rows.card().let { it.copy(portions = portions[it.id].orEmpty()) }
                 if (card.matches(query)) add(card)
             }
         }
     }
+}
 
 fun FoodStore.myProductByBarcode(code: String): MyProduct? =
     readableDatabase.rawQuery("$selectCard WHERE barcode=?", arrayOf(code)).use {
-        if (it.moveToFirst()) it.card() else null
+        if (it.moveToFirst()) it.card().let { card -> card.copy(portions = readableDatabase.portionsByProduct()[card.id].orEmpty()) } else null
     }
 
-fun FoodStore.saveMyProduct(product: MyProduct) {
+/** Сохраняет карточку; набор порций заменяется, а при [keepPortions] только дополняется: ничего не стирается. */
+fun FoodStore.saveMyProduct(product: MyProduct, keepPortions: Boolean = false) {
     val db = writableDatabase
-    db.atomic { db.upsertCard(product.copy(updatedAt = "")) }
+    db.atomic {
+        val id = db.upsertCard(product.copy(updatedAt = ""))
+        if (keepPortions) db.mergePortions(id, product.portions) else db.replacePortions(id, product.portions)
+    }
 }
 
 fun FoodStore.deleteMyProduct(id: Long) {
-    writableDatabase.delete("my_product", "id=?", arrayOf(id.toString()))
+    val db = writableDatabase
+    db.atomic {
+        db.delete("product_portion", "product_id=?", arrayOf(id.toString()))
+        db.delete("my_product", "id=?", arrayOf(id.toString()))
+    }
 }
 
-internal fun SQLiteDatabase.upsertCard(card: MyProduct) {
+/** Порции карточки, которой соответствует продукт: по штрихкоду, иначе по названию. */
+fun FoodStore.portionsFor(food: FoodDraft): List<PortionUnit> {
+    if (!food.weighted || food.name.isBlank()) return emptyList()
+    val barcode = food.barcode?.takeIf(String::isNotBlank)
+    val id = readableDatabase.rawQuery(
+        "SELECT id FROM my_product WHERE (barcode=? OR (search_key=? AND weighted=1)) ORDER BY (barcode=?) DESC, updated_at DESC LIMIT 1",
+        arrayOf(barcode.orEmpty(), food.name.searchableName(), barcode.orEmpty()),
+    ).use { if (it.moveToFirst()) it.getLong(0) else null } ?: return emptyList()
+    return readableDatabase.portionsByProduct()[id].orEmpty()
+}
+
+/** Подпись порции, которой продукт записывали в последний раз; null, если в граммах или не записывали. */
+internal fun FoodStore.lastPortionLabel(food: FoodDraft): String? =
+    readableDatabase.rawQuery(
+        "SELECT portion_label FROM food WHERE name=? AND grams<>'' ORDER BY day DESC, id DESC LIMIT 1",
+        arrayOf(food.name.trim()),
+    ).use { if (it.moveToFirst()) it.getString(0) else null }
+
+internal fun SQLiteDatabase.upsertCard(card: MyProduct): Long {
     val name = card.name.trim()
     val key = name.searchableName()
     val barcode = card.barcode?.takeIf(String::isNotBlank)
@@ -103,11 +133,12 @@ internal fun SQLiteDatabase.upsertCard(card: MyProduct) {
     }
     val id = duplicate ?: card.id
     if (duplicate != null && card.id != null && duplicate != card.id) {
+        delete("product_portion", "product_id=?", arrayOf(card.id.toString()))
         delete("my_product", "id=?", arrayOf(card.id.toString()))
     }
-    if (id == null || update("my_product", values, "id=?", arrayOf(id.toString())) == 0) {
+    return if (id == null || update("my_product", values, "id=?", arrayOf(id.toString())) == 0) {
         insertOrThrow("my_product", null, values)
-    }
+    } else id
 }
 
 internal fun SQLiteDatabase.transferLegacyProducts(table: String) {

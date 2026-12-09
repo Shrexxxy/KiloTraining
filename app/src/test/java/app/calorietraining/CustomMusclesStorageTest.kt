@@ -38,7 +38,7 @@ class CustomMusclesStorageTest {
             db.version = 18
         }
         FoodStore(app, "muscles-v18").use { store ->
-            assertEquals(26, store.readableDatabase.version)
+            assertEquals(27, store.readableDatabase.version)
             store.readableDatabase.rawQuery("SELECT title FROM workout WHERE id = 7", null).use {
                 assertTrue(it.moveToFirst())
                 assertEquals("Моя тренировка", it.getString(0))
@@ -50,7 +50,7 @@ class CustomMusclesStorageTest {
     @Test fun backup17RoundTripsAndBackup16ClearsSelection() {
         FoodStore(app).use { store ->
             val backup = store.emptyBackup()
-            assertEquals("calorietraining/23", backup.getString("format"))
+            assertEquals("calorietraining/24", backup.getString("format"))
             store.saveCustomMuscles("Мой жим", chestAndTriceps.primary, chestAndTriceps.secondary)
             val exported = store.emptyBackup()
             store.restore(backup)

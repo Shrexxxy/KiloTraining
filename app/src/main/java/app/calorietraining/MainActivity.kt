@@ -392,7 +392,7 @@ private fun MealCard(day: LocalDate, today: LocalDate, meal: Meal, entries: List
                     }
                     Column(Modifier.weight(1f)) {
                         Text(row.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                        val portion = if (row.grams.isEmpty()) "1 порция" else "${row.grams} г"
+                        val portion = row.portionText() ?: if (row.grams.isEmpty()) "1 порция" else "${row.grams} г"
                         Text(listOf(row.venueName, row.mealTime, portion).filter(String::isNotBlank).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
@@ -522,9 +522,7 @@ private fun FoodPortion(draft: FoodDraft, day: LocalDate, state: FoodUiState,
                         supportingText = { Text(if (invalidTime) "Введите время в формате ЧЧ:ММ" else "Можно оставить пустым") })
                 }
                 if (draft.weighted) {
-                    AmountField("Вес порции, г", draft.grams, !state.busy) {
-                        edit(draft.copy(grams = it))
-                    }
+                    PortionAmountInput(draft, "Вес порции, г", !state.busy, ::edit)
                     val typography = MaterialTheme.typography
                     val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant
                     // Ошибка во времени блокирует сохранение, но не расчёт по введённому весу.
@@ -655,7 +653,7 @@ private fun FoodEditor(draft: FoodDraft, state: FoodUiState, onEvent: (FoodEvent
                     DiaryFilterChip(selected = draft.weighted, label = { Text("На 100 г") },
                         onClick = { if (!draft.weighted) edit(draft.copy(weighted = true, energy = "", macros = Macros())) })
                 }
-                if (draft.weighted) AmountField(if (state.recipe == null) "Вес порции, г" else "Вес ингредиента, г", draft.grams, true) { edit(draft.copy(grams = it)) }
+                if (draft.weighted) PortionAmountInput(draft, if (state.recipe == null) "Вес порции, г" else "Вес ингредиента, г", true, ::edit)
                 if (draft.weighted && state.recipe == null) {
                     TextButton(onClick = { labelOpen = true }, enabled = !state.busy) { Text("Ввести с этикетки") }
                 }

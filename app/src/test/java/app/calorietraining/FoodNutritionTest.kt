@@ -97,7 +97,7 @@ class FoodNutritionTest {
             store.writableDatabase.version = 23
         }
         FoodStore(context, name).use { store ->
-            assertEquals(26, store.readableDatabase.version)
+            assertEquals(27, store.readableDatabase.version)
             assertEquals("Компот", store.entries(day).single().name)
             store.readableDatabase.rawQuery("SELECT * FROM food_favorite", null).use {
                 assertEquals(0, it.count)

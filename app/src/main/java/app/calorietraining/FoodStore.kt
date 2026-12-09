@@ -78,7 +78,12 @@ data class FoodDraft(
     val fromRecipe: Boolean = false,
     val venueName: String = "",
     val photoPath: String? = null,
-    val photoHash: String? = null
+    val photoHash: String? = null,
+    /** Порции продукта; при сохранении записи недостающие попадают в его карточку. */
+    val portions: List<PortionUnit> = emptyList(),
+    /** Подпись выбранной порции; null, если вес введён в граммах. */
+    val portionLabel: String? = null,
+    val portionQty: String = ""
 ) {
     val portionMacros get() = macros.forPortion(if (weighted) grams.amount()?.movePointLeft(2) else BigDecimal.ONE)
     val calories: BigDecimal?
@@ -92,6 +97,7 @@ data class FoodDraft(
     internal fun portionHint(): String? = (portionInput() as? PortionInput.Invalid)?.hint
 
     private fun portionInput(): PortionInput {
+        if (portionUnit != null && portionQuantity == null) return PortionInput.Invalid("Введите количество порций")
         val weight = if (weighted) {
             grams.amount()?.takeIf { it.signum() > 0 } ?: return PortionInput.Invalid("Введите вес порции")
         } else null
@@ -118,10 +124,13 @@ data class FoodEntry(
     val macros: Macros = Macros(),
     val venueName: String = "",
     val photoPath: String? = null,
-    val photoHash: String? = null
+    val photoHash: String? = null,
+    val portionLabel: String? = null,
+    val portionQty: String? = null
 ) {
     fun edit() = FoodDraft(id, name, grams.isNotEmpty(), energy, grams, meal = meal, mealTime = mealTime,
-        macros = macros, venueName = venueName, photoPath = photoPath, photoHash = photoHash)
+        macros = macros, venueName = venueName, photoPath = photoPath, photoHash = photoHash,
+        portionLabel = portionLabel, portionQty = portionQty?.amount()?.display().orEmpty())
 }
 
 /** Дневные цели по калориям и макронутриентам. */
@@ -142,7 +151,7 @@ internal fun SQLiteDatabase.importLegacyGoals(kcal: Int, protein: Int, fat: Int,
 
 class FoodStore(internal val context: Context, databaseName: String = "food.db",
     internal val clock: java.time.Clock = java.time.Clock.systemDefaultZone(),
-) : SQLiteOpenHelper(context, databaseName, null, 26) {
+) : SQLiteOpenHelper(context, databaseName, null, 27) {
     internal val unusedPhotos = mutableSetOf<String>()
     private fun createLegacyCalorieTable(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE daily_goal (id INTEGER PRIMARY KEY CHECK(id=1), kcal INTEGER NOT NULL CHECK(kcal>0))")
@@ -300,6 +309,8 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         db.createFoodFavorites()
         db.addWeightGoalColumns()
         db.addFoodStreak()
+        db.createProductPortions()
+        db.addFoodPortions()
     }
 
     private fun createUserProfileAndZeroCarbs(db: SQLiteDatabase) {
@@ -352,10 +363,14 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         if (oldVersion < 24) db.createFoodFavorites()
         if (oldVersion < 25) db.addWeightGoalColumns()
         if (oldVersion < 26) db.addFoodStreak()
+        if (oldVersion < 27) {
+            db.createProductPortions()
+            db.addFoodPortions()
+        }
     }
 
     private val foodProjection = """SELECT f.id,f.name,energy,grams,calories,meal,meal_time,protein,fat,carbs,
-        v.name,photo_path,photo_hash,f.day FROM food f LEFT JOIN venue v ON f.venue_id=v.id"""
+        v.name,photo_path,photo_hash,f.day,f.portion_label,f.portion_qty FROM food f LEFT JOIN venue v ON f.venue_id=v.id"""
 
     fun entries(day: LocalDate): List<FoodEntry> = readableDatabase.rawQuery(
         "$foodProjection WHERE f.day=? ORDER BY f.id", arrayOf(day.toString())
@@ -377,17 +392,20 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
 
     private fun Cursor.readFoodEntry() = FoodEntry(getLong(0), getString(1), getString(2), getString(3),
         getString(4).toBigDecimal(), Meal.valueOf(getString(5)), getString(6),
-        Macros(getString(7), getString(8), getString(9)), getString(10).orEmpty(), getString(11), getString(12))
+        Macros(getString(7), getString(8), getString(9)), getString(10).orEmpty(), getString(11), getString(12),
+        getString(14), getString(15))
 
     private val selectSuggestion = """
-        SELECT f.name, energy, grams, protein, fat, carbs, v.name, photo_path, photo_hash
+        SELECT f.name, energy, grams, protein, fat, carbs, v.name, photo_path, photo_hash, f.portion_label, f.portion_qty
         FROM food f LEFT JOIN venue v ON f.venue_id = v.id
     """.trimIndent()
 
+    // Вес повтора переносится только вместе с порцией: количество порций без граммов бессмысленно.
     private fun Cursor.suggestion() = FoodDraft(name = getString(0),
-        weighted = getString(2).isNotEmpty(), energy = getString(1),
+        weighted = getString(2).isNotEmpty(), energy = getString(1), grams = if (getString(9) != null) getString(2) else "",
         macros = Macros(getString(3), getString(4), getString(5)), venueName = getString(6).orEmpty(),
-        photoPath = getString(7), photoHash = getString(8))
+        photoPath = getString(7), photoHash = getString(8), portionLabel = getString(9),
+        portionQty = getString(10)?.amount()?.display().orEmpty())
 
     fun foodSuggestions(day: LocalDate? = null, limit: Int = Int.MAX_VALUE): List<FoodDraft> = readableDatabase.rawQuery(
         "$selectSuggestion ${if (day == null) "" else "WHERE day <= ?"} ORDER BY day DESC, f.id DESC",
@@ -425,6 +443,10 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
             put("meal_time", draft.mealTime)
             put("energy", draft.energy.trim())
             put("grams", if (draft.weighted) draft.grams.trim() else "")
+            val unit = draft.portionUnit
+            val quantity = draft.portionQuantity
+            put("portion_label", if (unit != null && quantity != null) unit.label else null)
+            put("portion_qty", if (unit != null && quantity != null) quantity.plain() else null)
             put("calories", requireNotNull(draft.calories).toPlainString())
             // Время создания ставится один раз: правка записи огонёк не зажигает.
             if (draft.id == null) put("created_at", clock.millis())
@@ -459,8 +481,9 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
                 val source = if (origin != null && draft.name == origin.name &&
                     draft.energy == origin.energy && draft.macros == origin.macros &&
                     draft.brand == origin.brand && draft.barcode == origin.barcode && draft.weighted == origin.weighted) origin.source else "manual"
-                db.upsertCard(MyProduct(name = draft.name, brand = draft.brand, barcode = draft.barcode,
+                val cardId = db.upsertCard(MyProduct(name = draft.name, brand = draft.brand, barcode = draft.barcode,
                     weighted = draft.weighted, energy = draft.energy, macros = draft.macros, source = source))
+                if (draft.weighted) db.mergePortions(cardId, draft.portions)
             }
         }
         cleanUnusedPhotos()
@@ -480,8 +503,10 @@ class FoodStore(internal val context: Context, databaseName: String = "food.db",
         val db = writableDatabase
         db.atomic {
             db.execSQL(
-                """INSERT INTO food(day, name, energy, grams, calories, meal, protein, fat, carbs, venue_id, photo_path, photo_hash, created_at)
-                   SELECT ?, name, energy, grams, calories, meal, protein, fat, carbs, venue_id, photo_path, photo_hash, ? FROM food
+                """INSERT INTO food(day, name, energy, grams, calories, meal, protein, fat, carbs, venue_id, photo_path, photo_hash, created_at,
+                       portion_label, portion_qty)
+                   SELECT ?, name, energy, grams, calories, meal, protein, fat, carbs, venue_id, photo_path, photo_hash, ?,
+                       portion_label, portion_qty FROM food
                    WHERE day = ? AND meal = ? ORDER BY id""",
                 arrayOf(destination.toString(), clock.millis(), source.toString(), meal.name)
             )

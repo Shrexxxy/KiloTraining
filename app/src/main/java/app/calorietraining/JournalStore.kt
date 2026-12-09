@@ -93,7 +93,7 @@ private fun JSONObject.catalogBrand(): String =
 
 fun FoodStore.cacheProduct(code: String, product: Product) {
     saveMyProduct(MyProduct(name = product.name, brand = product.brand, barcode = code,
-        energy = product.energy, macros = product.macros, source = "openfoodfacts"))
+        energy = product.energy, macros = product.macros, source = "openfoodfacts"), keepPortions = true)
 }
 
 internal suspend fun FoodStore.lookup(

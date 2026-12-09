@@ -55,7 +55,7 @@ class MacroGoalTest {
             db.version = 11
         }
         FoodStore(context, "upgrade").use { store ->
-            assertEquals(26, store.readableDatabase.version)
+            assertEquals(27, store.readableDatabase.version)
             assertEquals(2200, store.goalsFor(today).kcal)
             assertEquals(MacroGoals(), store.goalsFor(today).macros)
             fun SQLiteDatabase.profileColumns() = rawQuery("PRAGMA table_info(user_profile)", null).use { rows ->
@@ -73,7 +73,7 @@ class MacroGoalTest {
             StringWriter().also(store::exportDiary).toString()
         }
         val json = JSONObject(backup)
-        assertEquals("calorietraining/23", json.getString("format"))
+        assertEquals("calorietraining/24", json.getString("format"))
         val row = json.getJSONArray("goal").getJSONObject(0)
         assertEquals("140", row.get("protein"))
         assertEquals("0", row.get("carbs"))

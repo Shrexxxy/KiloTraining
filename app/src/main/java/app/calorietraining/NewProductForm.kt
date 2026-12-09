@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.dp
 internal fun NewProductForm(product: MyProduct, state: FoodUiState, onEvent: (FoodEvent) -> Unit,
     modifier: Modifier = Modifier) {
     fun edit(value: MyProduct) = onEvent(FoodEvent.EditNewProduct(value))
+    var portionsReady by remember { mutableStateOf(true) }
     var labelOpen by rememberSaveable(product.barcode) { mutableStateOf(false) }
     if (labelOpen) {
         val draft = FoodDraft(name = product.name, weighted = true, energy = product.energy, macros = product.macros)
@@ -71,11 +73,12 @@ internal fun NewProductForm(product: MyProduct, state: FoodUiState, onEvent: (Fo
                 NutrientField("Углеводы, г", product.macros.carbs, NutrientKind.CARBS) {
                     edit(product.copy(macros = product.macros.copy(carbs = it)))
                 }
+                if (product.weighted) PortionListEditor(product.portions, { edit(product.copy(portions = it)) }, { portionsReady = it })
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
             GlassButton({ onEvent(FoodEvent.SaveNewProduct) }, LocalDiaryAccents.current.kcal,
                 Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 52.dp),
-                product.fillsCard() && !state.busy, GlassButtonStyle.Liquid) {
+                product.fillsCard() && !state.busy && (portionsReady || !product.weighted), GlassButtonStyle.Liquid) {
                 Text("Сохранить")
             }
         }

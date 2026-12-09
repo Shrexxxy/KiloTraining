@@ -37,7 +37,7 @@ class PhotoBackupTest {
         }
         FoodStore(app, name).use { store ->
             val db = store.readableDatabase
-            assertEquals(26, db.version)
+            assertEquals(27, db.version)
             db.rawQuery("SELECT food.name, venue.name, photo_hash, logo_hash, exercise_key FROM food JOIN venue ON venue.id = food.venue_id CROSS JOIN exercise_muscle", null).use {
                 assertTrue(it.moveToFirst())
                 assertEquals("Суп", it.getString(0))
@@ -58,7 +58,7 @@ class PhotoBackupTest {
             source.setVenueLogo(source.venues().single().id, file.path)
             val backup = StringWriter().also(source::exportDiary).toString()
             val json = JSONObject(backup)
-            assertEquals("calorietraining/23", json.getString("format"))
+            assertEquals("calorietraining/24", json.getString("format"))
             assertEquals(hash, json.getJSONArray("food").getJSONObject(0).getString("photo_hash"))
             assertEquals(hash, json.getJSONArray("venue").getJSONObject(0).getString("logo_hash"))
             assertFalse(backup.contains("local-only.jpg"))

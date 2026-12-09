@@ -243,11 +243,12 @@ class StreakTest {
             store.writableDatabase.apply {
                 execSQL("ALTER TABLE food DROP COLUMN created_at")
                 execSQL("DROP TABLE streak_event")
+                dropPortionSchema()
                 version = 25
             }
         }
         on(at(d(8), 15), "v25") { store ->
-            assertEquals(26, store.readableDatabase.version)
+            assertEquals(27, store.readableDatabase.version)
             assertEquals("Старая запись", store.entries(d(8)).single().name)
             assertEquals(listOf<String?>(null), store.row("SELECT created_at FROM food"))
             val now = store.foodStreak()
@@ -268,7 +269,7 @@ class StreakTest {
         on(at(d(7), 18), "source") { it.restoreStreak() }
         log(d(7), name = "source")
         val json = export("source")
-        assertEquals("calorietraining/23", json.getString("format"))
+        assertEquals("calorietraining/24", json.getString("format"))
         assertEquals(1, (0 until json.getJSONArray("streak_event").length()).count {
             json.getJSONArray("streak_event").getJSONObject(it).getString("kind") == "RESTORE"
         })
@@ -342,7 +343,7 @@ internal fun JSONObject.withoutStreak(): JSONObject {
     remove("streak_event")
     val food = getJSONArray("food")
     for (i in 0 until food.length()) food.getJSONObject(i).remove("created_at")
-    return this
+    return withoutPortions()
 }
 
 /** Копия формата 22. */
@@ -352,4 +353,5 @@ internal fun JSONObject.asFormat22(): JSONObject = JSONObject(toString()).put("f
 internal fun android.database.sqlite.SQLiteDatabase.dropStreakSchema() {
     execSQL("ALTER TABLE food DROP COLUMN created_at")
     execSQL("DROP TABLE streak_event")
+    dropPortionSchema()
 }

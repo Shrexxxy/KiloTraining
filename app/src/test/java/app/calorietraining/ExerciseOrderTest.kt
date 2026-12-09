@@ -128,7 +128,7 @@ class ExerciseOrderTest {
             it.writableDatabase.version = 21
         }
         FoodStore(app, name).use {
-            assertEquals(26, it.readableDatabase.version)
+            assertEquals(27, it.readableDatabase.version)
             it.readableDatabase.rawQuery("SELECT name FROM exercise_favorite", null).use { rows ->
                 assertFalse(rows.moveToFirst())
             }
@@ -147,7 +147,7 @@ class ExerciseOrderTest {
                     destination.replaceFrom(staging)
                 }
                 val restored = backup(destination)
-                assertEquals("calorietraining/23", restored.getString("format"))
+                assertEquals("calorietraining/24", restored.getString("format"))
                 assertEquals(listOf(pullover), favorites(restored))
                 restored.put("format", "calorietraining/19").remove("exercise_favorite")
                 restored.remove("food_favorite")

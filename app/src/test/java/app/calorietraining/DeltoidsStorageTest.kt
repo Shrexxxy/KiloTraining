@@ -57,7 +57,7 @@ class DeltoidsStorageTest {
     @Test fun database20SplitsShouldersKeepsRolesAndOtherData() {
         val before = seedVersion20("deltoids-v20")
         FoodStore(app, "deltoids-v20").use { store ->
-            assertEquals(26, store.readableDatabase.version)
+            assertEquals(27, store.readableDatabase.version)
             val after = store.oldSnapshot()
             assertEquals(withoutMuscles(before).toString(), withoutMuscles(after).toString())
             assertEquals(
@@ -127,7 +127,7 @@ class DeltoidsStorageTest {
             store.save(day, FoodDraft(name = "Гречка", energy = "130", grams = "200"))
             store.saveCustomMuscles("Мой жим", listOf(Muscle.RearDelts), listOf(Muscle.SideDelts))
             val exported = store.snapshot()
-            assertEquals("calorietraining/23", exported.getString("format"))
+            assertEquals("calorietraining/24", exported.getString("format"))
             store.saveCustomMuscles("Мой жим", emptyList(), emptyList())
             restore(store, exported)
             assertEquals(exported.toString(), store.snapshot().toString())

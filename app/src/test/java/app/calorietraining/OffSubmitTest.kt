@@ -277,7 +277,7 @@ class OffSubmitTest {
     }
 
     private fun openCard(name: String) = ui.onNodeWithText(name).performClick()
-    private fun openDialog() = ui.onNodeWithText(action).performClick()
+    private fun openDialog() = ui.onNodeWithText(action).performScrollTo().performClick()
     private fun accept() {
         ui.onNodeWithText(consent).performClick()
         ui.onNodeWithText("Отправить").assertIsEnabled().performClick()

@@ -220,7 +220,7 @@ class FoodViewModel internal constructor(
             }
             is FoodEvent.Ingredient -> {
                 val item = event.index?.let { current.recipe?.ingredients?.getOrNull(it) } ?: FoodDraft(weighted = true)
-                state.value = current.copy(draft = item, scanOutcome = null, ingredientIndex = event.index, ingredientFromProducts = false, error = null)
+                state.value = current.copy(draft = withPortions(item), scanOutcome = null, ingredientIndex = event.index, ingredientFromProducts = false, error = null)
             }
             FoodEvent.SaveRecipe -> current.recipe?.takeIf { it.food() != null }?.let {
                 refresh(current.day, showRecipes = true) {
@@ -251,7 +251,7 @@ class FoodViewModel internal constructor(
                 val draft = if (current.draft == null && event.value.id == null) {
                     event.value.copy(mealTime = defaultMealTime(current.day, clock))
                 } else event.value
-                state.value = current.copy(draft = draft, error = null, library = null,
+                state.value = current.copy(draft = if (current.draft == null) withPortions(draft) else draft, error = null, library = null,
                     ingredientFromProducts = event.fromProducts ?: current.ingredientFromProducts)
             }
             FoodEvent.ClearFoodSearch -> {
@@ -386,7 +386,8 @@ class FoodViewModel internal constructor(
                 val card = product.copy(source = "manual", updatedAt = "")
                 val products = withContext(io) {
                     FoodStore(getApplication(), clock = clock).use { store ->
-                        store.saveMyProduct(card)
+                        // Форма новой карточки не знает порций уже существующей: сливаем, а не стираем.
+                        store.saveMyProduct(card, keepPortions = true)
                         store.myProducts()
                     }
                 }
@@ -420,7 +421,25 @@ class FoodViewModel internal constructor(
             } else onEvent(FoodEvent.Edit(draft))
             return
         }
-        state.value = current.copy(draft = draft, portionDay = current.day, scanOutcome = null, error = null)
+        state.value = current.copy(draft = withPortionDefaults(draft), portionDay = current.day, scanOutcome = null, error = null)
+    }
+
+    /** Подтягивает порции продукта из его карточки, если черновик пришёл без них. */
+    private fun withPortions(draft: FoodDraft): FoodDraft {
+        if (!draft.weighted || draft.name.isBlank() || draft.portions.isNotEmpty()) return draft
+        return try {
+            draft.copy(portions = FoodStore(getApplication(), clock = clock).use { it.portionsFor(draft) })
+        } catch (e: SQLException) { draft }
+    }
+
+    /** Порции продукта и единица по умолчанию: последняя, которой его записывали, с количеством 1. */
+    private fun withPortionDefaults(draft: FoodDraft): FoodDraft {
+        val withUnits = withPortions(draft)
+        if (!withUnits.weighted || withUnits.portionLabel != null || withUnits.grams.isNotBlank()) return withUnits
+        val label = try {
+            FoodStore(getApplication(), clock = clock).use { it.lastPortionLabel(withUnits) }
+        } catch (e: SQLException) { null } ?: return withUnits
+        return withUnits.units.firstOrNull { it.label == label }?.let { withUnits.withUnit(it) } ?: withUnits
     }
 
     private fun editRecipe(current: FoodUiState, value: Recipe?) {
