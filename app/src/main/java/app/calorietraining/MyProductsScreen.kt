@@ -158,6 +158,7 @@ private fun ProductEditor(
         NutrientField("Белки", card.macros.protein, NutrientKind.PROTEIN) { onChange(card.copy(macros = card.macros.copy(protein = it))) }
         NutrientField("Жиры", card.macros.fat, NutrientKind.FAT) { onChange(card.copy(macros = card.macros.copy(fat = it))) }
         NutrientField("Углеводы", card.macros.carbs, NutrientKind.CARBS) { onChange(card.copy(macros = card.macros.copy(carbs = it))) }
+        if (card.weighted) PortionListEditor(card.portions, { onChange(card.copy(portions = it)) })
         Row {
             GlassButton(onSave, LocalDiaryAccents.current.kcal, style = GlassButtonStyle.Liquid,
                 enabled = card.name.isNotBlank() && card.macros.valid &&

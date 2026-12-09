@@ -71,6 +71,7 @@ internal fun NewProductForm(product: MyProduct, state: FoodUiState, onEvent: (Fo
                 NutrientField("Углеводы, г", product.macros.carbs, NutrientKind.CARBS) {
                     edit(product.copy(macros = product.macros.copy(carbs = it)))
                 }
+                if (product.weighted) PortionListEditor(product.portions, { edit(product.copy(portions = it)) })
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
             GlassButton({ onEvent(FoodEvent.SaveNewProduct) }, LocalDiaryAccents.current.kcal,

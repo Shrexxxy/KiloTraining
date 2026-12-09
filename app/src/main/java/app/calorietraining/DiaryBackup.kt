@@ -11,13 +11,15 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 private val weightGoalFields = listOf("target_weight", "last_weight_goal_adjustment_day")
+private val portionFields = listOf("portion_label", "portion_qty")
 
 private val tables = linkedMapOf(
     "recipe" to listOf("id","name","cooked"),
     "ingredient" to listOf("id","recipe_id","name","grams","energy","protein","fat","carbs"),
     "venue" to listOf("id", "name", "created_at", "logo_hash"),
-    "food" to listOf("id", "day", "name", "energy", "grams", "calories", "meal", "meal_time", "protein", "fat", "carbs", "venue_id", "photo_hash", "created_at"),
+    "food" to listOf("id", "day", "name", "energy", "grams", "calories", "meal", "meal_time", "protein", "fat", "carbs", "venue_id", "photo_hash", "created_at") + portionFields,
     "my_product" to listOf("id", "name", "brand", "barcode", "weighted", "energy", "protein", "fat", "carbs", "source", "search_key", "updated_at"),
+    "product_portion" to listOf("id", "product_id", "name", "grams", "common_key"),
     "workout" to listOf("id", "day", "title", "minutes", "started_at", "finished_at", "live"),
     "lifting" to listOf("id", "session", "exercise_group", "exercise", "weight", "reps", "planned", "warmup", "done_at"),
     "workout_template" to listOf("id", "title"),
@@ -44,7 +46,7 @@ private val workoutTimeFields = mapOf(
 )
 private val nullableTimeFields = setOf("started_at", "finished_at", "done_at")
 
-private const val FORMAT_VERSION = 23
+private const val FORMAT_VERSION = 24
 private val photoHashFields = mapOf("food" to "photo_hash", "venue" to "logo_hash", "food_favorite" to "photo_hash")
 private const val FORMAT = "calorietraining/$FORMAT_VERSION"
 
@@ -91,6 +93,11 @@ private fun validateRow(table: String, row: ContentValues) {
     if (table == "food" || table == "workout") LocalDate.parse(field("day"))
     if (table == "template_set" || table == "lifting") require(field("warmup") in setOf("0", "1"))
     when (table) {
+        "product_portion" -> {
+            require(field("product_id").toLong() > 0 && field("name").isNotBlank())
+            require(field("grams").amount()?.signum() == 1)
+            field("common_key")?.let { key -> require(commonPortions.any { it.key == key }) }
+        }
         "food_favorite" -> {
             val weighted = field("weighted")
             require(weighted in setOf("0", "1") && field("repeat_entry") in setOf("0", "1"))
@@ -155,6 +162,10 @@ private fun validateRow(table: String, row: ContentValues) {
             val kcal = FoodDraft(name = field("name"), weighted = grams.isNotEmpty(),
                 energy = field("energy"), grams = grams).calories
             require(kcal != null && field("calories").amount()?.compareTo(kcal) == 0)
+            val label = field("portion_label")
+            val quantity = field("portion_qty")
+            require((label == null) == (quantity == null))
+            if (label != null) require(label.isNotBlank() && grams.isNotEmpty() && quantity?.amount()?.signum() == 1)
         }
         "product" -> require(validBarcode(field("code")) && field("energy").amount() != null)
         "my_product" -> {
@@ -199,6 +210,8 @@ fun FoodStore.readBackup(input: Reader): String {
     var missingWeightGoalFields = false
     var hasCreatedAt = false
     var missingCreatedAt = false
+    var hasPortionFields = false
+    var missingPortionFields = false
     JsonReader(input).use { json ->
         db.atomic {
             clearRecipeDraft()
@@ -224,7 +237,7 @@ fun FoodStore.readBackup(input: Reader): String {
                     while (json.hasNext()) {
                         val field = json.nextName()
                         require(field in columns && !row.containsKey(field))
-                        if ((key in setOf("my_product", "food_favorite") && field == "barcode" || key == "food" && (field == "venue_id" || field == "created_at") || field in nullableTimeFields || field == photoHashFields[key] || field in weightGoalFields) &&
+                        if ((key in setOf("my_product", "food_favorite") && field == "barcode" || key == "food" && (field == "venue_id" || field == "created_at") || field in nullableTimeFields || key == "food" && field in portionFields || key == "product_portion" && field == "common_key" || field == photoHashFields[key] || field in weightGoalFields) &&
                             json.peek() == JsonToken.NULL) {
                             json.nextNull()
                             row.putNull(field)
@@ -259,6 +272,13 @@ fun FoodStore.readBackup(input: Reader): String {
                         else {
                             missingCreatedAt = true
                             row.putNull("created_at")
+                        }
+                    }
+                    if (key == "food") portionFields.forEach { field ->
+                        if (row.containsKey(field)) hasPortionFields = true
+                        else {
+                            missingPortionFields = true
+                            row.putNull(field)
                         }
                     }
                     if (key == "food" && !row.containsKey("meal_time")) {
@@ -325,6 +345,8 @@ fun FoodStore.readBackup(input: Reader): String {
             }
             json.endObject()
             val expected = tables.keys.toMutableSet()
+            if (version < 24) expected.remove("product_portion")
+            require(if (version >= 24) !missingPortionFields else !hasPortionFields)
             if (version < 23) expected.remove("streak_event")
             require(if (version >= 23) !missingCreatedAt else !hasCreatedAt)
             if (version < 21) expected.remove("food_favorite")
@@ -369,6 +391,8 @@ fun FoodStore.readBackup(input: Reader): String {
             }
             db.rawQuery("""SELECT 1 FROM food f LEFT JOIN venue v ON v.id=f.venue_id
                 WHERE f.venue_id IS NOT NULL AND v.id IS NULL LIMIT 1""", null).use { require(!it.moveToFirst()) }
+            db.rawQuery("""SELECT 1 FROM product_portion p LEFT JOIN my_product m ON m.id=p.product_id
+                WHERE m.id IS NULL LIMIT 1""", null).use { require(!it.moveToFirst()) }
             db.rawQuery("""SELECT 1 FROM ingredient i LEFT JOIN recipe r ON r.id=i.recipe_id WHERE r.id IS NULL
                 UNION ALL SELECT 1 FROM recipe r WHERE NOT EXISTS (SELECT 1 FROM ingredient i WHERE i.recipe_id=r.id) LIMIT 1""",
                 null).use { require(!it.moveToFirst()) }

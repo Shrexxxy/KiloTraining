@@ -35,7 +35,12 @@ internal fun productsCount(count: Int): String {
 
 internal fun basketSummary(count: Int, calories: BigDecimal) = "${productsCount(count)} · ${calories.ringNumber()} ккал"
 
-private fun FoodDraft.basketLine() = listOfNotNull(grams.takeIf { weighted && it.isNotBlank() }?.let { "$it г" },
+private fun FoodDraft.basketLine() = listOfNotNull(
+    grams.takeIf { weighted && it.isNotBlank() }?.let { weight ->
+        val unit = portionUnit
+        val grams = "${weight.amount()?.display() ?: weight} г"
+        if (unit == null) grams else "${portionQtyText} ${unit.label} ($grams)"
+    },
     "${(calories ?: BigDecimal.ZERO).ringNumber()} ккал").joinToString(" · ")
 
 /** Плашка набора приёма внизу «Добавить»: итог, раскрытие позиций и одно время еды, «Сохранить». */

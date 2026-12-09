@@ -40,7 +40,7 @@ class WeightGoalStorageTest {
             }
         }
         FoodStore(app, "v24").use { store ->
-            assertEquals(26, store.readableDatabase.version)
+            assertEquals(27, store.readableDatabase.version)
             assertEquals(profile, store.onboardingData(day).profile)
             assertEquals(listOf(null, null), store.goalColumns())
             assertEquals(Measurement(day.minusDays(31), "85"), store.measurementOn(day.minusDays(31)))
@@ -53,7 +53,7 @@ class WeightGoalStorageTest {
     }
 
     @Test fun restores21And22IncludingExplicitNull() {        val empty = backup("empty")
-        assertEquals("calorietraining/23", empty.getString("format"))
+        assertEquals("calorietraining/24", empty.getString("format"))
         val row = empty.profileRow()
         for (key in listOf("target_weight", "last_weight_goal_adjustment_day")) {
             assertTrue(row.has(key))
