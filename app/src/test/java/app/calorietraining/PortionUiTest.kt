@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -184,5 +185,67 @@ class PortionUiTest {
         ui.onNodeWithText("Вес, г").performTextInput("25")
         val portions = requireNotNull(state.newProduct).portions
         assertTrue(portions.single().name == "Штука" && portions.single().grams.compareTo(BigDecimal(25)) == 0)
+    }
+
+    private fun openCardWithAddedRow(): MutableList<MyProduct> {
+        val saved = mutableListOf<MyProduct>()
+        ui.setContent { MyProductsScreen(listOf(MyProduct(id = 1, name = "Кофе", energy = "50")), { saved += it }, {}, {}) }
+        ui.onNodeWithText("Кофе").performClick()
+        ui.onNodeWithText("Добавить порцию").performClick()
+        return saved
+    }
+
+    @Test fun rowWithNameButNoWeightBlocksSavingAndShowsHint() {
+        val saved = openCardWithAddedRow()
+        ui.onNodeWithText("Название порции").performTextInput("Кружка")
+        ui.onNodeWithText("Укажите вес порции").assertIsDisplayed()
+        ui.onNodeWithText("Сохранить").assertIsNotEnabled()
+        ui.onNodeWithText("Вес, г").performTextInput("400")
+        ui.onNodeWithText("Сохранить").assertIsEnabled().performClick()
+        assertEquals(listOf("Кружка"), saved.single().portions.map { it.name })
+    }
+
+    @Test fun rowWithWeightButNoNameBlocksSavingAndEmptyRowDoesNot() {
+        val saved = openCardWithAddedRow()
+        ui.onNodeWithText("Сохранить").assertIsEnabled()
+        ui.onNodeWithText("Вес, г").performTextInput("400")
+        ui.onNodeWithText("Укажите название порции").assertIsDisplayed()
+        ui.onNodeWithText("Сохранить").assertIsNotEnabled()
+        ui.onNodeWithText("Вес, г").performTextReplacement("")
+        ui.onNodeWithText("Сохранить").assertIsEnabled().performClick()
+        assertTrue(saved.single().portions.isEmpty())
+    }
+
+    @Test fun twoOwnPortionsWithTheSameShortLabelAreBlocked() {
+        openCardWithAddedRow()
+        ui.onNodeWithText("Название порции").performTextInput("Штука")
+        ui.onNodeWithText("Вес, г").performTextInput("25")
+        ui.onNodeWithText("Добавить порцию").performClick()
+        ui.onAllNodesWithText("Название порции")[1].performTextInput("шт")
+        ui.onAllNodesWithText("Вес, г")[1].performTextInput("10")
+        ui.onNodeWithText("Такая порция уже есть").assertIsDisplayed()
+        ui.onNodeWithText("Сохранить").assertIsNotEnabled()
+        ui.onAllNodesWithText("Название порции")[1].performTextReplacement("Пакет")
+        ui.onNodeWithText("Сохранить").assertIsEnabled()
+    }
+
+    @Test fun editorRowsSurviveRecreation() {
+        val tester = StateRestorationTester(ui)
+        tester.setContent { PortionListEditor(emptyList(), {}, {}) }
+        ui.onNodeWithText("Добавить порцию").performClick()
+        ui.onNodeWithText("Название порции").performTextInput("Кружка")
+        tester.emulateSavedInstanceStateRestore()
+        ui.onNodeWithText("Кружка").assertIsDisplayed()
+        ui.onNodeWithText("Укажите вес порции").assertIsDisplayed()
+    }
+
+    @Test fun newPortionFormRefusesTheLabelOfExistingPortion() {
+        showPortion(sugar.copy(portions = listOf(PortionUnit("Штука", BigDecimal(25)))))
+        ui.onNodeWithText("Новая порция").performClick()
+        ui.onNodeWithText("Название порции").performTextInput("шт")
+        ui.onNodeWithText("Вес, г").performTextInput("10")
+        ui.onNodeWithText("Такая порция уже есть").assertIsDisplayed()
+        ui.onNodeWithText("Добавить порцию").assertIsNotEnabled()
+        assertEquals(null, sugar.copy(portions = listOf(PortionUnit("Штука", BigDecimal(25)))).withNewPortion("шт", "10"))
     }
 }

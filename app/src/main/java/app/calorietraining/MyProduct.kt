@@ -72,12 +72,12 @@ fun FoodStore.myProductByBarcode(code: String): MyProduct? =
         if (it.moveToFirst()) it.card().let { card -> card.copy(portions = readableDatabase.portionsByProduct()[card.id].orEmpty()) } else null
     }
 
-/** Сохраняет карточку; набор порций заменяется, кроме случая [keepPortions], когда карточка приходит без них. */
+/** Сохраняет карточку; набор порций заменяется, а при [keepPortions] только дополняется: ничего не стирается. */
 fun FoodStore.saveMyProduct(product: MyProduct, keepPortions: Boolean = false) {
     val db = writableDatabase
     db.atomic {
         val id = db.upsertCard(product.copy(updatedAt = ""))
-        if (!keepPortions) db.replacePortions(id, product.portions)
+        if (keepPortions) db.mergePortions(id, product.portions) else db.replacePortions(id, product.portions)
     }
 }
 

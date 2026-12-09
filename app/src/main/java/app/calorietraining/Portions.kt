@@ -92,13 +92,18 @@ internal fun FoodDraft.stepQuantity(up: Boolean): FoodDraft {
     return withQuantity(next.display())
 }
 
-/** Добавляет порцию к продукту и выбирает её; null, если нет названия или вес не больше нуля. */
+/** Короткая подпись порции с таким названием, приведённая для сравнения. */
+internal fun portionLabelKey(name: String): String = PortionUnit(name.trim(), BigDecimal.ONE).label.searchableName()
+
+/** У продукта уже есть своя порция с такой же подписью («Штука» и «шт» различить нельзя). */
+internal fun FoodDraft.hasPortionLabel(name: String): Boolean = portions.any { portionLabelKey(it.name) == portionLabelKey(name) }
+
+/** Добавляет порцию к продукту и выбирает её; null, если нет названия, вес не больше нуля или такая подпись уже есть. */
 fun FoodDraft.withNewPortion(name: String, grams: String): FoodDraft? {
     val weight = grams.amount()?.takeIf { it.signum() > 0 }
-    if (name.isBlank() || weight == null) return null
+    if (name.isBlank() || weight == null || hasPortionLabel(name)) return null
     val unit = PortionUnit(name.trim(), weight)
-    val kept = portions.filterNot { it.name.searchableName() == unit.name.searchableName() }
-    return copy(portions = kept + unit).withUnit(unit)
+    return copy(portions = portions + unit).withUnit(unit)
 }
 
 /** «2 шт (50 г)» для записи с порцией; без порции null. */

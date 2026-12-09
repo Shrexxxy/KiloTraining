@@ -16,7 +16,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,7 +68,7 @@ internal fun PortionAmountInput(draft: FoodDraft, gramsLabel: String, enabled: B
             }
         }
         if (!draft.fromRecipe) {
-            if (adding) NewPortionForm(onCancel = { adding = false }) { name, grams ->
+            if (adding) NewPortionForm(draft::hasPortionLabel, onCancel = { adding = false }) { name, grams ->
                 draft.withNewPortion(name, grams)?.let(onEdit)
                 adding = false
             } else TextButton({ adding = true }, enabled = enabled) { Text("Новая порция") }
@@ -76,14 +78,16 @@ internal fun PortionAmountInput(draft: FoodDraft, gramsLabel: String, enabled: B
 
 /** Форма новой порции встроена в экран: окно поверх экрана с полем ввода и отступом под клавиатуру зацикливает раскладку. */
 @Composable
-private fun NewPortionForm(onCancel: () -> Unit, onAdd: (String, String) -> Unit) {
+private fun NewPortionForm(taken: (String) -> Boolean, onCancel: () -> Unit, onAdd: (String, String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var grams by rememberSaveable { mutableStateOf("") }
-    val valid = name.isNotBlank() && grams.amount()?.signum() == 1
+    val duplicate = name.isNotBlank() && taken(name)
+    val valid = name.isNotBlank() && !duplicate && grams.amount()?.signum() == 1
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Новая порция", style = MaterialTheme.typography.titleSmall)
         DiaryTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Название порции") },
-            singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+            singleLine = true, isError = duplicate, supportingText = if (duplicate) ({ Text(DuplicatePortion) }) else null,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
         AmountField("Вес, г", grams, true) { grams = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onCancel) { Text("Отмена") }
@@ -92,34 +96,64 @@ private fun NewPortionForm(onCancel: () -> Unit, onAdd: (String, String) -> Unit
     }
 }
 
-private data class PortionRow(val name: String, val grams: String)
+private const val DuplicatePortion = "Такая порция уже есть"
 
-/** Список порций в карточке продукта: название и вес в граммах, можно добавить, переименовать и удалить. */
+private data class PortionRow(val name: String, val grams: String) {
+    val blank get() = name.isBlank() && grams.isBlank()
+    val weight get() = grams.amount()?.takeIf { it.signum() > 0 }
+}
+
+private val PortionRowsSaver = listSaver<List<PortionRow>, String>(
+    save = { rows -> rows.flatMap { listOf(it.name, it.grams) } },
+    restore = { saved -> saved.chunked(2).map { PortionRow(it[0], it[1]) } },
+)
+
+/**
+ * Список порций в карточке продукта: название и вес в граммах, можно добавить, переименовать и удалить.
+ * Недописанная строка или повтор подписи не теряются молча: у строки подсказка, а [onValidity] сообщает, что сохранять рано.
+ */
 @Composable
-internal fun PortionListEditor(portions: List<PortionUnit>, onChange: (List<PortionUnit>) -> Unit, modifier: Modifier = Modifier) {
-    var rows by remember { mutableStateOf(portions.map { PortionRow(it.name, it.grams.display()) }) }
+internal fun PortionListEditor(portions: List<PortionUnit>, onChange: (List<PortionUnit>) -> Unit,
+    onValidity: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    var rows by rememberSaveable(stateSaver = PortionRowsSaver) { mutableStateOf(portions.map { PortionRow(it.name, it.grams.display()) }) }
+    val problems = remember(rows) {
+        val seen = mutableSetOf<String>()
+        rows.map { row ->
+            when {
+                row.blank -> null
+                row.name.isBlank() -> "Укажите название порции"
+                row.weight == null -> "Укажите вес порции"
+                !seen.add(portionLabelKey(row.name)) -> DuplicatePortion
+                else -> null
+            }
+        }
+    }
+    LaunchedEffect(problems) { onValidity(problems.all { it == null }) }
     fun update(next: List<PortionRow>) {
         rows = next
-        onChange(next.mapNotNull { row ->
-            row.grams.amount()?.takeIf { it.signum() > 0 && row.name.isNotBlank() }?.let { PortionUnit(row.name.trim(), it) }
-        })
+        onChange(next.mapNotNull { row -> row.weight?.takeIf { row.name.isNotBlank() }?.let { PortionUnit(row.name.trim(), it) } })
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Порции", style = MaterialTheme.typography.titleMedium)
         rows.forEachIndexed { index, row ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            val problem = problems[index]
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DiaryTextField(row.name, { update(rows.toMutableList().also { list -> list[index] = row.copy(name = it) }) },
-                    Modifier.weight(1f), label = { Text("Название порции") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+                Column(Modifier.weight(1f)) {
+                    DiaryTextField(row.name, { update(rows.toMutableList().also { list -> list[index] = row.copy(name = it) }) },
+                        Modifier.fillMaxWidth(), label = { Text("Название порции") }, singleLine = true,
+                        isError = problem != null && problem != "Укажите вес порции",
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+                }
                 DiaryTextField(row.grams, { update(rows.toMutableList().also { list -> list[index] = row.copy(grams = it) }) },
                     Modifier.width(112.dp), label = { Text("Вес, г") }, singleLine = true,
-                    isError = row.grams.isNotEmpty() && row.grams.amount()?.signum() != 1,
+                    isError = row.grams.isNotEmpty() && row.weight == null || problem == "Укажите вес порции",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 IconButton({ update(rows.filterIndexed { i, _ -> i != index }) }, Modifier.heightIn(min = 48.dp)) {
                     Icon(painterResource(R.drawable.ic_close), "Удалить порцию ${row.name}")
                 }
             }
+            problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         }
         TextButton({ update(rows + PortionRow("", "")) }) { Text("Добавить порцию") }
     }

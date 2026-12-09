@@ -386,7 +386,8 @@ class FoodViewModel internal constructor(
                 val card = product.copy(source = "manual", updatedAt = "")
                 val products = withContext(io) {
                     FoodStore(getApplication(), clock = clock).use { store ->
-                        store.saveMyProduct(card)
+                        // Форма новой карточки не знает порций уже существующей: сливаем, а не стираем.
+                        store.saveMyProduct(card, keepPortions = true)
                         store.myProducts()
                     }
                 }

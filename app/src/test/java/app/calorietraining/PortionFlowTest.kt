@@ -148,4 +148,31 @@ class PortionFlowTest {
         runCurrent()
         assertEquals(listOf("2 шт (50 г)", "1,5 ст. л. (22,5 г)"), entries(model).map { it.portionText() })
     }
+
+    @Test fun newProductMatchingAnExistingCardKeepsItsPortions() = withModel { model ->
+        FoodStore(application, clock = clock).use {
+            it.saveMyProduct(MyProduct(name = "Кофе", energy = "40", portions = listOf(PortionUnit("Кружка", java.math.BigDecimal(400)))))
+        }
+        model.onEvent(FoodEvent.AddInMeal(Meal.BREAKFAST))
+        runCurrent()
+        model.onEvent(FoodEvent.NewProduct)
+        model.onEvent(FoodEvent.EditNewProduct(MyProduct(name = "Кофе", energy = "45")))
+        model.onEvent(FoodEvent.SaveNewProduct)
+        runCurrent()
+        FoodStore(application, clock = clock).use { store ->
+            val card = store.myProducts().single { it.name == "Кофе" }
+            assertEquals("45", card.energy)
+            assertEquals(listOf("Кружка"), card.portions.map { it.name })
+        }
+    }
+
+    @Test fun editingTheCardCanStillDeleteAPortion() = withModel { model ->
+        val card = FoodStore(application, clock = clock).use {
+            it.saveMyProduct(MyProduct(name = "Кофе", energy = "40", portions = listOf(PortionUnit("Кружка", java.math.BigDecimal(400)))))
+            it.myProducts().single()
+        }
+        model.onEvent(FoodEvent.SaveProduct(card.copy(portions = emptyList())))
+        runCurrent()
+        FoodStore(application, clock = clock).use { assertEquals(emptyList<PortionUnit>(), it.myProducts().single().portions) }
+    }
 }
