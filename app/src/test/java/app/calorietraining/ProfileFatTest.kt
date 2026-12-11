@@ -26,6 +26,7 @@ class ProfileFatTest {
         model = ProfileViewModel(app)
         ui.setContent { DiaryTheme(ThemeMode.DARK) { ProfileScreen(model, {}) } }
         ui.awaitUntil(10_000) { model.uiState.value.stats != null }
+        ui.openProfileSection("WEIGHT")
     }
 
     private fun stored(day: LocalDate) = FoodStore(app).use { store ->

@@ -30,7 +30,7 @@ class HomeWeekSwitchTest {
         ui.waitForIdle()
         tab("Главная").assertIsSelected()
         ui.onNode(trainingButton).performScrollTo().performClick()
-        tab("Профиль").assertIsSelected()
+        assertProfileSection("Тренировки")
     }
 
     @Test fun deficitCardBodyDoesNotOpenProfileButButtonDoes() {
@@ -43,7 +43,7 @@ class HomeWeekSwitchTest {
         ui.waitForIdle()
         tab("Главная").assertIsSelected()
         clickDeficitButton()
-        tab("Профиль").assertIsSelected()
+        assertProfileSection("Дефицит")
     }
 
     @Test fun buttonsKeepTouchTargetOfFortyEightDp() {
@@ -151,10 +151,8 @@ class HomeWeekSwitchTest {
         showHome()
         waitFor(hasText("За неделю нет записей еды"))
         ui.onNode(trainingButton).performScrollTo().performClick()
-        tab("Профиль").assertIsSelected()
-        val list = ui.onNode(hasScrollToIndexAction())
         ui.awaitUntil(10_000) { ui.onAllNodesWithText("нет тренировок").fetchSemanticsNodes().isNotEmpty() }
-        list.performScrollToIndex(0)
+        assertProfileSection("Тренировки")
         ui.onNodeWithText("7 дней").assertIsSelected()
         ui.onNodeWithText("30.11–06.12.2026").assertIsDisplayed()
     }
@@ -164,15 +162,11 @@ class HomeWeekSwitchTest {
         showHome()
         waitFor(hasText("За неделю нет записей еды"))
         clickDeficitButton()
-        tab("Профиль").assertIsSelected()
-        val list = ui.onNode(hasScrollToIndexAction())
-        val myData = hasTestTag("glass-card") and hasAnyDescendant(hasText("Мои данные"))
         ui.awaitUntil(10_000) {
-            ui.onNodeWithText("Дефицит").isDisplayed() &&
-                !ui.onNode(myData, useUnmergedTree = true).isDisplayed() &&
-                !ui.onNodeWithContentDescription("Настройки").isDisplayed()
+            ui.onNodeWithTag("deficit-calendar").isDisplayed()
         }
-        list.performScrollToIndex(0)
+        assertProfileSection("Дефицит")
+        ui.onNodeWithContentDescription("Настройки").assertDoesNotExist()
         ui.onNodeWithText("7 дней").assertIsSelected()
         ui.onNodeWithText("30.11–06.12.2026").assertIsDisplayed()
     }
@@ -182,10 +176,8 @@ class HomeWeekSwitchTest {
         showHome()
         waitFor(hasText("За неделю нет записей еды"))
         ui.onNode(trainingButton).performScrollTo().performClick()
-        tab("Профиль").assertIsSelected()
-        val list = ui.onNode(hasScrollToIndexAction())
         ui.awaitUntil(10_000) { ui.onAllNodesWithText("нет тренировок").fetchSemanticsNodes().isNotEmpty() }
-        list.performScrollToIndex(0)
+        assertProfileSection("Тренировки")
         ui.onNodeWithText("7 дней").assertIsSelected()
         ui.onNodeWithText("07.12–13.12.2026").assertIsDisplayed()
     }
@@ -229,6 +221,13 @@ class HomeWeekSwitchTest {
     private fun showHome() = ui.setScreenshotContent(ThemeMode.LIGHT) { DiaryApp(ThemeMode.LIGHT, clock, {}) }
 
     private fun tab(title: String) = ui.onNode(hasText(title) and isSelectable())
+
+    private fun assertProfileSection(title: String) {
+        val details = hasTestTag("profile-detail-list")
+        ui.onNode(hasText(title) and !hasAnyAncestor(details)).assertIsDisplayed()
+        ui.onNode(details).assertIsDisplayed()
+        ui.onNodeWithTag("diary-navigation").assertDoesNotExist()
+    }
 
     private fun waitFor(matcher: SemanticsMatcher) {
         ui.awaitUntil(10_000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import kotlinx.coroutines.Dispatchers
 import java.time.Clock
 import java.time.LocalDate
@@ -66,6 +67,8 @@ internal fun DiaryApp(mode: ThemeMode, clock: Clock, onThemeChange: (ThemeMode) 
     val backupState by backup.uiState.collectAsStateWithLifecycle()
     var showingSettings by rememberSaveable { mutableStateOf(false) }
     var showingDeficitHistory by rememberSaveable { mutableStateOf(false) }
+    var profileSection by rememberSaveable { mutableStateOf<ProfileSection?>(null) }
+    val profilePages = rememberSaveableStateHolder()
     var copying by rememberSaveable { mutableStateOf(false) }
     var appliedPhotoRevision by rememberSaveable(backupState.revision) { mutableIntStateOf(backupState.photoRevision) }
     if (copying) {
@@ -120,6 +123,7 @@ internal fun DiaryApp(mode: ThemeMode, clock: Clock, onThemeChange: (ThemeMode) 
     val editing = when (tab) {
         "Тренировки" -> workoutState.draft != null
         "Питание" -> foodState.draft != null || foodState.scanning || foodState.recipes != null || foodState.addingMeal != null
+        "Профиль" -> profileSection != null
         else -> false
     }
     var refreshWeightGoal by rememberSaveable { mutableStateOf(false) }
@@ -130,6 +134,7 @@ internal fun DiaryApp(mode: ThemeMode, clock: Clock, onThemeChange: (ThemeMode) 
     var profileWeeksBack by rememberSaveable { mutableIntStateOf(0) }
     fun selectTab(title: String) {
         profileAnchor = null
+        profileSection = null
         requestedDay = null
         requestedMeal = null
         tab = title
@@ -195,21 +200,29 @@ internal fun DiaryApp(mode: ThemeMode, clock: Clock, onThemeChange: (ThemeMode) 
                     }
                     WorkoutContent(workoutState, workout::event)
                 }
-                else if (tab == "Профиль") ProfileScreen(
-                    viewModel(key = "profile-$revision") { ProfileViewModel(app, clock) }, { showingSettings = true },
-                    onOpenDeficitHistory = { showingDeficitHistory = true },
-                    personalData = onboardingData.profile, lastMeasurement = onboardingData.measurement,
-                    anchor = profileAnchor, anchorWeeksBack = profileWeeksBack, onAnchorReached = { profileAnchor = null },
-                    onRecalculate = { measurement ->
-                        questionnaireWeight = measurement
-                        questionnaire = true
-                    }
-                )
+                else if (tab == "Профиль") profilePages.SaveableStateProvider("profile") {
+                    ProfileScreen(
+                        viewModel(key = "profile-$revision") { ProfileViewModel(app, clock) }, { showingSettings = true },
+                        onOpenDeficitHistory = { showingDeficitHistory = true },
+                        personalData = onboardingData.profile, lastMeasurement = onboardingData.measurement,
+                        anchor = profileAnchor, anchorWeeksBack = profileWeeksBack, onAnchorReached = { profileAnchor = null },
+                        onRecalculate = { measurement ->
+                            questionnaireWeight = measurement
+                            questionnaire = true
+                        },
+                        section = profileSection,
+                        onSectionChange = {
+                            profileAnchor = null
+                            profileSection = it
+                        },
+                    )
+                }
                 else if (tab == "Главная") HomeScreen(app, workoutState, home = home,
                     onWeightGoalApplied = { refreshWeightGoal = true },
                     openProfile = { anchor, weeksBack ->
                         selectTab("Профиль")
                         profileAnchor = anchor
+                        profileSection = anchor.section
                         profileWeeksBack = weeksBack
                     },
                     openNutrition = { day ->

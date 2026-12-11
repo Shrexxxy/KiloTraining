@@ -33,4 +33,15 @@ internal data class ProfileWindow(val start: LocalDate, val end: LocalDate) {
 
 private val periodDate = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
-internal enum class ProfileAnchor { DEFICIT, WORKOUTS }
+internal enum class ProfileSection(val title: String) {
+    WEIGHT("Вес и замеры"),
+    DEFICIT("Дефицит"),
+    NUTRITION("Питание"),
+    WORKOUTS("Тренировки"),
+    PERSONAL("Мои данные"),
+}
+
+internal enum class ProfileAnchor(val section: ProfileSection) {
+    DEFICIT(ProfileSection.DEFICIT),
+    WORKOUTS(ProfileSection.WORKOUTS),
+}

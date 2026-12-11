@@ -23,15 +23,19 @@ internal fun ProfileDeficitCalendar(period: ProfilePeriod, data: ProfileCalendar
     val days = remember(data.deficitDays) { data.deficitDays.associateBy(DeficitDay::day) }
     val totals = remember(data.deficitDays) { data.deficitDays.totals() }
     val today = data.stats.end
-    ProfileBlock("Дефицит") {
-        val deficit = totals.deficit
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val deficit = totals.deficit
+    ProfileBlock("Итог за период") {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(deficit?.let { "${it.balanceAmount()} ккал" } ?: "—", style = MaterialTheme.typography.titleLarge,
                 color = deficit?.let { balanceColor(it) } ?: MaterialTheme.colorScheme.onSurface)
             totals.fatGrams?.let { ChipValue(fatEstimate(it), LocalNutrientColors.current.fat) }
         }
+        if (deficit != null) ChartLabel("от поддержания")
         GoalDeltaText(totals.goalDelta)
         if (today == data.window.start && period == ProfilePeriod.WEEK) ChartLabel("Итог появится завтра")
+    }
+    Spacer(Modifier.height(12.dp))
+    ProfileBlock("Календарь дефицита") {
         PeriodCalendar(period, data.window, today, Modifier.testTag("deficit-calendar"), onPage = page) { date ->
             DeficitCalendarCell(date, today, days[date])
         }

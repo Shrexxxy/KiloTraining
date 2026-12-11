@@ -49,8 +49,9 @@ class ExerciseCatalogWorkoutTest {
         ui.onNodeWithText(name).assertExists()
         ui.onNodeWithContentDescription("Назад").performClick()
         ui.onNode(hasText("Профиль") and isSelectable()).performClick()
-        await("Дефицит")
-        ui.onNode(hasScrollAction()).performScrollToNode(hasText("Мышцы за неделю"))
+        ui.openProfileSection("WORKOUTS")
+        ui.awaitUntil(10_000) { ui.onNode(hasText("30 дней") and isEnabled()).isDisplayed() }
+        ui.onNodeWithTag("profile-detail-list").performScrollToNode(hasText("Мышцы за неделю"))
         ui.onNodeWithText("Передняя дельта — 1,5").assertExists()
         ui.onNodeWithText("Подходов без данных о мышцах", substring = true).assertDoesNotExist()
     }

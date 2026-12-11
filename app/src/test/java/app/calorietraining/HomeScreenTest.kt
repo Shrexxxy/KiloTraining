@@ -74,10 +74,11 @@ class HomeScreenTest {
     @Test fun trainingCardOpensProfileAtWorkouts() {
         waitFor(hasContentDescription("Статистика: тренировки"))
         ui.onNodeWithContentDescription("Статистика: тренировки").performScrollTo().performClick()
-        tab("Профиль").assertIsSelected()
-        val workouts = ui.onNode(hasText("Тренировки") and hasAnyAncestor(hasScrollToIndexAction()))
-        ui.awaitUntil(10_000) { workouts.isDisplayed() && text("нет тренировок").isDisplayed() }
-        ui.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        val details = hasTestTag("profile-detail-list")
+        ui.onNode(hasText("Тренировки") and !hasAnyAncestor(details)).assertIsDisplayed()
+        ui.awaitUntil(10_000) { text("нет тренировок").isDisplayed() }
+        ui.onNode(details).assertIsDisplayed()
+        ui.onNodeWithTag("diary-navigation").assertDoesNotExist()
         text("7 дней").assertIsSelected()
     }
 
@@ -86,7 +87,8 @@ class HomeScreenTest {
             it.saveMeasurement(Measurement(today.minusYears(1), "82"))
         }
         tab("Профиль").performClick()
-        waitFor(hasText("Дефицит"))
+        ui.onNodeWithTag("profile-tile-DEFICIT").performClick()
+        waitFor(hasTestTag("deficit-calendar"))
         text("Год").performClick()
         waitFor(hasText(today.year.toString()))
         ui.onNodeWithContentDescription("Предыдущий период").assertIsEnabled().performClick()
@@ -94,6 +96,7 @@ class HomeScreenTest {
         waitFor(hasText(previousYear))
         ui.activityRule.scenario.recreate()
         waitFor(hasText(previousYear))
+        ui.onNodeWithTag("profile-detail-list").assertIsDisplayed()
         text("Год").assertIsSelected()
     }
 
@@ -272,19 +275,22 @@ class HomeScreenTest {
         assertEquals(side, root.right - bounds().right, 1f)
         assertTrue(root.bottom - bounds().bottom >= bottom - 1f)
 
-        for ((section, end) in listOf("Питание" to "Последний перекус", "Профиль" to "Когда я обычно ем")) {
-            tab(section).performClick().assertIsSelected()
-            if (section == "Питание") waitFor(hasText("Продукт 1"))
-            else waitFor(hasText("Дефицит"))
-            val list = if (section == "Питание") ui.mealList() else ui.onNode(hasScrollToIndexAction())
-            list.performScrollToNode(hasText(end))
-            val inset = text(end).fetchSemanticsNode().boundsInRoot.bottom - bounds().top
-            if (inset > 0) list.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { scroll ->
-                scroll(0f, inset + 1f)
-            }
-            text(end).assertIsDisplayed()
-            assertTrue(text(end).fetchSemanticsNode().boundsInRoot.bottom <= bounds().top)
+        tab("Питание").performClick().assertIsSelected()
+        waitFor(hasText("Продукт 1"))
+        val list = ui.mealList()
+        val snack = text("Последний перекус")
+        list.performScrollToNode(hasText("Последний перекус"))
+        val inset = snack.fetchSemanticsNode().boundsInRoot.bottom - bounds().top
+        if (inset > 0) list.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { scroll ->
+            scroll(0f, inset + 1f)
         }
+        snack.assertIsDisplayed()
+        assertTrue(snack.fetchSemanticsNode().boundsInRoot.bottom <= bounds().top)
+
+        tab("Профиль").performClick().assertIsSelected()
+        val personal = ui.onNodeWithTag("profile-tile-PERSONAL")
+        personal.performScrollTo().assertIsDisplayed()
+        assertTrue(personal.fetchSemanticsNode().boundsInRoot.bottom <= bounds().top)
         tab("Тренировки").performClick().assertIsSelected()
         tab("Главная").performClick().assertIsSelected()
     }

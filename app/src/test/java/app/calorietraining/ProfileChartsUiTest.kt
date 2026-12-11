@@ -19,7 +19,7 @@ class ProfileChartsUiTest {
     @get:Rule(order = 1) val ui = createComposeRule()
 
     @Test fun currentPeriodHasDateCaption() {
-        openProfile()
+        openProfile("NUTRITION")
         ui.onNodeWithText("30 дней").assertIsDisplayed()
         val end = LocalDate.now()
         val format = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
@@ -29,7 +29,7 @@ class ProfileChartsUiTest {
     }
 
     @Test fun yearsReplaceAllTime() {
-        openProfile()
+        openProfile("NUTRITION")
         ui.onNodeWithText("Год").assertIsDisplayed()
         ui.onNodeWithText("Всё время").assertDoesNotExist()
     }
@@ -39,7 +39,7 @@ class ProfileChartsUiTest {
         FoodStore(RuntimeEnvironment.getApplication()).use { store ->
             seedProfileCalories(store, monday)
         }
-        openProfile(WorkoutTestClock().apply { set("2026-12-13T19:11:00") })
+        openProfile("NUTRITION", WorkoutTestClock().apply { set("2026-12-13T19:11:00") })
         ui.onNodeWithText("7 дней").performClick()
         val chart = hasContentDescription("среднее 2067 ккал", substring = true, ignoreCase = true) and
             hasContentDescription("выше цели 1 день", substring = true, ignoreCase = true)
@@ -58,7 +58,7 @@ class ProfileChartsUiTest {
             )
             store.saveMeasurement(Measurement(today, "82"))
         }
-        openProfile()
+        openProfile("PERSONAL")
         ui.onNode(
             hasContentDescription("ИМТ", substring = true) and hasContentDescription("24,8", substring = true)
         ).assertExists()
@@ -68,25 +68,31 @@ class ProfileChartsUiTest {
 
     @Test fun emptyProfileOffersEntriesInsteadOfCharts() {
         openProfile()
-        for ((section, invitation) in listOf(
-            "Калории по дням" to "Добавь запись питания.",
-            "БЖУ" to "Добавь БЖУ к записям питания.",
-            "Мои замеры" to "Добавь первый замер",
-            "Тренировки" to "Добавь тренировку.",
-            "Жим штанги лёжа" to "Добавь рабочий подход жима лёжа.",
-            "Сравнение периодов" to "Добавь записи для сравнения периодов.",
-            "Когда я обычно ем" to "Добавь время еды."
-        )) {
-            ui.onNode(hasScrollAction()).performScrollToNode(hasText(section))
-            ui.onAllNodesWithText(invitation, substring = true, ignoreCase = true).onFirst().assertExists()
-            ui.onNodeWithContentDescription("График", substring = true).assertDoesNotExist()
+        val invitations = mapOf(
+            "NUTRITION" to listOf(
+                "Добавь запись питания.", "Добавь БЖУ к записям питания.",
+                "Добавь записи для сравнения периодов.", "Добавь время еды.",
+            ),
+            "WEIGHT" to listOf("Нет замеров веса за выбранный период"),
+            "WORKOUTS" to listOf("Добавь тренировку.", "Добавь рабочий подход жима лёжа."),
+        )
+        for ((section, labels) in invitations) {
+            ui.openProfileSection(section)
+            for (invitation in labels) {
+                val matcher = hasText(invitation, substring = true, ignoreCase = true)
+                ui.onNodeWithTag("profile-detail-list").performScrollToNode(matcher)
+                ui.onAllNodes(matcher).onFirst().assertExists()
+                ui.onNodeWithContentDescription("График", substring = true).assertDoesNotExist()
+            }
+            ui.headerBack()
         }
     }
 
-    private fun openProfile(clock: java.time.Clock = java.time.Clock.systemDefaultZone()) {
+    private fun openProfile(section: String? = null, clock: java.time.Clock = java.time.Clock.systemDefaultZone()) {
         ui.setContent { DiaryTheme(ThemeMode.DARK) { DiaryApp(ThemeMode.DARK, clock, {}) } }
         ui.onNode(hasText("Профиль") and isSelectable()).performClick()
-        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Дефицит").fetchSemanticsNodes().isNotEmpty() }
+        ui.awaitUntil(10_000) { ui.onNodeWithTag("profile-overview").isDisplayed() }
+        section?.let { ui.openProfileSection(it) }
     }
 }
 

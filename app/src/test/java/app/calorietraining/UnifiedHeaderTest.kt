@@ -110,11 +110,14 @@ class UnifiedHeaderTest {
 
     @Test fun measurementHeaderReturnsToProfile() {
         ui.onNode(hasText("Профиль") and isSelectable()).performClick()
-        await("Дефицит")
-        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Записать замер"))
-        text("Записать замер").performClick()
+        ui.onNodeWithTag("profile-tile-WEIGHT").performClick()
+        await("Динамика веса")
+        text("Записать вес").performScrollTo().performClick()
+        text("Замер тела").assertIsDisplayed()
         ui.headerBack()
         text("Замер тела").assertDoesNotExist()
+        text("Динамика веса").assertIsDisplayed()
+        ui.headerBack()
         ui.onNodeWithContentDescription("Настройки").assertIsDisplayed()
     }
 

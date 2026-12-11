@@ -91,10 +91,9 @@ class PolishHeadersTest {
 
     @Test fun firstProfileCardStartsBelowTitle() {
         open("Профиль")
-        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Мои данные").fetchSemanticsNodes().isNotEmpty() }
+        ui.awaitUntil(10_000) { ui.onNodeWithTag("profile-tile-WEIGHT").isDisplayed() }
         val title = ui.onNode(hasText("Профиль") and !isSelectable()).fetchSemanticsNode().boundsInRoot
-        val card = ui.onNode(hasTestTag("glass-card") and hasAnyDescendant(hasText("Мои данные")))
-            .fetchSemanticsNode().boundsInRoot
+        val card = ui.onNodeWithTag("profile-tile-WEIGHT").fetchSemanticsNode().boundsInRoot
         assertTrue(card.top >= title.bottom)
     }
 

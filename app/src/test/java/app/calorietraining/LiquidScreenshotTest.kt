@@ -89,6 +89,7 @@ class LiquidScreenshotTest {
         val model = ProfileViewModel(app)
         screen = ui.setScreenshotContent(mode) { DiaryBackground(profile = true) { ProfileScreen(model, {}) } }
         ui.awaitUntil(10_000) { model.uiState.value.stats != null }
+        ui.openProfileSection("WEIGHT")
         ui.onNode(hasScrollAction()).performScrollToNode(hasText("Записать % жира"))
         ui.onNodeWithText("Записать % жира").performClick()
         awaitText("Жир, %")

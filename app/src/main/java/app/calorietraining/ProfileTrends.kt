@@ -22,18 +22,22 @@ private fun BigDecimal.signed(): String = when (signum()) {
 }
 
 @Composable
-internal fun PeriodComparison(now: PeriodStats, before: PeriodStats, currentLabel: String, previousLabel: String) {
+internal fun PeriodComparison(now: PeriodStats, before: PeriodStats, currentLabel: String, previousLabel: String, nutrition: Boolean) {
     ChartLabel("Было · $previousLabel / стало · $currentLabel")
-    if (now.workouts + before.workouts + now.foodDays + before.foodDays == 0) {
+    val count = if (nutrition) now.foodDays + before.foodDays else now.workouts + before.workouts
+    if (count == 0) {
         Text("Добавь записи для сравнения периодов.")
         return
     }
-    val accents = LocalDiaryAccents.current
-    ComparisonMetric("Тренировки", "", before.workouts.toBigDecimal(), now.workouts.toBigDecimal(), accents.workout)
-    ComparisonMetric("Средний рабочий жим", " кг", before.benchAverage, now.benchAverage, accents.workout,
-        "подходов: ${before.benchSets} / ${now.benchSets}", scale = 1)
-    ComparisonMetric("Средние калории", " ккал", before.averageCalories, now.averageCalories, LocalNutrientColors.current.kcal,
-        "дней с записями: ${before.foodDays} / ${now.foodDays}")
+    if (nutrition) {
+        ComparisonMetric("Средние калории", " ккал", before.averageCalories, now.averageCalories, LocalNutrientColors.current.kcal,
+            "дней с записями: ${before.foodDays} / ${now.foodDays}")
+    } else {
+        val color = LocalDiaryAccents.current.workout
+        ComparisonMetric("Тренировки", "", before.workouts.toBigDecimal(), now.workouts.toBigDecimal(), color)
+        ComparisonMetric("Средний рабочий жим", " кг", before.benchAverage, now.benchAverage, color,
+            "подходов: ${before.benchSets} / ${now.benchSets}", scale = 1)
+    }
 }
 
 @Composable
@@ -70,21 +74,14 @@ internal fun comparisonLabel(before: BigDecimal?, now: BigDecimal?, unit: String
 }
 
 @Composable
-internal fun MeasurementTrends(records: List<Measurement>, hasHistory: Boolean, period: ProfilePeriod) {
-    val window = records.asReversed()
-    if (!hasHistory) return
-    if (window.isEmpty()) {
-        Text("Добавь замер за выбранный период.")
-        return
-    }
-    fun trend(value: (Measurement) -> String): List<Pair<LocalDate, BigDecimal>> {
-        val points = window.mapNotNull { record -> value(record).amount()?.let { record.day to it } }
-        return if (period == ProfilePeriod.YEAR) {
+internal fun MeasurementFatTrend(records: List<Measurement>, period: ProfilePeriod) {
+    val points = remember(records, period) {
+        val points = records.asReversed().mapNotNull { record -> record.fat.amount()?.let { record.day to it } }
+        if (period == ProfilePeriod.YEAR) {
             points.associateBy { it.first.withDayOfMonth(1) }.values.toList()
         } else points
     }
-    TrendChart("Вес", "кг", LocalDiaryAccents.current.workout, remember(records, period) { trend(Measurement::weight) })
-    TrendChart("Жир", "%", baseAccents(LocalDiaryDark.current).fat, remember(records, period) { trend(Measurement::fat) })
+    TrendChart("Жир", "%", baseAccents(LocalDiaryDark.current).fat, points)
 }
 
 @Composable
