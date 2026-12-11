@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -18,7 +19,7 @@ import java.math.RoundingMode.HALF_UP
 import kotlin.math.abs
 
 @Composable
-internal fun ProfileDeficitCalendar(period: ProfilePeriod, data: ProfileCalendarStats, page: (Int) -> Unit) {
+internal fun ProfileDeficitCalendar(period: ProfilePeriod, data: ProfileCalendarStats, page: (Int) -> Unit, onOpenHistory: (() -> Unit)?) {
     val days = remember(data.deficitDays) { data.deficitDays.associateBy(DeficitDay::day) }
     val totals = remember(data.deficitDays) { data.deficitDays.totals() }
     val today = data.stats.end
@@ -29,14 +30,18 @@ internal fun ProfileDeficitCalendar(period: ProfilePeriod, data: ProfileCalendar
                 color = deficit?.let { balanceColor(it) } ?: MaterialTheme.colorScheme.onSurface)
             totals.fatGrams?.let { ChipValue(fatEstimate(it), LocalNutrientColors.current.fat) }
         }
+        GoalDeltaText(totals.goalDelta)
         if (today == data.window.start && period == ProfilePeriod.WEEK) ChartLabel("Итог появится завтра")
         PeriodCalendar(period, data.window, today, Modifier.testTag("deficit-calendar"), onPage = page) { date ->
             DeficitCalendarCell(date, today, days[date])
         }
         CalendarLegend(
-            "дефицит" to balanceColor(1.toBigDecimal()), "профицит" to balanceColor((-1).toBigDecimal()),
+            "дефицит" to balanceColor(1.toBigDecimal()),
+            "выше цели" to LocalNutrientColors.current.fat,
+            "профицит" to balanceColor((-1).toBigDecimal()),
             "нет данных" to MaterialTheme.colorScheme.surfaceContainerHighest,
         )
+        if (onOpenHistory != null) TextButton(onClick = onOpenHistory) { Text("Дефицит по дням") }
     }
 }
 

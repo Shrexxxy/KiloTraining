@@ -65,6 +65,7 @@ internal fun DiaryApp(mode: ThemeMode, clock: Clock, onThemeChange: (ThemeMode) 
     val backup: BackupViewModel = viewModel { BackupViewModel(app) }
     val backupState by backup.uiState.collectAsStateWithLifecycle()
     var showingSettings by rememberSaveable { mutableStateOf(false) }
+    var showingDeficitHistory by rememberSaveable { mutableStateOf(false) }
     var copying by rememberSaveable { mutableStateOf(false) }
     var appliedPhotoRevision by rememberSaveable(backupState.revision) { mutableIntStateOf(backupState.photoRevision) }
     if (copying) {
@@ -159,6 +160,12 @@ internal fun DiaryApp(mode: ThemeMode, clock: Clock, onThemeChange: (ThemeMode) 
         }
         return
     }
+    if (showingDeficitHistory) {
+        DiaryBackground(profile = true) {
+            DeficitHistoryScreen(app, LocalDate.now(clock)) { showingDeficitHistory = false }
+        }
+        return
+    }
     val home = remember(app, revision) { HomeData() }
     val navScheme = navigationScheme(tab)
     var navigationHeight by remember { mutableIntStateOf(0) }
@@ -190,7 +197,8 @@ internal fun DiaryApp(mode: ThemeMode, clock: Clock, onThemeChange: (ThemeMode) 
                 }
                 else if (tab == "Профиль") ProfileScreen(
                     viewModel(key = "profile-$revision") { ProfileViewModel(app, clock) }, { showingSettings = true },
-                    onboardingData.profile, onboardingData.measurement,
+                    onOpenDeficitHistory = { showingDeficitHistory = true },
+                    personalData = onboardingData.profile, lastMeasurement = onboardingData.measurement,
                     anchor = profileAnchor, anchorWeeksBack = profileWeeksBack, onAnchorReached = { profileAnchor = null },
                     onRecalculate = { measurement ->
                         questionnaireWeight = measurement
