@@ -59,6 +59,7 @@ class NoArrowsTest {
         seedDiary()
         val screen = launch()
         openTab("Профиль")
+        openProfileSection(ProfileSection.PERSONAL)
         waitForText("Похудеть")
         ui.onNodeWithText("Похудеть").assertIsDisplayed()
         ui.onNodeWithTag("goal-icon", useUnmergedTree = true).assertIsDisplayed()
@@ -86,15 +87,24 @@ class NoArrowsTest {
         inspect("Главная")
 
         openTab("Профиль")
-        waitForText("Похудеть")
-        waitForText("Дефицит")
-        ui.onNodeWithText("30 дней").assertIsSelected()
         inspect("Профиль")
-        val profileList = ui.onNode(hasScrollToIndexAction())
-        for (section in listOf("Калории по дням", "БЖУ", "Мои замеры", "Тренировки",
-            "Жим штанги лёжа", "Сравнение периодов", "Когда я обычно ем")) {
-            profileList.performScrollToNode(hasText(section) and hasAnyAncestor(hasScrollToIndexAction()))
-            inspect("Профиль")
+        val blocks = mapOf(
+            ProfileSection.WEIGHT to listOf("Динамика веса", "Календарь замеров"),
+            ProfileSection.DEFICIT to listOf("Дефицит по дням"),
+            ProfileSection.NUTRITION to listOf("Калории по дням", "БЖУ", "Сравнение периодов", "Когда я обычно ем"),
+            ProfileSection.WORKOUTS to listOf("Жим штанги лёжа", "Сравнение периодов"),
+            ProfileSection.PERSONAL to listOf("Похудеть"),
+        )
+        for ((section, titles) in blocks) {
+            openProfileSection(section)
+            if (section != ProfileSection.PERSONAL) ui.onNodeWithText("30 дней").assertIsSelected()
+            else ui.onNodeWithTag("profile-period-controls").assertDoesNotExist()
+            val list = hasTestTag("profile-detail-list")
+            for (title in titles) {
+                ui.onNode(list).performScrollToNode(hasText(title) and hasAnyAncestor(list))
+                inspect(section.title)
+            }
+            ui.headerBack()
         }
 
         openTab("Питание")
@@ -142,6 +152,13 @@ class NoArrowsTest {
 
     private fun openTab(label: String) {
         ui.onNode(hasText(label) and isSelectable()).performClick()
+    }
+
+    private fun openProfileSection(section: ProfileSection) {
+        ui.openProfileSection(section.name)
+        if (section != ProfileSection.PERSONAL) {
+            ui.awaitUntil(10_000) { ui.onNode(hasText("30 дней") and isEnabled()).isDisplayed() }
+        }
     }
 
     private fun waitForText(label: String, substring: Boolean = false) {

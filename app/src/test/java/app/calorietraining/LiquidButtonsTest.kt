@@ -226,6 +226,7 @@ class LiquidButtonsTest {
         val model = ProfileViewModel(app)
         show { DiaryBackground(profile = true) { ProfileScreen(model, {}) } }
         ui.awaitUntil(10_000) { model.uiState.value.stats != null }
+        ui.openProfileSection("WEIGHT")
         ui.onNode(hasScrollAction()).performScrollToNode(hasText("Записать % жира"))
         ui.onNodeWithText("Записать % жира").performClick()
         awaitText("Жир, %")

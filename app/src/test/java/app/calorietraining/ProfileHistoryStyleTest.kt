@@ -23,7 +23,8 @@ class ProfileHistoryStyleTest {
 
     @Test fun comparisonShowsSeparatePeriodsAndDifference() {
         profile(ThemeMode.DARK)
-        ui.onNode(hasScrollAction()).performScrollToNode(hasText("Сравнение периодов"))
+        ui.openProfileSection("WORKOUTS")
+        ui.onNodeWithTag("profile-detail-list").performScrollToNode(hasText("Сравнение периодов"))
         ui.onNodeWithText("Было · 09.10–07.11.2026 / стало · 08.11–07.12.2026").assertExists()
         ui.onNodeWithContentDescription("Тренировки, было 1, стало 3, разница +2", substring = true).assertExists()
         ui.onAllNodesWithText("→", substring = true).assertCountEquals(0)
@@ -32,8 +33,9 @@ class ProfileHistoryStyleTest {
 
     @Test fun profileShowsWorkoutTilesAndTodayInNutrition() {
         profile(ThemeMode.LIGHT)
-        screen.captureScreen("profile-light.png")
-        val list = ui.onNode(hasScrollAction())
+        screen.captureScreen("profile-light.png").recycle()
+        ui.openProfileSection("WORKOUTS")
+        val list = ui.onNodeWithTag("profile-detail-list")
         val workoutChart = hasContentDescription("Тренировки по неделям, занятий 3", substring = true)
         list.performScrollToNode(workoutChart)
         ui.onNode(workoutChart).assertIsDisplayed()
@@ -44,6 +46,8 @@ class ProfileHistoryStyleTest {
             ui.onNodeWithText(label).assertIsDisplayed()
             ui.onNode(metric).assertIsDisplayed()
         }
+        ui.headerBack()
+        ui.openProfileSection("NUTRITION")
         list.performScrollToNode(hasText("Сегодня: 1\u00a0536 ккал"))
         ui.onNodeWithText("Сегодня: 1\u00a0536 ккал").assertIsDisplayed()
         ui.onNodeWithText("Питание сегодня").assertDoesNotExist()

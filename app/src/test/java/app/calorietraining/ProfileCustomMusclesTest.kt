@@ -83,6 +83,7 @@ class ProfileCustomMusclesTest {
         showProfile()
         awaitMuscles("Подходов без данных о мышцах: 2")
 
+        ui.headerBack()
         openTab("Тренировки")
         awaitText("Моя тренировка").performClick()
         ui.awaitUntil(10_000) {
@@ -95,6 +96,7 @@ class ProfileCustomMusclesTest {
         ui.awaitUntil(10_000) { ui.onAllNodesWithText("Сохранить").fetchSemanticsNodes().isEmpty() }
 
         openTab("Профиль")
+        ui.openProfileSection("WORKOUTS")
         awaitMuscles("Грудь — 2")
         ui.onNodeWithText("Трицепс — 1").assertExists()
         assertNoUnknownSets()
@@ -143,6 +145,7 @@ class ProfileCustomMusclesTest {
             }
         }
         openTab("Профиль")
+        ui.openProfileSection("WORKOUTS")
     }
 
     private fun openTab(label: String) {

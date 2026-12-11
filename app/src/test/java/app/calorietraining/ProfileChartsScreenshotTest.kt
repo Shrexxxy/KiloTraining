@@ -32,6 +32,7 @@ class ProfileChartsScreenshotTest {
         val screen = ui.setScreenshotContent(mode) { DiaryApp(mode, WorkoutTestClock().apply { set("2026-12-07T19:11:00") }, {}) }
         val profileTab = hasText("Профиль") and isSelectable()
         ui.onNode(profileTab).performClick()
+        ui.openProfileSection("NUTRITION")
         val last = hasText(if (empty) "Добавь время еды." else "23:00")
         ui.awaitUntil(10_000) { ui.onAllNodes(last).fetchSemanticsNodes().isNotEmpty() }
         if (period != "30 дней") {
@@ -46,7 +47,7 @@ class ProfileChartsScreenshotTest {
             }
         }
         ui.onNode(last).assertIsDisplayed()
-        // Высокое окно вмещает все карточки, снимок обрезается по нижней карточке.
+        // Высокое окно вмещает весь раздел, снимок обрезается по нижней карточке.
         val end = ui.onNode(last).fetchSemanticsNode().boundsInRoot.bottom
         val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
         screen.captureScreen("$name.png", heightPx = (end + 36 * density).roundToInt()).apply {

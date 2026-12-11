@@ -346,8 +346,12 @@ internal abstract class FontScale2xLongBase(private val width: Int) {
 
     private fun profile(name: String, period: String?) = app(name) {
         tab("Профиль").performClick()
-        waitFor("Дефицит")
-        if (period != null) ui.onNodeWithText(period).performClick()
+        ui.awaitUntil(10_000) { ui.onNodeWithTag("profile-overview").isDisplayed() }
+        if (period != null) {
+            ui.openProfileSection("DEFICIT")
+            ui.onNodeWithText(period).performClick()
+            ui.awaitUntil(10_000) { ui.onAllNodes(hasText(period) and isSelected()).fetchSemanticsNodes().isNotEmpty() }
+        }
         ui.waitForIdle()
     }
 

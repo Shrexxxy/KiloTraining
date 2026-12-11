@@ -220,9 +220,8 @@ class WeekDeficitScreenTest {
         OnboardingSettings(app).skipped = true
         ui.setScreenshotContent(ThemeMode.LIGHT) { DiaryApp(ThemeMode.LIGHT, {}) }
         ui.onNode(hasText("Профиль") and isSelectable()).performClick()
-        ui.awaitUntil(10_000) { ui.onAllNodesWithText("Дефицит").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Пересчитать цель"))
-        ui.onNodeWithText("Пересчитать цель").performClick()
+        ui.onNodeWithTag("profile-tile-PERSONAL").performScrollTo().performClick()
+        ui.onNodeWithText("Пересчитать цель").performScrollTo().performClick()
         ui.awaitUntil(10_000) { ui.onNodeWithText("Ваша цель").isDisplayed() }
     }
 

@@ -3,7 +3,6 @@ package app.calorietraining
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import java.time.LocalDate
@@ -25,15 +24,14 @@ class ProfilePeriodsTest {
     private val today = LocalDate.of(2026, 12, 7)
     private val clock = WorkoutTestClock().apply { set("2026-12-07T19:11:00") }
     private val app get() = RuntimeEnvironment.getApplication()
-    private val list get() = ui.onNode(hasScrollToIndexAction())
+    private val list get() = ui.onNodeWithTag("profile-detail-list")
     private val previous get() = ui.onNodeWithContentDescription("Предыдущий период")
     private val next get() = ui.onNodeWithContentDescription("Следующий период")
 
     @Test fun captionsAndWeekPagingStopAtFirstRecord() {
         FoodStore(app).use { it.saveMeasurement(Measurement(LocalDate.of(2026, 11, 20), fat = "20")) }
         show()
-        tab("Профиль").performClick()
-        waitFor("Дефицит")
+        openProfile("DEFICIT")
         waitFor("08.11–07.12.2026")
         next.assertIsNotEnabled()
         choose("7 дней", "07.12–13.12.2026")
@@ -48,20 +46,19 @@ class ProfilePeriodsTest {
         }
         previous.assertIsNotEnabled()
         choose("Год", "2026")
+        ui.headerBack()
         tab("Главная").performClick()
-        tab("Профиль").performClick()
+        openProfile("DEFICIT")
         waitFor("2026")
         ui.onNodeWithText("Год").assertIsSelected()
     }
 
     @Test fun emptyProfileDisablesPagingAndShowsEmptyCalendars() {
         show()
-        tab("Профиль").performClick()
-        waitFor("Дефицит")
+        openProfile("DEFICIT")
         waitFor("08.11–07.12.2026")
         previous.assertIsNotEnabled()
         next.assertIsNotEnabled()
-        scrollTo("Дефицит")
         ui.onAllNodesWithText("—").onFirst().assertExists()
         val calendar = hasAnyAncestor(hasTestTag("deficit-calendar"))
         val dateFormat = java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.forLanguageTag("ru"))
@@ -79,10 +76,8 @@ class ProfilePeriodsTest {
     @Test fun swipeUsesSameThirtyDayStepAsPreviousButton() {
         FoodStore(app).use { it.save(today.minusDays(50), FoodDraft(name = "Обед", energy = "650")) }
         show()
-        tab("Профиль").performClick()
-        waitFor("Дефицит")
+        openProfile("DEFICIT")
         waitFor("08.11–07.12.2026")
-        scrollTo("Дефицит")
         ui.onNodeWithTag("deficit-calendar").performTouchInput { swipeRight() }
         list.performScrollToIndex(0)
         waitFor("09.10–07.11.2026")
@@ -97,43 +92,39 @@ class ProfilePeriodsTest {
             }
         }
         show()
-        tab("Профиль").performClick()
-        waitFor("Дефицит")
+        openProfile("DEFICIT")
         waitFor("08.11–07.12.2026")
         choose("Год", "2026")
-        scrollTo("Дефицит")
         val calendar = hasAnyAncestor(hasTestTag("deficit-calendar"))
         for (month in listOf("янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")) {
             ui.onAllNodes(calendar and hasText(month)).assertCountEquals(1)
         }
         ui.onAllNodes(calendar and hasContentDescription("31 декабря, будущий день")).assertCountEquals(1)
+        switchSection("NUTRITION")
         scrollTo("Калории по месяцам")
         ui.onNodeWithText("Калории по месяцам").assertIsDisplayed()
         scrollTo("Сравнение периодов")
         ui.onNodeWithText("Было · 2025 / стало · 2026").assertExists()
     }
 
-    @Test fun weekCardResetsPeriodAndScrollsToDeficit() {
+    @Test fun weekCardOpensDeficitAndResetsPeriod() {
         show()
-        tab("Профиль").performClick()
-        waitFor("Дефицит")
+        openProfile("DEFICIT")
         waitFor("08.11–07.12.2026")
         choose("Год", "2026")
+        ui.headerBack()
         tab("Главная").performClick()
         ui.awaitUntil(10_000) { ui.onAllNodesWithContentDescription("Статистика: дефицит").fetchSemanticsNodes().isNotEmpty() }
         // Без прокрутки до конца кнопка оказывается под плавающей навигацией, и нажатие попадает во вкладку.
         ui.onNode(hasScrollAction()).performTouchInput { swipeUp(); swipeUp() }
         ui.onNodeWithContentDescription("Статистика: дефицит").performClick()
-        tab("Профиль").assertIsSelected()
-        val myData = hasTestTag("glass-card") and hasAnyDescendant(hasText("Мои данные"))
-        ui.awaitUntil(10_000) {
-            ui.onNodeWithText("Дефицит").isDisplayed() &&
-                !ui.onNode(myData, useUnmergedTree = true).isDisplayed() &&
-                !ui.onNodeWithContentDescription("Настройки").isDisplayed()
-        }
-        list.performScrollToIndex(0)
-        ui.onNodeWithText("7 дней").assertIsSelected()
-        ui.onNodeWithText("30.11–06.12.2026").assertIsDisplayed()
+        waitFor("30.11–06.12.2026")
+        ui.onNodeWithTag("profile-overview").assertDoesNotExist()
+        ui.onNodeWithTag("diary-navigation").assertDoesNotExist()
+        ui.awaitUntil(10_000) { ui.onNodeWithTag("deficit-calendar").isDisplayed() }
+        list.performScrollToNode(hasText("Дефицит по дням"))
+        ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
+        ui.onNodeWithText("7 дней").assertIsDisplayed().assertIsSelected()
     }
 
     @Test fun selectedPeriodUsesFinishedDeficitProteinAndWorkoutAndDatedWeights() {
@@ -170,10 +161,8 @@ class ProfilePeriodsTest {
             reference
         }
         val screen = show()
-        tab("Профиль").performClick()
-        waitFor("Дефицит")
+        openProfile("DEFICIT")
         waitFor("08.11–07.12.2026")
-        scrollTo("Дефицит")
         val deficitCalendar = hasAnyAncestor(hasTestTag("deficit-calendar"))
         for (day in expected) {
             val value = day.deficit
@@ -185,9 +174,11 @@ class ProfilePeriodsTest {
             ui.onNode(deficitCalendar and hasContentDescription("${day.day.dayOfMonth} декабря, $state")).assertExists()
         }
         ui.onNodeWithText("${expected.totals().deficit!!.balanceAmount()} ккал").assertExists()
+        switchSection("NUTRITION")
         scrollTo("Белок в норме")
         ui.onNodeWithText("3 из 5 дней").assertExists()
-        scrollTo("Мои замеры")
+        switchSection("WEIGHT")
+        scrollToCell("2 декабря, вес 82 кг")
         ui.onNodeWithText("−0,6 кг").assertExists()
         ui.onNodeWithContentDescription("2 декабря, вес 82 кг").assertExists()
         ui.onNodeWithContentDescription("4 декабря, вес не записан").assertExists()
@@ -196,6 +187,7 @@ class ProfilePeriodsTest {
         val weightFill = cellPixels(screen, "profile-weight-today.png", listOf("7 декабря, сегодня, вес 81,4 кг"))
         assertTrue(hasFill(0xFF9A6A00.toInt(), weightFill.single()))
 
+        switchSection("WORKOUTS")
         val workoutCells = listOf("2 декабря, 1 тренировка", "5 декабря, 1 тренировка", "7 декабря, сегодня, 1 тренировка")
         scrollToCell(workoutCells.last())
         val workoutColor = diaryAccents(dark = false, training = true).workout.toArgb()
@@ -214,9 +206,7 @@ class ProfilePeriodsTest {
             store.save(today, FoodDraft(name = "Сегодня", energy = "15000"))
         }
         val screen = show()
-        tab("Профиль").performClick()
-        waitFor("Дефицит")
-        scrollTo("Дефицит")
+        openProfile("DEFICIT")
         ui.onNodeWithText("Перебор цели: +893 ккал").assertExists()
         ui.onNodeWithText("выше цели").assertExists()
         val cells = listOf("4 декабря, дефицит 917 ккал", "5 декабря, выше цели, дефицит 214 ккал",
@@ -234,9 +224,7 @@ class ProfilePeriodsTest {
             store.save(today.minusDays(1), FoodDraft(name = "Обед", energy = "1460"))
         }
         show()
-        tab("Профиль").performClick()
-        waitFor("Дефицит")
-        scrollTo("Дефицит")
+        openProfile("DEFICIT")
         ui.onNodeWithText("Запас от цели: 450 ккал").assertExists()
     }
 
@@ -251,8 +239,7 @@ class ProfilePeriodsTest {
             backDispatcher = requireNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             DiaryApp(ThemeMode.LIGHT, clock, {})
         }
-        tab("Профиль").performClick()
-        waitFor("Дефицит")
+        openProfile("DEFICIT")
         waitFor("08.11–07.12.2026")
         choose("7 дней", "07.12–13.12.2026")
         previous.performClick()
@@ -262,11 +249,7 @@ class ProfilePeriodsTest {
         fun openHistory() {
             val action = hasText("Дефицит по дням") and hasClickAction()
             list.performScrollToNode(action)
-            val button = ui.onNode(action).assertIsDisplayed()
-            val navigation = ui.onNodeWithTag("diary-navigation").fetchSemanticsNode().boundsInWindow
-            val inset = button.fetchSemanticsNode().boundsInWindow.bottom - navigation.top
-            if (inset > 0) list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, inset + 1f) }
-            button.performClick()
+            ui.onNode(action).assertIsDisplayed().performClick()
             ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
             waitFor("Запас от цели: 450 ккал")
             ui.onNodeWithContentDescription("От цели −450 ккал").assertExists()
@@ -281,20 +264,13 @@ class ProfilePeriodsTest {
         ui.runOnIdle { backDispatcher.onBackPressed() }
         waitFor(selectedWeek)
         ui.onNodeWithText("7 дней").assertIsSelected()
-        tab("Профиль").assertIsSelected()
+        ui.onNodeWithTag("profile-detail-list").assertIsDisplayed()
+        ui.onNodeWithTag("profile-overview").assertDoesNotExist()
     }
 
     private fun scrollToCell(description: String) {
         list.performScrollToNode(hasContentDescription(description))
-        val cell = ui.onNodeWithContentDescription(description)
-        val navigation = ui.onNodeWithTag("diary-navigation").fetchSemanticsNode().boundsInWindow
-        val inset = cell.fetchSemanticsNode().boundsInWindow.bottom - navigation.top
-        if (inset > 0) list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
-            scroll(0f, inset + 1f)
-        }
-        ui.awaitUntil(10_000) {
-            cell.isDisplayed() && cell.fetchSemanticsNode().boundsInWindow.bottom <= navigation.top
-        }
+        ui.onNodeWithContentDescription(description).assertIsDisplayed()
     }
 
     private fun hasFill(expected: Int, actual: Int) = listOf(0, 8, 16).all { shift ->
@@ -314,6 +290,16 @@ class ProfilePeriodsTest {
         } finally {
             shot.recycle()
         }
+    }
+
+    private fun openProfile(section: String) {
+        tab("Профиль").performClick()
+        ui.openProfileSection(section)
+    }
+
+    private fun switchSection(section: String) {
+        ui.headerBack()
+        ui.openProfileSection(section)
     }
 
     private fun tab(title: String) = ui.onNode(hasText(title) and isSelectable())
