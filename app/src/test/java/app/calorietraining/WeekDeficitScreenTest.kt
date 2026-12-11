@@ -230,6 +230,59 @@ class WeekDeficitScreenTest {
 
     @Test fun deficitDark() = snapshotAndHistory(ThemeMode.DARK, "dark", surplus = false)
 
+    @Test fun goalDifferenceUsesFinishedDaysAndShowsSignedDailyAmounts() {
+        seedProfile(calorieGoal = 1910)
+        FoodStore(app).use {
+            it.meal(monday, 1610)
+            it.meal(monday.plusDays(1), 2313)
+            it.meal(LocalDate.now(clock), 15000)
+        }
+        show()
+        visible("−1\u00a0131 ккал")
+        visible("Перебор цели: +103 ккал")
+        ui.onNodeWithContentDescription("07.12, дефицит −917 ккал", useUnmergedTree = true).assertExists()
+        ui.onNodeWithContentDescription("08.12, выше цели, дефицит −214 ккал", useUnmergedTree = true).assertExists()
+
+        showHistory()
+        ui.onAllNodesWithText("Перебор цели: +103 ккал").assertCountEquals(2)
+        val list = ui.onNode(hasScrollToIndexAction())
+        for (amount in listOf("+403", "−300")) {
+            val description = "От цели $amount ккал"
+            list.performScrollToNode(hasContentDescription(description))
+            ui.onNodeWithContentDescription(description).assertIsDisplayed()
+        }
+    }
+
+    @Test fun homeAndHistoryShowSavingsBelowTheGoal() {
+        seedProfile(calorieGoal = 1910)
+        FoodStore(app).use { it.meal(monday, 1460) }
+        show()
+        visible("Запас от цели: 450 ккал")
+        showHistory()
+        ui.onAllNodesWithText("Запас от цели: 450 ккал").assertCountEquals(2)
+    }
+
+    @Test fun homeAndHistoryShowOverageEvenWhenBelowMaintenance() {
+        seedProfile(calorieGoal = 1910)
+        FoodStore(app).use { it.meal(monday, 2313) }
+        show()
+        visible("−214 ккал")
+        visible("Перебор цели: +403 ккал")
+        showHistory()
+        ui.onAllNodesWithText("Перебор цели: +403 ккал").assertCountEquals(2)
+    }
+
+    @Test fun missingGoalKeepsDeficitWithoutGoalDifference() {
+        seedProfile(calorieGoal = null)
+        FoodStore(app).use { it.meal(monday, 2000) }
+        show()
+        visible("−527 ккал")
+        ui.onNodeWithContentDescription("07.12, дефицит −527 ккал", useUnmergedTree = true).assertExists()
+        ui.onNodeWithText("от цели", substring = true, ignoreCase = true).assertDoesNotExist()
+        showHistory()
+        ui.onNodeWithText("от цели", substring = true, ignoreCase = true).assertDoesNotExist()
+    }
+
     @Test fun surplusLight() = snapshotAndHistory(ThemeMode.LIGHT, "light", surplus = true)
 
     @Test fun surplusDark() = snapshotAndHistory(ThemeMode.DARK, "dark", surplus = true)
@@ -288,9 +341,9 @@ class WeekDeficitScreenTest {
         ui.onNodeWithText(today.caption()).assertDoesNotExist()
     }
 
-    private fun seedProfile(weightDay: LocalDate = monday.minusDays(40)) {
+    private fun seedProfile(weightDay: LocalDate = monday.minusDays(40), calorieGoal: Int? = 2150) {
         FoodStore(app).use {
-            it.saveOnboarding(profile, Measurement(weightDay, "82"), DailyGoals(2150, MacroGoals(139, 66, 250)))
+            it.saveOnboarding(profile, Measurement(weightDay, "82"), DailyGoals(calorieGoal, MacroGoals(139, 66, 250)))
         }
     }
 

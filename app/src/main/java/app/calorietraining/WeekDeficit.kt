@@ -14,6 +14,8 @@ internal data class DeficitDay(
     val eaten: BigDecimal?,
     val maintenance: Int?,
     val deficit: BigDecimal?,
+    val calorieGoal: Int?,
+    val goalDelta: BigDecimal?,
     val proteinGrams: BigDecimal,
     val proteinGoal: Int?,
     val workoutCalories: Double?,
@@ -21,6 +23,7 @@ internal data class DeficitDay(
 
 internal data class DeficitTotals(
     val deficit: BigDecimal?,
+    val goalDelta: BigDecimal?,
     val fatGrams: Int?,
     val proteinGrams: BigDecimal,
     val proteinMet: Int,
@@ -84,12 +87,15 @@ internal fun calculateDeficitDays(
         val eaten = entries.takeIf { it.isNotEmpty() }?.sumOf { it.calories }
         val protein = entries.sumOf { it.edit().portionMacros.protein.amount() ?: BigDecimal.ZERO }
         val deficit = if (maintenance != null && eaten != null) maintenance.toBigDecimal() - eaten else null
+        val goal = goals[day]
+        val calorieGoal = goal?.kcal?.takeIf { it > 0 && eaten != null }
+        val goalDelta = if (calorieGoal != null && eaten != null) calorieGoal.toBigDecimal() - eaten else null
         val workoutCalories = measured?.let { (_, weight, _) ->
             workouts[day].orEmpty().filter { workout -> workout.sets.any { !it.planned } }
                 .takeIf { it.isNotEmpty() }?.sumOf { it.workCalories(weight) }
         }
-        DeficitDay(day, eaten, maintenance, deficit, protein,
-            goals[day]?.macros?.protein?.takeIf { eaten != null }, workoutCalories)
+        DeficitDay(day, eaten, maintenance, deficit, calorieGoal, goalDelta, protein,
+            goal?.macros?.protein?.takeIf { eaten != null }, workoutCalories)
     }
 }
 
@@ -106,11 +112,12 @@ private fun Workout.workCalories(weight: Double): Double {
 
 internal fun List<DeficitDay>.totals(): DeficitTotals {
     val deficit = mapNotNull { it.deficit }.takeIf { it.isNotEmpty() }?.sumOf { it }
+    val goalDelta = mapNotNull { it.goalDelta }.takeIf { it.isNotEmpty() }?.sumOf { it }
     val fat = deficit?.takeIf { it.signum() != 0 }
         ?.let { (it.abs().toDouble() * 100 / KCAL_PER_KILOGRAM_OF_FAT).roundToInt() * 10 * it.signum() }
     val workoutCalories = mapNotNull { it.workoutCalories }.takeIf { it.isNotEmpty() }
         ?.let { (it.sum() / 10).roundToInt() * 10 }
-    return DeficitTotals(deficit, fat, sumOf { it.proteinGrams },
+    return DeficitTotals(deficit, goalDelta, fat, sumOf { it.proteinGrams },
         count { day -> day.proteinGoal?.let { day.proteinGrams >= it.toBigDecimal() } == true },
         count { it.proteinGoal != null }, workoutCalories, count { it.eaten != null })
 }

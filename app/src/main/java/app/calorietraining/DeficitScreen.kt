@@ -1,5 +1,7 @@
 package app.calorietraining
 
+import android.app.Application
+import android.database.SQLException
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -19,6 +21,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +39,8 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val dayMonth = DateTimeFormatter.ofPattern("dd.MM")
 private val weekdays = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
@@ -84,6 +90,7 @@ private fun WeekOverview(history: DeficitHistory, home: Boolean = false) {
     } else {
         WeekEnergy(deficit, week.fatGrams, if (home) "Итог недели" else deficit.balanceLabel())
     }
+    GoalDeltaText(week.goalDelta)
 
     val calendar = history.calendar
     if (home) {
@@ -212,7 +219,12 @@ internal fun DeficitCalendarCell(date: LocalDate, today: LocalDate, day: Deficit
         value.signum() == 0 -> PeriodCalendarCell("баланс, 0 ккал", scheme.outline)
         else -> {
             val amount = if (signed) value.balanceAmount() else value.abs().ringNumber()
-            PeriodCalendarCell("${value.balanceLabel().lowercase()} $amount ккал", balanceColor(value))
+            val aboveGoal = day.calorieGoal?.let { day.eaten > it.toBigDecimal() } == true
+            if (value.signum() > 0 && aboveGoal) {
+                PeriodCalendarCell("выше цели, дефицит $amount ккал", LocalNutrientColors.current.fat)
+            } else {
+                PeriodCalendarCell("${value.balanceLabel().lowercase()} $amount ккал", balanceColor(value))
+            }
         }
     }
 }
@@ -237,9 +249,36 @@ internal fun balanceColor(deficit: BigDecimal): Color = when (deficit.signum()) 
 }
 
 @Composable
-internal fun DeficitScreen(history: DeficitHistory?, onBack: () -> Unit) {
+internal fun GoalDeltaText(goalDelta: BigDecimal?) {
+    if (goalDelta == null) return
+    val overage = goalDelta.signum() < 0
+    Text(
+        if (overage) "Перебор цели: +${goalDelta.abs().ringNumber()} ккал"
+        else "Запас от цели: ${goalDelta.ringNumber()} ккал",
+        color = if (overage) balanceColor(goalDelta) else LocalNutrientColors.current.kcal,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.Medium,
+    )
+}
+
+@Composable
+internal fun DeficitHistoryScreen(app: Application, today: LocalDate, onBack: () -> Unit) {
+    val result by produceState<Result<DeficitHistory>?>(null, app, today) {
+        value = try {
+            Result.success(withContext(Dispatchers.IO) { FoodStore(app).use { it.deficitHistory(today) } })
+        } catch (error: SQLException) {
+            Result.failure(error)
+        }
+    }
+    DeficitScreen(result?.getOrNull(), loadFailed = result?.isFailure == true, onBack = onBack)
+}
+
+@Composable
+internal fun DeficitScreen(history: DeficitHistory?, loadFailed: Boolean = false, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).safeDrawingPadding()) {
         ScreenHeader("Дефицит по дням", onBack)
+        if (loadFailed) Text("Не удалось прочитать данные дефицита", color = MaterialTheme.colorScheme.error)
+        DelayedProgress(history == null && !loadFailed)
         if (history != null) LazyColumn(
             contentPadding = PaddingValues(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -271,6 +310,7 @@ private fun MonthDeficitSummary(totals: DeficitTotals) {
             else -> "Профицит ${deficit.abs().kcalText()}"
         }, fontWeight = FontWeight.SemiBold)
         if (deficit?.signum() == 1) totals.fatGrams?.let { Text("Жира ушло ≈ ${it.toBigDecimal().ringNumber()} г") }
+        GoalDeltaText(totals.goalDelta)
         Text("Норма белка выполнена ${totals.proteinMet} из ${totals.proteinDays} дней",
             style = MaterialTheme.typography.bodySmall)
         Text("Всего белка ${totals.proteinGrams.display()} г", style = MaterialTheme.typography.bodySmall,
@@ -286,21 +326,24 @@ private fun DeficitRow(day: DeficitDay) {
             Text("Нет записей о еде. День не учитывается в статистике.", style = MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            DeficitCell("Съедено", day.eaten?.ringNumber(), color = LocalNutrientColors.current.kcal)
-            DeficitCell("Поддержание", day.maintenance?.toBigDecimal()?.ringNumber(), weight = 1.2f)
-            DeficitCell("Дефицит", day.deficit?.let {
-                val sign = if (it.signum() < 0) "−" else "+"
-                "$sign${it.abs().ringNumber()}"
-            })
-            DeficitCell("Тренировка", day.workoutCalories?.let { "≈ ${it.roundToInt()}" })
+            DeficitCell("Съедено", day.eaten?.ringNumber(), Modifier.weight(1f), color = LocalNutrientColors.current.kcal)
+            DeficitCell("Поддержание", day.maintenance?.toBigDecimal()?.ringNumber(), Modifier.weight(1.2f))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                DeficitCell("Дефицит", day.deficit?.let {
+                    val sign = if (it.signum() < 0) "−" else "+"
+                    "$sign${it.abs().ringNumber()}"
+                })
+                if (day.goalDelta != null) DeficitCell("От цели", day.goalDelta.balanceAmount())
+            }
+            DeficitCell("Тренировка", day.workoutCalories?.let { "≈ ${it.roundToInt()}" }, Modifier.weight(1f))
         }
         HorizontalDivider(Modifier.padding(top = 6.dp))
     }
 }
 
 @Composable
-private fun RowScope.DeficitCell(label: String, value: String?, weight: Float = 1f, color: Color = Color.Unspecified) {
-    Box(Modifier.weight(weight)) {
+private fun DeficitCell(label: String, value: String?, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    Box(modifier) {
         if (value != null) Column(Modifier.clearAndSetSemantics { contentDescription = "$label $value ккал" }) {
             Text(label, style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)

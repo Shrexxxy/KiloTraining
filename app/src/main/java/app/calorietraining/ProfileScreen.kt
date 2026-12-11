@@ -31,6 +31,7 @@ internal fun ProfileScreen(
     personalData: UserProfile? = null, lastMeasurement: Measurement? = null,
     anchor: ProfileAnchor? = null, anchorWeeksBack: Int = 0, onAnchorReached: () -> Unit = {},
     onRecalculate: ((Measurement?) -> Unit)? = null,
+    onOpenDeficitHistory: (() -> Unit)? = null,
 ) {
     val state by model.uiState.collectAsStateWithLifecycle()
     val today = model.today()
@@ -46,7 +47,7 @@ internal fun ProfileScreen(
         }
     }
     Box {
-        ProfileContent(state, model::event, onSettings, today, preparedAnchor, anchorWeeksBack, onAnchorReached,
+        ProfileContent(state, model::event, onSettings, onOpenDeficitHistory, today, preparedAnchor, anchorWeeksBack, onAnchorReached,
             myData = onRecalculate?.let { recalculate ->
                 {
                     val measurement = state.stats?.let { stats ->
@@ -64,6 +65,7 @@ private fun ProfileContent(
     state: ProfileState,
     event: (ProfileEvent) -> Unit,
     onSettings: () -> Unit,
+    onOpenDeficitHistory: (() -> Unit)?,
     today: LocalDate,
     anchor: ProfileAnchor?,
     anchorWeeksBack: Int,
@@ -137,7 +139,7 @@ private fun ProfileContent(
                     val period = state.period
                     val page: (Int) -> Unit = { event(ProfileEvent.Move(it)) }
                     val caloriePeriod = if (period == ProfilePeriod.YEAR) "по месяцам" else "по дням"
-                    put(ProfileAnchor.DEFICIT.name) { ProfileDeficitCalendar(period, calendar, page) }
+                    put(ProfileAnchor.DEFICIT.name) { ProfileDeficitCalendar(period, calendar, page, onOpenDeficitHistory) }
                     put("protein") { ProfileProteinCalendar(period, calendar, page) }
                     put("calories") { ProfileBlock("Калории $caloriePeriod") {
                         CaloriesChart(series, stats, caloriePeriod)

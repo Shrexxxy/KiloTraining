@@ -1,5 +1,7 @@
 package app.calorietraining
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -200,6 +202,86 @@ class ProfilePeriodsTest {
         val workoutFill = cellPixels(screen, "profile-workout-cells.png", workoutCells + "6 декабря, тренировок нет")
         assertEquals(3, workoutFill.count { hasFill(workoutColor, it) })
         assertTrue(workoutFill.take(3).all { hasFill(workoutColor, it) })
+    }
+
+    @Test fun deficitCalendarShowsThreeColorsAndOverageFromTheGoal() {
+        FoodStore(app).use { store ->
+            store.saveOnboarding(UserProfile(Sex.MALE, 2001, 182, ActivityLevel.LIGHT, GoalKind.LOSE),
+                Measurement(today.minusDays(10), "82"), DailyGoals(1910))
+            for ((daysAgo, calories) in listOf(3L to 1610, 2L to 2313, 1L to 2700)) {
+                store.save(today.minusDays(daysAgo), FoodDraft(name = "Обед", energy = calories.toString()))
+            }
+            store.save(today, FoodDraft(name = "Сегодня", energy = "15000"))
+        }
+        val screen = show()
+        tab("Профиль").performClick()
+        waitFor("Дефицит")
+        scrollTo("Дефицит")
+        ui.onNodeWithText("Перебор цели: +893 ккал").assertExists()
+        ui.onNodeWithText("выше цели").assertExists()
+        val cells = listOf("4 декабря, дефицит 917 ккал", "5 декабря, выше цели, дефицит 214 ккал",
+            "6 декабря, профицит 173 ккал")
+        scrollToCell(cells.last())
+        val fills = cellPixels(screen, "profile-deficit-goal-cells.png", cells)
+        val expected = listOf(0xFF2B6E5C.toInt(), 0xFF9A6A00.toInt(), 0xFFAD4D30.toInt())
+        assertTrue(expected.zip(fills).all { (color, pixel) -> hasFill(color, pixel) })
+    }
+
+    @Test fun deficitCalendarShowsSavingsBelowTheGoal() {
+        FoodStore(app).use { store ->
+            store.saveOnboarding(UserProfile(Sex.MALE, 2001, 182, ActivityLevel.LIGHT, GoalKind.LOSE),
+                Measurement(today.minusDays(10), "82"), DailyGoals(1910))
+            store.save(today.minusDays(1), FoodDraft(name = "Обед", energy = "1460"))
+        }
+        show()
+        tab("Профиль").performClick()
+        waitFor("Дефицит")
+        scrollTo("Дефицит")
+        ui.onNodeWithText("Запас от цели: 450 ккал").assertExists()
+    }
+
+    @Test fun deficitHistoryReturnsToTheSelectedWeekWithEitherBackAction() {
+        FoodStore(app).use { store ->
+            store.saveOnboarding(UserProfile(Sex.MALE, 2001, 182, ActivityLevel.LIGHT, GoalKind.LOSE),
+                Measurement(today.minusDays(10), "82"), DailyGoals(1910))
+            store.save(today.minusDays(1), FoodDraft(name = "Обед", energy = "1460"))
+        }
+        lateinit var backDispatcher: OnBackPressedDispatcher
+        ui.setScreenshotContent(ThemeMode.LIGHT) {
+            backDispatcher = requireNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+            DiaryApp(ThemeMode.LIGHT, clock, {})
+        }
+        tab("Профиль").performClick()
+        waitFor("Дефицит")
+        waitFor("08.11–07.12.2026")
+        choose("7 дней", "07.12–13.12.2026")
+        previous.performClick()
+        val selectedWeek = "30.11–06.12.2026"
+        waitFor(selectedWeek)
+
+        fun openHistory() {
+            val action = hasText("Дефицит по дням") and hasClickAction()
+            list.performScrollToNode(action)
+            val button = ui.onNode(action).assertIsDisplayed()
+            val navigation = ui.onNodeWithTag("diary-navigation").fetchSemanticsNode().boundsInWindow
+            val inset = button.fetchSemanticsNode().boundsInWindow.bottom - navigation.top
+            if (inset > 0) list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, inset + 1f) }
+            button.performClick()
+            ui.onNodeWithText("Дефицит по дням").assertIsDisplayed()
+            waitFor("Запас от цели: 450 ккал")
+            ui.onNodeWithContentDescription("От цели −450 ккал").assertExists()
+        }
+
+        openHistory()
+        ui.headerBack()
+        waitFor(selectedWeek)
+        ui.onNodeWithText("7 дней").assertIsSelected()
+
+        openHistory()
+        ui.runOnIdle { backDispatcher.onBackPressed() }
+        waitFor(selectedWeek)
+        ui.onNodeWithText("7 дней").assertIsSelected()
+        tab("Профиль").assertIsSelected()
     }
 
     private fun scrollToCell(description: String) {
