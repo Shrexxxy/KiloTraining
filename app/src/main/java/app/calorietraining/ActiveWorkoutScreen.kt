@@ -197,6 +197,7 @@ private fun ActiveWorkoutDock(
     val seconds = (rest ?: workout.startedAt)?.let { Duration.between(it, now).seconds.coerceAtLeast(0) }
     val shape = MaterialTheme.shapes.large
     val restLabel = "ОТДЫХ"
+    val largeText = LocalDensity.current.fontScale > 1.4f
     val labelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
     val timerStyle = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold)
     val measurer = rememberTextMeasurer()
@@ -214,49 +215,56 @@ private fun ActiveWorkoutDock(
         border = BorderStroke(1.dp, live.copy(alpha = .45f).compositeOver(colors.outlineVariant)),
         shadowElevation = 5.dp,
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.widthIn(min = timerWidth), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (rest == null) "ВРЕМЯ" else restLabel, style = labelStyle, color = live)
-                Text(seconds?.let(::formatRestElapsed) ?: "—",
-                    style = timerStyle, color = live, maxLines = 1, softWrap = false)
-            }
-            if (set != null) {
-                Spacer(Modifier.width(10.dp))
-                VerticalDivider(Modifier.height(32.dp))
-                Spacer(Modifier.width(10.dp))
-                Column(
-                    Modifier.weight(1f).clip(MaterialTheme.shapes.small)
-                        .testTag(if (planned) "set-edit-planned" else "set-edit-free")
-                        .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Изменить подход", onClick = onEdit)
-                        .heightIn(min = 48.dp),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    if (planned) {
-                        Text("Следующий · ${set.exercise}", color = colors.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(workoutSetLabel(set.weight, set.reps), style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    } else {
-                        Text(set.exercise, style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val record: @Composable (Modifier) -> Unit = { placement ->
+            Button(
+                onClick = onRecord,
+                enabled = enabled,
+                modifier = placement.testTag(if (planned) "set-complete" else "set-record"),
+                shape = MaterialTheme.shapes.medium,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = live,
+                    contentColor = if (LocalDiaryDark.current) colors.background else Color.White),
+            ) { Text(if (planned) "Засчитать" else "Записать") }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.widthIn(min = timerWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (rest == null) "ВРЕМЯ" else restLabel, style = labelStyle, color = live)
+                    Text(seconds?.let(::formatRestElapsed) ?: "—",
+                        style = timerStyle, color = live, maxLines = 1, softWrap = false)
+                }
+                if (set != null) {
+                    Spacer(Modifier.width(10.dp))
+                    VerticalDivider(Modifier.height(32.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(
+                        Modifier.weight(1f).clip(MaterialTheme.shapes.small)
+                            .testTag(if (planned) "set-edit-planned" else "set-edit-free")
+                            .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Изменить подход", onClick = onEdit)
+                            .heightIn(min = 48.dp),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        if (planned) {
+                            Text("Следующий · ${set.exercise}", color = colors.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall, maxLines = if (largeText) 4 else 2,
+                                overflow = TextOverflow.Ellipsis)
+                            Text(workoutSetLabel(set.weight, set.reps), style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else {
+                            Text(set.exercise, style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (!largeText) {
+                        Spacer(Modifier.width(8.dp))
+                        record(Modifier)
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = onRecord,
-                    enabled = enabled,
-                    modifier = Modifier.testTag(if (planned) "set-complete" else "set-record"),
-                    shape = MaterialTheme.shapes.medium,
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = live,
-                        contentColor = if (LocalDiaryDark.current) colors.background else Color.White),
-                ) {
-                    Text(if (planned) "Засчитать" else "Записать")
-                }
             }
+            if (largeText && set != null) record(Modifier.fillMaxWidth())
         }
     }
 }

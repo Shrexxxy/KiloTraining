@@ -197,11 +197,13 @@ private fun TrainingCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WeekHeading("Тренировка", calendar.dateRange(), "Статистика: тренировки", openProfile)
             if (!workout.busy || completed.isNotEmpty()) {
+                val stacked = LocalDensity.current.fontScale > 1.4f
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
+                    verticalAlignment = if (stacked) Alignment.Top else Alignment.CenterVertically) {
                     TrainingCounter(week.values.sum(), if (calendar.weeksBack == 0) "на этой неделе" else "на прошлой неделе",
-                        accent, Alignment.Start)
-                    TrainingCounter(completed.size, "всего", accent, Alignment.End)
+                        accent, Alignment.Start, if (stacked) Modifier.weight(1f) else Modifier, stacked)
+                    TrainingCounter(completed.size, "всего", accent, Alignment.End,
+                        if (stacked) Modifier.weight(1f) else Modifier, stacked)
                 }
             }
             PeriodCalendar(ProfilePeriod.WEEK, ProfileWindow(calendar.monday, calendar.dates.last()),
@@ -233,15 +235,23 @@ private fun TrainingCard(
 }
 
 @Composable
-private fun TrainingCounter(count: Int, caption: String, accent: Color, alignment: Alignment.Horizontal) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        val number: @Composable () -> Unit = {
-            Text(count.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = accent)
+private fun TrainingCounter(count: Int, caption: String, accent: Color, alignment: Alignment.Horizontal,
+    modifier: Modifier, stacked: Boolean) {
+    val number: @Composable () -> Unit = {
+        Text(count.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = accent)
+    }
+    val label: @Composable () -> Unit = {
+        Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (stacked) {
+        Column(modifier, horizontalAlignment = alignment) {
+            number()
+            label()
         }
-        val label: @Composable () -> Unit = {
-            Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (alignment == Alignment.End) { label(); number() } else { number(); label() }
         }
-        if (alignment == Alignment.End) { label(); number() } else { number(); label() }
     }
 }
 

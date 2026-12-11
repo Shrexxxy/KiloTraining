@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -50,10 +51,12 @@ internal fun BasketBar(state: FoodUiState, open: Boolean, onOpen: (Boolean) -> U
     modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val invalidTime = !validMealTime(state.basketTime)
+    val largeText = LocalDensity.current.fontScale > 1.4f
+    val expandedHeight = if (largeText) 0.4f else 0.6f
     Surface(modifier.fillMaxWidth(), color = colors.surfaceContainerHigh,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp), tonalElevation = 3.dp) {
         Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
-            if (open) Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.6f).dp)
+            if (open) Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * expandedHeight).dp)
                 .verticalScroll(rememberScrollState())) {
                 DiaryTextField(state.basketTime, { event(FoodEvent.BasketTime(it)) }, Modifier.fillMaxWidth(),
                     label = { Text("Время еды") }, placeholder = { Text("ЧЧ:ММ") }, singleLine = true, isError = invalidTime,
@@ -68,7 +71,8 @@ internal fun BasketBar(state: FoodUiState, open: Boolean, onOpen: (Boolean) -> U
                                 Spacer(Modifier.width(12.dp))
                             }
                             Column(Modifier.weight(1f)) {
-                                Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                                Text(item.name, style = MaterialTheme.typography.titleSmall,
+                                    maxLines = if (largeText) Int.MAX_VALUE else 1)
                                 Text(item.basketLine(), style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant)
                             }
@@ -79,9 +83,8 @@ internal fun BasketBar(state: FoodUiState, open: Boolean, onOpen: (Boolean) -> U
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f).clickable(role = Role.Button,
+            val details: @Composable (Modifier) -> Unit = { placement ->
+                Column(placement.clickable(role = Role.Button,
                     onClickLabel = if (open) "Свернуть набор" else "Показать набор") { onOpen(!open) }
                     .heightIn(min = 48.dp), verticalArrangement = Arrangement.Center) {
                     // При крупном шрифте итог переносится между количеством и калориями, а не внутри них.
@@ -90,7 +93,8 @@ internal fun BasketBar(state: FoodUiState, open: Boolean, onOpen: (Boolean) -> U
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(productsCount(state.basket.size), style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold)
-                        Text("· ${state.basketCalories.ringNumber()} ккал", style = MaterialTheme.typography.titleMedium,
+                        val calories = "${state.basketCalories.ringNumber()} ккал"
+                        Text(if (largeText) calories else "· $calories", style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -101,9 +105,21 @@ internal fun BasketBar(state: FoodUiState, open: Boolean, onOpen: (Boolean) -> U
                             tint = if (open) colors.primary else colors.onSurfaceVariant)
                     }
                 }
+            }
+            val save: @Composable (Modifier) -> Unit = { placement ->
                 GlassButton({ event(FoodEvent.SaveBasket) }, LocalDiaryAccents.current.kcal,
-                    Modifier.heightIn(min = 48.dp), !state.busy && !invalidTime, GlassButtonStyle.Liquid) {
+                    placement.heightIn(min = 48.dp), !state.busy && !invalidTime, GlassButtonStyle.Liquid) {
                     Text("Сохранить")
+                }
+            }
+            if (largeText) {
+                details(Modifier.fillMaxWidth())
+                save(Modifier.fillMaxWidth())
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    details(Modifier.weight(1f))
+                    save(Modifier)
                 }
             }
         }

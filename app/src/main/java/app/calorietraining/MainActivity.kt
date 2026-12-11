@@ -571,8 +571,10 @@ internal fun FoodMealChips(selectedMeal: Meal, onMeal: (Meal) -> Unit) {
                     onClick = { onMeal(meal) })
                     .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center) {
-                    Text(meal.label, style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) colors.onSurface else colors.onSurfaceVariant)
+                    CompactControlLabel {
+                        Text(meal.label, style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) colors.onSurface else colors.onSurfaceVariant)
+                    }
                 }
             }
         }
