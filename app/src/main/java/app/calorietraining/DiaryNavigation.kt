@@ -22,6 +22,7 @@ import java.time.LocalDateTime
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -58,7 +59,8 @@ internal fun DiaryNavigationBar(
     val accents = diaryAccents(LocalDiaryDark.current, training = true)
     val glass = backdrop?.glass(CircleShape) ?: Modifier
     val opacity = if (backdrop == null) .94f else frostOpacity(LocalDiaryDark.current)
-    Box(modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = NavigationBottomMargin)) {
+    val sideMargin = if (LocalDensity.current.fontScale > 1.4f) 4.dp else 14.dp
+    Box(modifier.navigationBarsPadding().padding(horizontal = sideMargin).padding(bottom = NavigationBottomMargin)) {
         Box(Modifier.matchParentSize().glassCapsuleShadow())
         NavigationBar(
             modifier = Modifier.testTag("diary-navigation").then(glass).then(glassCapsuleSurface(opacity = opacity)),
@@ -86,11 +88,13 @@ internal fun DiaryNavigationBar(
                             )
                             Modifier.testTag("nav-workout-timer").graphicsLayer { alpha = pulseAlpha(pulseTime) }
                         }
-                        Text(if (running == null) title else formatRestElapsed(seconds),
-                            modifier = modifier,
-                            color = if (running == null) Color.Unspecified else accents.workout,
-                            style = MaterialTheme.typography.labelSmall, fontSize = 10.sp,
-                            letterSpacing = 0.sp, maxLines = 1, softWrap = false)
+                        CompactControlLabel {
+                            Text(if (running == null) title else formatRestElapsed(seconds),
+                                modifier = modifier,
+                                color = if (running == null) Color.Unspecified else accents.workout,
+                                style = MaterialTheme.typography.labelSmall, fontSize = 10.sp,
+                                letterSpacing = 0.sp, maxLines = 1, softWrap = false)
+                        }
                     },
                     colors = NavigationBarItemDefaults.colors(indicatorColor = navScheme.primary.copy(alpha = .12f),
                         selectedIconColor = navScheme.onPrimaryContainer,

@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.res.painterResource
@@ -107,7 +108,7 @@ private fun ProfileContent(
                     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (period in ProfilePeriod.entries) {
                             DiaryFilterChip(selected = state.period == period, onClick = { event(ProfileEvent.Period(period)) },
-                                label = { Text(period.label) })
+                                label = { CompactControlLabel { Text(period.label, maxLines = 1) } })
                         }
                     }
                     val period = state.period
@@ -298,7 +299,8 @@ private fun MyDataBlock(profile: UserProfile?, measurement: Measurement?, year: 
                 ProfileValue("ЦЕЛЬ", goal, MaterialTheme.colorScheme.onSurface)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.4f) 2 else 3) {
             ProfileMetric("ВОЗРАСТ", profile?.let { (year - it.birthYear).toString() } ?: "—", Modifier.weight(1f))
             ProfileMetric("РОСТ", profile?.let { "${it.heightCm} см" } ?: "—", Modifier.weight(1f))
             ProfileMetric("ВЕС", measurement?.weight?.amount()?.let { "${it.display()} кг" } ?: "—", Modifier.weight(1f))

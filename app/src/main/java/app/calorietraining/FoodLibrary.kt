@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -207,8 +208,10 @@ internal fun AddMealFood(meal: Meal, state: FoodUiState, event: (FoodEvent) -> U
                     mealFoodTabs.forEachIndexed { index, tab ->
                         Tab(selected = index == pager.currentPage, modifier = Modifier.heightIn(min = 48.dp),
                             onClick = { scope.launch { pager.animateScrollToPage(index) } }) {
-                            Text(tab.label, Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1)
+                            CompactControlLabel {
+                                Text(tab.label, Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -351,11 +354,17 @@ internal fun FoodChoiceRow(title: String, subtitle: AnnotatedString, onClick: ()
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         thumbnail?.invoke()
         Column(Modifier.weight(1f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                    maxLines = if (value == null) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
-                if (value != null) Text(value, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+            if (value != null && LocalDensity.current.fontScale > 1.4f) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                        maxLines = if (value == null) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                    if (value != null) Text(value, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                }
             }
             if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
